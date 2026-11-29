@@ -1,6 +1,6 @@
 # nmpp-trainer — brief
 
-As of: 2026-11-28. Rewritten in place; history lives in git.
+As of: 2026-11-29. Rewritten in place; history lives in git.
 Entry point for any chat. Read this first, then the last 7 days of
 `docs/ops-log.md`.
 
@@ -54,17 +54,18 @@ All UI copy is Lithuanian; the child has a named diagnosis (SPEC §7).
   incidents and all five of its fixes are live.
 
 ## Numbers that matter
-Read 2026-11-23 from the live DB; "this week" = scheduled 2026-11-16 → 11-21.
+Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 | | H | L |
 |---|---|---|
-| Sets completed | 5 / 7: Mon, Tue and Wed all done on Tue 17 Nov, Thu both on Thu; Friday test and Saturday long session not done | 4 / 10: Mon both, Wed Lithuanian (done Thu), Thu both; Tue, Fri and Sat not done |
-| First-attempt accuracy | 73% (was 83); quick_math 10/11; choice 12/18; number_input 36/51. Misses: 6 × 15 → 80, 3 × 85 → 425 (mental two-digit × one-digit); 41 − 8 → 37, 65 − 27 → 45; 17.45–19.00 → 115; the "what first" choice wrong on first tap 3/3; typed the prompt's example 1145 as an answer twice; būtasis dažninis vs kartinis both wrong first | 84% (was 80); Lithuanian 10/11 on each of 3 texts; syllable_build 11/12; word_gap 6/6; b/d flash 14/16 trials (b → d); maths 2/5 on Mon (63 − 38 → 35, 14 min), 4/5 on Thu (3 min) |
-| Reading speed (L) | — | paper sittings 2 and 3 (14 and 15 Nov): photos not received yet; tablet not reported (decision #12) |
-| Friday test | not done (11-20) | — |
-| Streak · total stars | 19 · 1809 ⭐ | 2 · 755 ⭐ |
-| Runway | to 2026-11-28 | to 2026-11-28 |
-- days to NMPP: 98 to reading (2027-03-01), 100 to maths (2027-03-03)
-- H gaps: mental two-digit × one-digit inside word problems (new this week: multiply tens and ones separately); two-digit subtraction with borrowing; durations longer than an hour; verb tenses (būtasis kartinis / dažninis / būsimasis, the school topic); works in bursts (three sets in one day, none Fri–Sat) and guesses when stuck (final answers 556, 666). Equations: the method holds, the slips are in the subtraction.
+| Sets completed | 7 / 7 (was 5): Mon on Mon, Tue's reading on Wed morning, Wed, Thu on the day, Friday test and Saturday long session both on Sat | 10 / 10 (was 4): Tue and Wed on the day, Mon's on Wed, Thu's and Fri's on Sat, Sat's on Sun |
+| First-attempt accuracy | 73% (was 73); quick_math 19/19; number_input 61/89; choice 14/21. Time gaps across the hour 9/18 first try (10.35–12.00 → 125; 17.45–19.00 → 115; 2 h 15 min → 175); equations: adds where it should subtract (90 − x = 52 → 142; 80 − x = 35 → 115); borrowing at the end of a word problem (400 − 260 → 340; 208 − 59 → 142); perimeter → side: stalled 22 min, typed 555; future tense wrong first 3/3; "what first?" wrong on first tap 3/3 | 79% (was 84); text questions 19/20; word_gap 11/12; syllable_build 19/24 (long words, order: balionų → banųlio); b/d flash 33/48 trials (69%, was 14/16); maths 20/20 in the end, 13/18 first try (50 − 7 → 34; 30, 27, 24, 21 → 19), 3–5 min a set |
+| Reading speed (L) | — | no marked sheets or photos received (decision #12); tablet not reported |
+| Friday test | 19/22 in 39 min, done Sat 11-28 | — |
+| Streak · total stars | 6 · 2045 ⭐ | 6 · 913 ⭐ |
+| Runway | to 2026-12-05 | to 2026-12-05 |
+- days to NMPP: 92 to reading (2027-03-01), 94 to maths (2027-03-03)
+- H gaps: time gaps that cross the hour (the largest); equations with x after the minus; two-digit subtraction with borrowing; perimeter → side; verb tenses, future above all; types a guess or leaves the device when stuck (555, −48, 1225). Column multiplication and long division in the notebook hold. Week of 11-30: time jumps daily, a "which operation finds x?" step before each equation, perimeter in three steps, "which plan is right?" instead of "what first?", the school topic speed × time, reading with a dialogue, rules and an instruction.
+- L week of 11-30: maths follows the school (multiplication as repeated addition, × 2), three animal descriptions as models for the school task due 12-09. Paper copies of the 12-02 and 12-03 sets exist for both children, for days without internet; answers can be typed in later from the timetable.
 - School: both children attend their previous in-person school through November (its programme is the same, 2–3 units behind); the online school (the main one) resumed 2026-11-09 and runs alongside. Trainer in the evenings. The in-person school's teachers agreed to give the children time for online-school tasks; the advisor prepares the weekly list; after 2026-12-02 online school only, with no gap.
 
 ## Decisions in force
@@ -109,9 +110,9 @@ Read 2026-11-23 from the live DB; "this week" = scheduled 2026-11-16 → 11-21.
 | Public history still holds the children's first names (4 commits, also reachable through GitHub's pull-request refs, so a force-push alone does not remove them). Operator approved removing them on 2026-11-25, after open PRs are merged and the `classroom-in-digest` session is finished. Route: the repo swap in `docs/briefs/RUN-fresh-history.md` (old repo renamed and made private, new public repo with one clean commit), each GitHub step confirmed by the operator | advisor + operator | after the school-email work lands | `docs/briefs/RUN-fresh-history.md` |
 | Save fix live (PR #3, c1b5ff3): a failed save no longer shows 'atlikta' or loses work (kept on the device, retried); two-subject days offer 'Dar liko'. L's 9–14 Nov: Wed and Sat maths, all of Thu and Fri never reached the server; she can redo them from the timetable. Known leftovers: a lost-response retry can insert a duplicate results row (weekly_stats by_day counts raw rows); one chest marker per device | advisor | 2026-11-15 review | `app.js` |
 | App: a finished day can be replayed from the timetable (L did Mon's set again on Tue instead of Tue's); show 'atlikta' and open the next unfinished day instead | advisor → FIX brief | 2026-11-15 review | `app.js`, `l/index.html` |
-| Trainer has no offline mode: keep a paper set per child ready for days without internet, and keep sets running with no gap through the winter | advisor | 2026-11-29 review | `printables/` |
+| Trainer has no offline mode: paper copies of the 12-02 and 12-03 sets were made on 2026-11-29 from the same set data (generator `gen_print.py` in the private content tools, files sent to the operator to print); make them again for any day without internet; keep sets running with no gap through the winter | advisor | each weekly review | private content tools |
 | Trainer tested 2026-11-02 in a time zone far behind Vilnius (device dates, real `record_progress` and `open_chest` in a rolled-back transaction): sets and streak correct. Known and accepted: a chest opened late in the local day gives its double day two days later, and can overwrite a double day still pending | — | — | `open_chest` |
-| Print L's reading sheets for December and January before 2026-12-02 | advisor → operator | 2026-11-29 review | decision #12 |
+| L's paper reading sheets for December and January: not made yet; the baseline photos (sittings 2 and 3) never arrived, so the operator decides first whether timed paper reads continue; if yes, sheets must be printed by 2026-12-01 | operator, then advisor | 2026-12-01 | decision #12 |
 | Confirm with the online school that H sits the NMPP remotely on 2027-03-01 and 03-03 (expected), and the start time; the preparation plan stays as it is | operator | before 2026-12-02 | online school |
 | Decide: `line_find` for H as a reading skill? Keep 'su tėčiu' writing aids? (decision #11) | operator | next review | `docs/decisions.md` |
 | Calendar routine's done rule misses Eduka status `įvertinta` (new, seen on H) | advisor | next sweep | `docs/briefs/ROUTINE-calendar-eduka-done.md` |
