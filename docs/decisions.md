@@ -286,3 +286,28 @@ builder sessions, the evening check, the calendar routine, fixes and tests.
 Analytics and insights: the weekly review, the children's content, reviews of
 pull requests, design and decisions. It takes effect at once, not after the
 next version.
+Amendment 2026-12-04 (operator, third) — the page is redesigned for the
+children ("Nice ux … let's proceed", after a mockup and three articles on
+design for children he asked the advisor to read):
+- A day shows only that day's work, as a short path of stops in the order of
+  the day's timetable, one stop open at a time. A stop is one subject.
+- When the day's stops are passed the child sees the reward first; after it the
+  postponed work is offered, the oldest first (operator: "I would show
+  postponed tasks first in second step"), one at a time, and the child may
+  stop for the day.
+- Hand-ins leave the child's long list. The full upload list and the approvals
+  sit behind a lock at the top of the page; approving still needs the parent
+  code.
+- Every lesson shows the links to its materials. The evening reader therefore
+  keeps the addresses of a post and its attachments, which it used to drop; they
+  are stored only in tables the anon key cannot read and shown only behind the
+  family code.
+- Points are shown now (per step, per day, per week); payouts and the ledger
+  for automatic steps stay in version two. Points are given for doing the work
+  and for finishing the day, never for marks; no minus points.
+- A child may mark any step "done"; who confirms it does not change: a workbook
+  step shows "waiting for a parent" until a parent approves it with the code.
+- The builder gets a hide list and a rule for old work: an assignment more than
+  30 days past its date that was never handed in goes to the parents' list.
+- Sizes follow the articles: tap targets of about 2 cm, body text 18–19 px, no
+  controls at the bottom edge, one screen without scrolling on the tablet.
