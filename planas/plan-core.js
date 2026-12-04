@@ -444,6 +444,150 @@
     return { done: done, total: total, waiting: waiting, pct: total ? Math.round(100 * done / total) : 0 };
   }
 
+  // ---- the child's screen: what a tap and a read do ----
+  //
+  // `ui` is the part of the page's state these functions need:
+  //   data        the plan_day answer with the page's own taps on top
+  //   chosen      the key of the open stop (null: the first not passed)
+  //   view        {stop: key} or {lesson: id}, opened with „Atgal“
+  //   handOpened  the key of a stop the child opened by hand on this visit
+  //   holdUntil   taps on the day are ignored until this time (ms)
+  //   failedStep  the step whose tap could not be saved (its calm line)
+  //   seq         goes up with every tap and every tap's answer
+  // None of them changes its input; each returns a new `ui`.
+
+  var TAP_HOLD_MS = 600;
+
+  function copyOf(o) {
+    var c = {};
+    Object.keys(o || {}).forEach(function (k) { c[k] = o[k]; });
+    return c;
+  }
+
+  function findStep(lessons, id) {
+    var hit = null;
+    (lessons || []).forEach(function (l) {
+      (l.steps || []).forEach(function (s) { if (s.id === id) hit = { step: s, lesson: l }; });
+    });
+    return hit;
+  }
+
+  // A second tap that lands on what has just appeared under the finger.
+  function tapHeld(ui, nowMs) { return nowMs < (+ui.holdUntil || 0); }
+
+  // A tap, on screen at once. Null when the step cannot be tapped.
+  // `undo` is what a failed save puts back.
+  function tapStart(ui, id, nowMs) {
+    var data = ui.data;
+    var hit = data && findStep(data.lessons, id);
+    var next = hit && tapState(hit.step);
+    if (!next) return null;
+    var before = hit.step;
+    var after = copyOf(before);
+    after.state = next;
+
+    var listBefore = stops(data.lessons);
+    var st = starsOf(data);
+    var d = copyOf(data);
+    d.lessons = replaceStep(data.lessons, after);
+    d.stars = starsAfter(st, before, after, st.passed);
+    var out = copyOf(ui);
+    out.data = d;
+    out.failedStep = null;
+    out.seq = (+ui.seq || 0) + 1;
+
+    // a stop that has just been passed opens the next one by itself
+    var stopPassed = false, lessonClosed = false;
+    var listAfter = stops(d.lessons);
+    for (var i = 0; i < listAfter.length; i++) {
+      var was = listBefore[i];
+      if (was && was.key === listAfter[i].key && !was.passed && listAfter[i].passed) {
+        stopPassed = true;
+        var nx = nextStop(listAfter, i);
+        out.chosen = nx >= 0 ? listAfter[nx].key : null;
+        if (out.view && out.view.stop === listAfter[i].key) out.view = null;
+        break;
+      }
+    }
+    // a postponed lesson with nothing open left goes back to the list
+    if (out.view && out.view.lesson === String(hit.lesson.id) && laneOf(hit.lesson) !== "today") {
+      var now = findStep(d.lessons, id);
+      if (now && openSteps(now.lesson) === 0) { lessonClosed = true; out.view = null; }
+    }
+    if (stopPassed || lessonClosed) out.holdUntil = nowMs + TAP_HOLD_MS;
+
+    return { ui: out, before: before, after: after, next: next,
+      stopPassed: stopPassed, lessonClosed: lessonClosed,
+      undo: { before: before, chosen: ui.chosen, view: ui.view } };
+  }
+
+  // The server's answer to a tap: its step replaces the page's, its
+  // day_passed decides the reward. dayJustPassed: the reward appears now.
+  function tapSaved(ui, res, sent) {
+    var server = {};
+    Object.keys(res).forEach(function (k) { if (k !== "day_passed") server[k] = res[k]; });
+    var data = ui.data;
+    var st = starsOf(data);
+    var hit = findStep(data.lessons, server.id);
+    var cur = hit ? hit.step : sent;
+    var d = copyOf(data);
+    d.lessons = replaceStep(data.lessons, server);
+    d.stars = starsAfter(st, cur, server, typeof res.day_passed === "boolean" ? res.day_passed : st.passed);
+    var out = copyOf(ui);
+    out.data = d;
+    out.seq = (+ui.seq || 0) + 1;
+    var dayJustPassed = !st.passed && d.stars.passed;
+    if (dayJustPassed) out.view = null;
+    return { ui: out, dayJustPassed: dayJustPassed };
+  }
+
+  // A tap that could not be saved: everything it did on screen goes back
+  // (the mark, the points, the stop or lesson that was open), and the
+  // calm line stands next to that step.
+  function tapFailed(ui, id, undo) {
+    var out = copyOf(ui);
+    var hit = ui.data && findStep(ui.data.lessons, id);
+    if (hit) {
+      var st = starsOf(ui.data);
+      var d = copyOf(ui.data);
+      d.lessons = replaceStep(ui.data.lessons, undo.before);
+      d.stars = starsAfter(st, hit.step, undo.before, st.passed);
+      out.data = d;
+    }
+    out.chosen = undo.chosen;
+    out.view = undo.view;
+    out.failedStep = id;
+    out.seq = (+ui.seq || 0) + 1;
+    return out;
+  }
+
+  // A plan_day answer. `sentSeq` is ui.seq when the read was sent; `pending`
+  // the number of taps still on their way. An answer that a tap overtook
+  // is dropped (again: read once more; with a tap pending, its own answer
+  // reads again). A fresh answer replaces the day; if the open stop turns
+  // out finished and the child did not open it by hand, the next opens.
+  function readArrived(ui, res, sentSeq, pending) {
+    if (pending > 0) return { use: false, again: false };
+    if (sentSeq !== (+ui.seq || 0)) return { use: false, again: true };
+    var out = copyOf(ui);
+    out.data = res;
+    out.failedStep = null;
+    var advanced = false;
+    var list = stops(res.lessons);
+    if (out.chosen != null && out.chosen !== out.handOpened && dayMode(res.lessons, starsOf(res)) === "path") {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].key !== out.chosen) continue;
+        if (list[i].passed) {
+          var nx = nextStop(list, i);
+          out.chosen = nx >= 0 ? list[nx].key : null;
+          advanced = true;
+        }
+        break;
+      }
+    }
+    return { use: true, ui: out, advanced: advanced };
+  }
+
   // ---- answers from the server ----
 
   // plan_login answers with a 48-hex token, the word "locked", or null.
@@ -635,6 +779,8 @@
     starsOf: starsOf, starsAfter: starsAfter, starsPill: starsPill, rewardLine: rewardLine,
     approvable: approvable, approvedOn: approvedOn, uploadsOf: uploadsOf, uploadRows: uploadRows,
     replaceStep: replaceStep, progress: progress,
+    TAP_HOLD_MS: TAP_HOLD_MS, tapHeld: tapHeld, tapStart: tapStart, tapSaved: tapSaved,
+    tapFailed: tapFailed, readArrived: readArrived,
     loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
     cleanSetupCode: cleanSetupCode,
     isStale: isStale, refreshedLabel: refreshedLabel,

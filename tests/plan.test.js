@@ -541,3 +541,140 @@ test("mockDay: the six screens have what they need", () => {
   // h's first stop is two lessons of one subject
   assert.strictEqual(C.stops(C.mockDay("h", "2026-12-04", "1", now).lessons)[0].lessons.length, 2);
 });
+
+// ---- the child's screen: taps and reads (plan.js keeps no other logic) ----
+
+const PATH = () => [
+  { id: "s1", subject: "matematika", kind: "lesson", lane: "today", steps: [step("x1", "child", "open", { points: 2 })] },
+  { id: "s2", subject: "anglu", kind: "lesson", lane: "today", steps: [step("y1", "child", "open"), step("y2", "parent", "open")] },
+  { id: "s3", subject: "gamta", kind: "lesson", lane: "today", steps: [step("z1", "auto", "open")] },
+  { id: "L", subject: "daile", kind: "homework", lane: "later", steps: [step("w1", "child", "open", { points: 5 })] },
+];
+const uiOf = (lessons, extra) => Object.assign({
+  data: { lessons, stars: C.starsOf({ lessons }) },
+  chosen: null, view: null, handOpened: null, holdUntil: 0, failedStep: null, seq: 0,
+}, extra || {});
+const stateOf = (ui, id) => {
+  let st = null;
+  ui.data.lessons.forEach((l) => l.steps.forEach((s) => { if (s.id === id) st = s.state; }));
+  return st;
+};
+
+test("tapStart and tapHeld: a tap that finishes a stop opens the next and holds taps for a moment", () => {
+  const ui = uiOf(PATH());
+  const t = C.tapStart(ui, "x1", 1000);
+  assert.strictEqual(t.stopPassed, true);
+  assert.strictEqual(t.ui.chosen, "s2");
+  assert.strictEqual(stateOf(t.ui, "x1"), "ticked");
+  assert.strictEqual(stateOf(ui, "x1"), "open", "the input is left alone");
+  assert.strictEqual(t.ui.holdUntil, 1000 + C.TAP_HOLD_MS);
+  assert.strictEqual(C.TAP_HOLD_MS, 600);
+  // the second tap of a double tap lands on the next stop's step: ignored
+  assert.strictEqual(C.tapHeld(t.ui, 1250), true);
+  assert.strictEqual(C.tapHeld(t.ui, 1599), true);
+  assert.strictEqual(C.tapHeld(t.ui, 1600), false);
+  // a tap that finishes nothing sets no hold
+  const t2 = C.tapStart(t.ui, "y1", 2000);
+  assert.strictEqual(t2.stopPassed, false);
+  assert.strictEqual(C.tapHeld(t2.ui, 2001), false);
+  assert.strictEqual(t2.ui.chosen, "s2");
+  assert.strictEqual(t2.ui.seq, 2);
+  // a confirmed step cannot be tapped
+  const done = PATH(); done[2].steps[0].state = "auto_done";
+  assert.strictEqual(C.tapStart(uiOf(done), "z1", 0), null);
+  assert.strictEqual(C.tapStart(uiOf(PATH()), "nope", 0), null);
+});
+
+test("tapStart: a postponed lesson with nothing open closes back to the list and holds taps", () => {
+  const ui = uiOf(PATH(), { view: { lesson: "L" } });
+  const t = C.tapStart(ui, "w1", 5000);
+  assert.strictEqual(t.lessonClosed, true);
+  assert.strictEqual(t.ui.view, null);
+  assert.strictEqual(C.tapHeld(t.ui, 5400), true);
+  assert.strictEqual(C.tapHeld(t.ui, 5600), false);
+});
+
+test("tapFailed: everything the tap did goes back, the calm line by that step", () => {
+  const ui = uiOf(PATH(), { chosen: "s1" });
+  const t = C.tapStart(ui, "x1", 1000);
+  assert.strictEqual(t.ui.chosen, "s2");
+  const f = C.tapFailed(t.ui, "x1", t.undo);
+  assert.strictEqual(stateOf(f, "x1"), "open");
+  assert.strictEqual(f.chosen, "s1", "the stop that was open is open again");
+  assert.strictEqual(f.view, null);
+  assert.strictEqual(f.failedStep, "x1");
+  assert.deepStrictEqual(plain(f.data.stars), plain(ui.data.stars), "the points go back");
+  assert.strictEqual(f.seq, 2);
+  // the stop as it was chosen: null (first not passed) comes back as null
+  const t0 = C.tapStart(uiOf(PATH()), "x1", 0);
+  assert.strictEqual(C.tapFailed(t0.ui, "x1", t0.undo).chosen, null);
+  // a postponed lesson that closed opens again
+  const tl = C.tapStart(uiOf(PATH(), { view: { lesson: "L" } }), "w1", 0);
+  assert.deepStrictEqual(plain(C.tapFailed(tl.ui, "w1", tl.undo).view), { lesson: "L" });
+  // a ticked step taken back that fails is ticked again
+  const ticked = PATH(); ticked[1].steps[0].state = "ticked";
+  const tu = C.tapStart(uiOf(ticked, { chosen: "s2" }), "y1", 0);
+  assert.strictEqual(stateOf(tu.ui, "y1"), "open");
+  assert.strictEqual(stateOf(C.tapFailed(tu.ui, "y1", tu.undo), "y1"), "ticked");
+  // the next tap clears the line
+  assert.strictEqual(C.tapStart(f, "y1", 0).ui.failedStep, null);
+});
+
+test("tapSaved: the server's step and day_passed; the reward appears once", () => {
+  const lessons = PATH().slice(0, 1);
+  const t = C.tapStart(uiOf(lessons), "x1", 0);
+  assert.strictEqual(t.ui.data.stars.passed, false, "only the server says the day is passed");
+  const server = Object.assign({}, plain(t.after), { day_passed: true });
+  const r = C.tapSaved(t.ui, server, t.after);
+  assert.strictEqual(r.dayJustPassed, true);
+  assert.strictEqual(r.ui.data.stars.passed, true);
+  assert.strictEqual(r.ui.data.stars.today, 2 + 10);
+  assert.strictEqual(r.ui.seq, 2);
+  assert.strictEqual("day_passed" in r.ui.data.lessons[0].steps[0], false, "day_passed is not kept on the step");
+  assert.strictEqual(C.tapSaved(r.ui, server, t.after).dayJustPassed, false);
+});
+
+test("readArrived: an answer a tap overtook is dropped and the day read again", () => {
+  const ui = uiOf(PATH());
+  const old = plain(ui.data); // what the server had when the read was sent
+  const sent = ui.seq;
+  const t = C.tapStart(ui, "x1", 0);
+  // answered while the tap is on its way: dropped, the tap's answer reads again
+  assert.deepStrictEqual(plain(C.readArrived(t.ui, old, sent, 1)), { use: false, again: false });
+  // answered after the tap's answer: dropped, read again
+  const saved = C.tapSaved(t.ui, Object.assign(plain(t.after), { day_passed: false }), t.after).ui;
+  assert.deepStrictEqual(plain(C.readArrived(saved, old, sent, 0)), { use: false, again: true });
+  // a read sent while the tap was on its way, answered after it: dropped too
+  assert.deepStrictEqual(plain(C.readArrived(saved, old, t.ui.seq, 0)), { use: false, again: true });
+  // a read sent after the tap's answer is used; the failed line goes
+  const fresh = plain(saved.data);
+  const r = C.readArrived(Object.assign({}, saved, { failedStep: "y1" }), fresh, saved.seq, 0);
+  assert.strictEqual(r.use, true);
+  assert.strictEqual(r.ui.data, fresh);
+  assert.strictEqual(r.ui.failedStep, null);
+  assert.strictEqual(stateOf(r.ui, "x1"), "ticked");
+});
+
+test("readArrived: the open stop finished elsewhere opens the next, unless the child opened it", () => {
+  const finished = PATH(); finished[1].steps.forEach((s) => { s.state = "approved"; });
+  const res = { lessons: finished, stars: C.starsOf({ lessons: finished }) };
+  // s2 was opened by itself (after a tap): a parent approved it, s3 opens
+  let r = C.readArrived(uiOf(PATH(), { chosen: "s2" }), res, 0, 0);
+  assert.strictEqual(r.advanced, true);
+  assert.strictEqual(r.ui.chosen, "s3");
+  // opened by hand on this visit: it stays open
+  r = C.readArrived(uiOf(PATH(), { chosen: "s2", handOpened: "s2" }), res, 0, 0);
+  assert.strictEqual(r.advanced, false);
+  assert.strictEqual(r.ui.chosen, "s2");
+  // a stop that is not finished stays
+  r = C.readArrived(uiOf(PATH(), { chosen: "s1" }), res, 0, 0);
+  assert.strictEqual(r.advanced, false);
+  assert.strictEqual(r.ui.chosen, "s1");
+  // nothing chosen: the first stop not passed is open anyway
+  r = C.readArrived(uiOf(PATH()), res, 0, 0);
+  assert.strictEqual(r.ui.chosen, null);
+  // the next goes round to an earlier stop not passed
+  const tail = PATH(); tail[2].steps[0].state = "auto_done";
+  r = C.readArrived(uiOf(PATH(), { chosen: "s3" }), { lessons: tail, stars: C.starsOf({ lessons: tail }) }, 0, 0);
+  assert.strictEqual(r.ui.chosen, "s1");
+});

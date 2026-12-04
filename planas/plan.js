@@ -10,7 +10,9 @@
 //   * parent code: the #parent-code field until „Patvirtinti pažymėtus“ or an
 //     „Atšaukti“ is pressed; then one local variable for the plan_approve or
 //     plan_reopen call. The field is emptied before the call is sent, whatever
-//     the answer.
+//     the answer. A code typed and not sent is emptied too when the panel
+//     closes, the tab is hidden or left, and on the way back to the
+//     family-code form.
 //   * setup code and the two new codes (only at #setup): the five #setup-…
 //     fields until „Nustatyti kodus“ is pressed; then one local array for the
 //     plan_setup call. Every field is emptied on every press, before the call
@@ -51,10 +53,13 @@
     offline: false,   // the last read failed
     loading: false,
     lastAt: 0,        // when the last read succeeded
-    saveFailed: false,
+    failedStep: null, // the step whose tap could not be saved: a calm line next to it
     pending: {},      // step id -> a tap is on its way
-    chosen: null,     // the key of the stop the child opened
+    chosen: null,     // the key of the open stop
     view: null,       // {stop: key} or {lesson: id}: opened with „Atgal“
+    handOpened: null, // the key of a stop the child opened by hand on this visit
+    holdUntil: 0,     // taps on the day are ignored until then (a double tap)
+    seq: 0,           // goes up with every tap and every tap's answer
     enough: false,    // „Šiandien užteks“ was pressed on this visit
     sel: {},          // step id -> chosen in the approval list (overrides the default)
     panelOpen: location.hash === "#patvirtinti", // a parent's bookmark opens the panel
@@ -291,7 +296,7 @@
 
   function openStop(key, mode) {
     if (mode === "passed") S.view = { stop: key };
-    else { S.chosen = key; S.view = null; }
+    else { S.chosen = key; S.handOpened = key; S.view = null; }
     render();
     var box = $("day");
     if (box.firstChild && box.firstChild.scrollIntoView) box.firstChild.scrollIntoView({ block: "nearest" });
@@ -353,7 +358,10 @@
     if (links.length) box.appendChild(linkRow(links));
     if ((lesson.steps || []).length) {
       var list = el("div", "steps");
-      lesson.steps.forEach(function (s) { list.appendChild(stepRow(s, lesson)); });
+      lesson.steps.forEach(function (s) {
+        list.appendChild(stepRow(s, lesson));
+        if (S.failedStep != null && s.id === S.failedStep) list.appendChild(el("p", "msg calm step-fail", SAVE_FAILED));
+      });
       box.appendChild(list);
     }
     return box;
@@ -543,9 +551,6 @@
       box.appendChild(notice("Nėra ryšio. Rodomas anksčiau įkeltas planas.", "Bandyti dar kartą",
         function () { load(); }));
     }
-    if (S.saveFailed) {
-      box.appendChild(notice("Nepavyko išsaugoti. Patikrink internetą ir pažymėk dar kartą."));
-    }
     if (C.isStale(S.data.updated_at, Date.now())) {
       box.appendChild(notice("Planas paskutinį kartą atnaujintas " +
         C.refreshedLabel(new Date(S.data.updated_at)) + ". Gali būti, kad kas nors pasikeitė."));
@@ -554,86 +559,52 @@
 
   // ---- taps ----
 
-  // A tap answers at once on screen; the server's answer replaces it, or the
-  // step goes back with a calm line if it could not be saved.
+  // The part of S the tap and read functions of plan-core.js work on.
+  function ui() {
+    return { data: S.data, chosen: S.chosen, view: S.view, handOpened: S.handOpened,
+      holdUntil: S.holdUntil, failedStep: S.failedStep, seq: S.seq };
+  }
+  function setUi(u) {
+    S.data = u.data; S.chosen = u.chosen; S.view = u.view; S.handOpened = u.handOpened;
+    S.holdUntil = u.holdUntil; S.failedStep = u.failedStep; S.seq = u.seq;
+  }
+
+  var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir pažymėk dar kartą.";
+
+  // A tap answers at once on screen; the server's answer replaces it. If it
+  // could not be saved, everything the tap did goes back, with a calm line
+  // next to the step.
   function onTap(id) {
     if (S.pending[id] || !S.data) return;
-    var before = null, lesson = null;
-    S.data.lessons.forEach(function (l) {
-      (l.steps || []).forEach(function (s) { if (s.id === id) { before = s; lesson = l; } });
-    });
-    var next = before && C.tapState(before);
-    if (!next) return;
-
-    var listBefore = C.stops(S.data.lessons);
-    var after = {};
-    Object.keys(before).forEach(function (k) { after[k] = before[k]; });
-    after.state = next;
+    var t = C.tapStart(ui(), id, Date.now());
+    if (!t) return;
     S.pending[id] = true;
-    S.saveFailed = false;
-    applyStep(before, after, null, lesson, listBefore);
-    SOUNDS[next === "ticked" ? "tick" : "untick"]();
+    setUi(t.ui);
+    SOUNDS[t.next === "ticked" ? "tick" : "untick"]();
+    if (t.stopPassed || t.lessonClosed) SOUNDS.stop();
+    if (t.lessonClosed) window.scrollTo(0, 0);
+    render();
 
-    call("plan_tick", { p_token: getToken(), p_step: id, p_on: next === "ticked" }).then(function (res) {
+    call("plan_tick", { p_token: getToken(), p_step: id, p_on: t.next === "ticked" }).then(function (res) {
       delete S.pending[id];
       if (res && res.error === "auth") { toGate(true); return; }
       if (!res || res.error || !res.id) throw new Error("tick");
-      var server = {};
-      Object.keys(res).forEach(function (k) { if (k !== "day_passed") server[k] = res[k]; });
-      var wasPassed = C.starsOf(S.data).passed;
-      var cur = findStep(id) || after;
-      S.data.lessons = C.replaceStep(S.data.lessons, server);
-      S.data.stars = C.starsAfter(C.starsOf(S.data), cur, server,
-        typeof res.day_passed === "boolean" ? res.day_passed : C.starsOf(S.data).passed);
-      if (!wasPassed && S.data.stars.passed) { SOUNDS.day(); S.view = null; window.scrollTo(0, 0); }
+      if (!S.data) return;
+      var r = C.tapSaved(ui(), res, t.after);
+      setUi(r.ui);
+      if (r.dayJustPassed) { SOUNDS.day(); window.scrollTo(0, 0); }
       delete S.sel[id];
       render();
       refreshWhenIdle();
     }).catch(function () {
       delete S.pending[id];
-      var cur = findStep(id);
-      if (cur) {
-        S.data.lessons = C.replaceStep(S.data.lessons, before);
-        S.data.stars = C.starsAfter(C.starsOf(S.data), cur, before, C.starsOf(S.data).passed);
-      }
-      S.saveFailed = true;
+      if (!S.data) return;
+      setUi(C.tapFailed(ui(), id, t.undo));
       render();
+      // the step and its calm line in sight
+      var line = $("day").querySelector(".step-fail");
+      if (line && line.scrollIntoView) line.scrollIntoView({ block: "nearest" });
     });
-  }
-
-  function findStep(id) {
-    var hit = null;
-    (S.data ? S.data.lessons : []).forEach(function (l) {
-      (l.steps || []).forEach(function (s) { if (s.id === id) hit = s; });
-    });
-    return hit;
-  }
-
-  // The tap on screen: the step, the stars, and where the child goes next.
-  function applyStep(before, after, passed, lesson, listBefore) {
-    S.data.lessons = C.replaceStep(S.data.lessons, after);
-    var st = C.starsOf(S.data);
-    S.data.stars = C.starsAfter(st, before, after, passed == null ? st.passed : passed);
-
-    var listAfter = C.stops(S.data.lessons);
-    // a stop that has just been passed opens the next one by itself
-    var i;
-    for (i = 0; i < listAfter.length; i++) {
-      var was = listBefore[i];
-      if (was && was.key === listAfter[i].key && !was.passed && listAfter[i].passed) {
-        SOUNDS.stop();
-        var nx = C.nextStop(listAfter, i);
-        S.chosen = nx >= 0 ? listAfter[nx].key : null;
-        if (S.view && S.view.stop === listAfter[i].key) S.view = null;
-        break;
-      }
-    }
-    // a postponed lesson with nothing open left goes back to the list
-    if (S.view && S.view.lesson === String(lesson.id) && C.laneOf(lesson) !== "today") {
-      var now = findLesson(S.view.lesson);
-      if (now && C.openSteps(now) === 0) { SOUNDS.stop(); S.view = null; window.scrollTo(0, 0); }
-    }
-    render();
   }
 
   // After the last tap is saved, read the day again (points of the week).
@@ -739,6 +710,8 @@
   }
 
   // The parent code: read once and the field emptied, whatever happens next.
+  function clearParentCode() { $("parent-code").value = ""; }
+
   function takeCode() {
     var field = $("parent-code");
     var code = field.value;
@@ -826,6 +799,10 @@
     renderPill();
     renderNotices();
     renderDay();
+    if (S.data && S.failedStep != null &&
+        !$("day").querySelector('[data-step="' + String(S.failedStep).replace(/[^\w-]/g, "") + '"]')) {
+      $("notices").appendChild(notice(SAVE_FAILED));
+    }
     renderParents();
   }
 
@@ -834,6 +811,7 @@
   // Back to the family-code form. `again` = the server refused the token.
   function toGate(again) {
     if (again) dropToken();
+    clearParentCode(); // nothing typed and unsent survives the way back
     S.data = null;
     S.sel = {};
     S.panelOpen = false;
@@ -962,16 +940,18 @@
     var token = mock ? "mock" : getToken();
     if (!token) { toGate(false); return; }
     S.loading = true;
+    var sent = S.seq;
     call("plan_day", { p_token: token, p_learner: P.who, p_day: P.day }).then(function (res) {
       S.loading = false;
       if (res && res.error === "auth") { toGate(true); return; }
       if (!res || res.error || !Array.isArray(res.lessons)) throw new Error("shape");
-      // a tap still on its way keeps its place on screen
-      if (Object.keys(S.pending).length) return;
-      S.data = res;
+      // an answer a tap overtook would put the old state back: drop it
+      var r = C.readArrived(ui(), res, sent, Object.keys(S.pending).length);
+      if (!r.use) { if (r.again) load(); return; }
+      setUi(r.ui);
       S.offline = false;
-      S.saveFailed = false;
       S.lastAt = Date.now();
+      if (r.advanced) SOUNDS.stop();
       render();
     }).catch(function () {
       S.loading = false;
@@ -1007,6 +987,7 @@
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
   $("parents-toggle").addEventListener("click", function () {
     S.panelOpen = !S.panelOpen;
+    if (!S.panelOpen) clearParentCode();
     msg("approve-msg", "");
     msg("reopen-msg", "");
     renderParents();
@@ -1018,7 +999,16 @@
     renderSound();
     if (soundOn) SOUNDS.tick();
   });
-  document.addEventListener("visibilitychange", onReturn);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") clearParentCode();
+    onReturn();
+  });
+  window.addEventListener("pagehide", clearParentCode);
+  // the next stop may appear under the finger: a second tap in that moment
+  // must not land on it (steps, lines, cards, links alike)
+  $("day").addEventListener("click", function (e) {
+    if (C.tapHeld(ui(), Date.now())) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   window.addEventListener("focus", onReturn);
   window.addEventListener("pageshow", function (e) { if (e.persisted) onReturn(); });
 

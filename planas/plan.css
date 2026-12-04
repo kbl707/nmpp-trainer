@@ -284,7 +284,8 @@ button { font: inherit; color: inherit; }
 .stop-title h2 { font-size: 1.15em; line-height: 1.2; }
 .stop-meta { font-size: 0.85em; color: var(--muted); }
 
-.back-btn { min-height: 48px; margin-bottom: 8px; }
+/* .btn.… so the later .btn { min-height: 48px } cannot win */
+.btn.back-btn { min-height: var(--ctl); margin-bottom: 8px; }
 
 .lesson { margin-top: 12px; }
 .lesson + .lesson { border-top: 1.5px dashed var(--line); padding-top: 12px; }
@@ -472,7 +473,7 @@ button.step { cursor: pointer; }
 .later-name { font-weight: 700; overflow-wrap: anywhere; }
 .later-meta { font-size: 0.85em; color: var(--muted); }
 
-.quiet-btn {
+.btn.quiet-btn {
   display: block;
   margin: 14px auto 0;
   min-height: var(--ctl);
@@ -586,6 +587,7 @@ a.btn {
 .msg { margin-top: 10px; font-weight: 700; min-height: 1.5em; }
 .msg.ok { color: var(--success); }
 .msg.calm { color: var(--wait); }
+.step-fail { margin: 4px 0 8px; }
 
 .gate { padding-bottom: 16px; }
 .gate h2 { font-size: 1.15em; }

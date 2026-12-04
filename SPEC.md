@@ -998,10 +998,14 @@ change who confirms it. A step counts as done when it is `approved` or
 
 **A passed day**: it has at least one step in a `today` lesson and none of those
 steps is `open` (a `ticked` step counts). `plan_day_sync` keeps `plan_days`
-true: passed and no row → a row, but only for a day not older than yesterday on
+true: passed and no row → a row, but only for yesterday, today or tomorrow on
 the database's clock (a day whose unfinished cards were moved away must not turn
-passed later); a `today` step of the day is `open` and a row exists → the row is
-deleted. `later` and `parent` steps never change it.
+passed later, and a future day with a finished hand-in card must not turn passed
+early); a `today` step of the day is `open` and a row exists → the row is
+deleted. `later` and `parent` steps never change it. Calls for one learner's
+day go one at a time (`pg_advisory_xact_lock` on learner and day, taken before
+the count), so two ticks at the same moment cannot both miss the last open
+step.
 
 **Points (stars)**: a step's points count once it is not `open`. The day bonus
 is 10, set in one place (`plan_day`). `today` = those points over the lessons of
@@ -1050,7 +1054,7 @@ Where a code or the token is held by the page (the same list is at the top of
 |---|---|---|
 | family code | the `#family-code` field | „Atidaryti planą“ is pressed: the field is emptied before the call is sent |
 | family code | one local variable in the submit handler | the `plan_login` call is sent |
-| parent code | the `#parent-code` field in the parents' panel | „Patvirtinti pažymėtus“ or an „Atšaukti“ is pressed: the field is emptied before the call is sent, whatever the answer |
+| parent code | the `#parent-code` field in the parents' panel | „Patvirtinti pažymėtus“ or an „Atšaukti“ is pressed: the field is emptied before the call is sent, whatever the answer; a code typed and not sent is emptied when the panel closes, the tab is hidden or left, and on the way back to the family-code form |
 | parent code | one local variable in the approve or undo handler | the `plan_approve` or `plan_reopen` call is sent |
 | setup code, new family code, new parent code | the five `#setup-…` fields (only at `#setup`) | „Nustatyti kodus“ is pressed: every field is emptied before the call is sent, whatever the answer |
 | the same three | one local array in the submit handler | the `plan_setup` call is sent |
@@ -1150,9 +1154,18 @@ links and three steps fit without scrolling.
   A hand-in step also shows where and by when („Classroom → Dailė · iki
   gruodžio 8 d.“; an overdue date is not shown to the child). A second tap on a
   ticked step takes the mark back. Every tap answers at once on screen, with a
-  short sound made in code; if it could not be saved the step goes back and a
-  calm line says „Nepavyko išsaugoti. Patikrink internetą ir pažymėk dar
-  kartą.“ Motion is off under `prefers-reduced-motion`.
+  short sound made in code; if it could not be saved, everything the tap did
+  goes back (the mark, the points, the stop or lesson that was open) and a calm
+  line next to that step says „Nepavyko išsaugoti. Patikrink internetą ir
+  pažymėk dar kartą.“ When a tap finishes a stop the next one opens by itself;
+  for 600 ms after that (and after a postponed lesson closes back to the list)
+  taps on the day are ignored, so a double tap cannot land on what appeared
+  under the finger. A `plan_day` answer sent before a tap, or before a tap's
+  answer came back, is dropped and the day is read again. When a read shows
+  the open stop finished (a reader marked it, a parent approved) and the child
+  did not open that stop by hand on this visit, the next stop opens as after a
+  tap. The parent code field is emptied when the panel closes, the tab is
+  hidden, and on the way back to the family-code form. Motion is off under `prefers-reduced-motion`.
 - **Before the day is passed** the postponed work is one quiet line under the
   stops: „N darbai iš anksčiau palauks, kol baigsi šiandienos.“ (with the right
   number form).
