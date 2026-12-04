@@ -194,6 +194,28 @@
 
   // ---- the stops of a day ----
 
+  // A stop's (or a postponed card's) name: the subject's name; a trainer
+  // card „Treniruotė · Matematika“, so two trainer stops can be told apart.
+  function lessonName(lesson) {
+    var subject = subjectLabel(lesson && lesson.subject);
+    if (!lesson || lesson.kind !== "trainer") return subject;
+    return subject ? KIND_TAGS.trainer + " · " + subject : KIND_TAGS.trainer;
+  }
+
+  // What a closed stop's line says after its name: the first lesson's number
+  // and title („12 pamoka · Nykštuko kepurė“; the title alone for a card
+  // without a number) and „+ n“ when the stop holds more lessons.
+  function stopWhat(stop) {
+    var ls = stop && stop.lessons || [];
+    if (!ls.length) return { what: "", more: "" };
+    var first = ls[0];
+    var title = first.title == null ? "" : String(first.title).trim();
+    return {
+      what: [lessonHeading(first).number, title].filter(Boolean).join(" · "),
+      more: ls.length > 1 ? "+ " + (ls.length - 1) : "",
+    };
+  }
+
   // The `today` lessons, in server order, as stops: neighbouring lessons of
   // one subject are one stop; every trainer lesson is a stop of its own.
   // The page never re-sorts.
@@ -210,7 +232,10 @@
     });
     out.forEach(function (s) {
       s.icon = subjectIcon(s.subject, s.trainer ? "trainer" : "");
-      s.label = s.trainer ? KIND_TAGS.trainer : subjectLabel(s.subject);
+      s.label = lessonName(s.lessons[0]);
+      var w = stopWhat(s);
+      s.what = w.what === s.label ? "" : w.what; // „Klasės valandėlė“ once, not twice
+      s.more = w.more;
       s.minutes = roundMinutes(s.lessons);
       s.points = sumPoints(s.lessons);
       s.passed = s.lessons.every(function (l) { return openSteps(l) === 0; });
@@ -368,6 +393,30 @@
     });
     return out;
   }
+
+  // The same rows in the three groups of the list, each in server order:
+  //   ticked  — what the child says is done, from any lesson of the day,
+  //             whatever its lane (selected);
+  //   today   — the open parent steps of the `today` lessons (not selected);
+  //   earlier — the open parent steps of the `later` and `parent` lessons,
+  //             folded under „Iš ankstesnių dienų (n)“ (not selected).
+  // Every row of approvable() is in exactly one group.
+  function approvalGroups(lessons) {
+    var g = { ticked: [], today: [], earlier: [] };
+    var lane = {};
+    (lessons || []).forEach(function (l) {
+      (l.steps || []).forEach(function (s) { lane[s.id] = laneOf(l); });
+    });
+    approvable(lessons).forEach(function (row) {
+      if (row.ticked) g.ticked.push(row);
+      else if (lane[row.id] === "today") g.today.push(row);
+      else g.earlier.push(row);
+    });
+    return g;
+  }
+
+  // „Iš ankstesnių dienų (3)“
+  function earlierTitle(n) { return "Iš ankstesnių dienų (" + n + ")"; }
 
   // „Patvirtinta šiandien“: the day's steps a parent approved on `iso` (the
   // device's own date of approved_at).
@@ -669,6 +718,8 @@
            mockStep("l2-b", "notebook", "Parašyk tris sakinius apie voverę", "parent", 5)]),
         mockLesson("l3", "lietuviu", "trainer", "today", 10, "", "Skiemenų treniruotė", {},
           [mockStep("l3-a", "trainer", "Atlik šios dienos rinkinį", "auto", 5)]),
+        mockLesson("l11", "matematika", "trainer", "today", 5, "", "Daugybos lentelė", {},
+          [mockStep("l11-a", "trainer", "Atlik šios dienos rinkinį", "auto", 3)]),
         mockLesson("l4", "pasaulis", "lesson", "today", 10, "19", "Žiemos paukščiai",
           { links: [{ label: "Classroom įrašas", url: V("classroom/l-pasaulis-19"), kind: "post" }] },
           [mockStep("l4-a", "video", "Peržiūrėk filmuką", "child", 2)]),
@@ -708,6 +759,8 @@
         { links: [{ label: "Classroom įrašas", url: V("classroom/unit-7"), kind: "post" }] },
         [mockStep("m4-a", "video", "Peržiūrėk vaizdo įrašą", "child", 2),
          mockStep("m4-b", "workbook", "Pratybos, p. 60: 1–2 užduotys", "parent", 3)]),
+      mockLesson("m11", "lietuviu", "trainer", "today", 10, "", "Skaitymas ir supratimas", {},
+        [mockStep("m11-a", "trainer", "Atlik šios dienos rinkinį", "auto", 5)]),
       mockLesson("m5", "gamta", "lesson", "today", 15, "27", "Vandens apytakos ratas",
         { links: [{ label: "Filmukas", url: V("vandens-ratas"), kind: "video" }] },
         [mockStep("m5-a", "video", "Peržiūrėk filmuką", "child", 2),
@@ -775,11 +828,13 @@
     lessonHeading: lessonHeading, safeLinks: safeLinks, linkButton: linkButton,
     isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, sumPoints: sumPoints,
     roundMinutes: roundMinutes, minutesText: minutesText,
+    lessonName: lessonName, stopWhat: stopWhat,
     stops: stops, pickStop: pickStop, nextStop: nextStop,
     laterOpen: laterOpen, waitingLine: waitingLine, dayMode: dayMode,
     stepView: stepView, tapState: tapState, handInLine: handInLine,
     starsOf: starsOf, starsAfter: starsAfter, starsPill: starsPill, rewardLine: rewardLine,
-    approvable: approvable, approvedOn: approvedOn, uploadsOf: uploadsOf, uploadRows: uploadRows,
+    approvable: approvable, approvalGroups: approvalGroups, earlierTitle: earlierTitle,
+    approvedOn: approvedOn, uploadsOf: uploadsOf, uploadRows: uploadRows,
     replaceStep: replaceStep, progress: progress,
     TAP_HOLD_MS: TAP_HOLD_MS, tapHeld: tapHeld, tapStart: tapStart, tapSaved: tapSaved,
     tapFailed: tapFailed, readArrived: readArrived,

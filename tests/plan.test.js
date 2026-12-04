@@ -320,13 +320,55 @@ test("stops: neighbours of one subject are one stop; a trainer card is its own; 
   const s = plain(C.stops(lessons));
   assert.deepStrictEqual(s.map((x) => x.lessons.map((l) => l.id)), [["a", "b"], ["t"], ["c"], ["d", "e"], ["f"]]);
   assert.deepStrictEqual(s.map((x) => x.key), ["a", "t", "c", "d", "f"]);
-  assert.deepStrictEqual(s.map((x) => x.label), ["Matematika", "Treniruotė", "Matematika", "Anglų kalba", "Matematika"]);
+  assert.deepStrictEqual(s.map((x) => x.label), ["Matematika", "Treniruotė · Matematika", "Matematika", "Anglų kalba", "Matematika"]);
   assert.deepStrictEqual(s.map((x) => x.minutes), [30, 15, null, 5, 5]);
   assert.deepStrictEqual(s.map((x) => x.points), [5, 5, 0, 2, 0]);
   // a stop is passed when none of its steps is open: ticked counts
   assert.deepStrictEqual(s.map((x) => x.passed), [false, false, true, true, true]);
   assert.strictEqual(s[1].trainer, true);
   assert.deepStrictEqual(plain(C.stops(null)), []);
+});
+
+test("lessonName: a trainer stop says its subject; other stops the subject alone", () => {
+  assert.strictEqual(C.lessonName({ subject: "matematika", kind: "trainer" }), "Treniruotė · Matematika");
+  assert.strictEqual(C.lessonName({ subject: "lietuviu", kind: "trainer" }), "Treniruotė · Lietuvių kalba");
+  assert.strictEqual(C.lessonName({ subject: "", kind: "trainer" }), "Treniruotė");
+  assert.strictEqual(C.lessonName({ subject: "anglu", kind: "lesson" }), "Anglų kalba");
+  assert.strictEqual(C.lessonName({ subject: "daile", kind: "homework" }), "Dailė");
+  // two trainer stops of one day can be told apart
+  const s = C.stops([
+    L("t1", "matematika", "trainer", "today", 5, [step("t1a", "auto", "open")]),
+    L("t2", "lietuviu", "trainer", "today", 10, [step("t2a", "auto", "open")]),
+  ]);
+  assert.deepStrictEqual(plain(s.map((x) => x.label)), ["Treniruotė · Matematika", "Treniruotė · Lietuvių kalba"]);
+});
+
+test("stopWhat: a closed stop's line: number and title, + n for more lessons, the title alone without a number", () => {
+  const one = C.stops([L("a", "matematika", "lesson", "today", 20, [], { lesson_no: "12", title: "Nykštuko kepurė" })]);
+  assert.deepStrictEqual([one[0].label, one[0].what, one[0].more], ["Matematika", "12 pamoka · Nykštuko kepurė", ""]);
+  const several = C.stops([
+    L("a", "matematika", "lesson", "today", 20, [], { lesson_no: 52, title: "Dalyba kampu" }),
+    L("b", "matematika", "lesson", "today", 10, [], { lesson_no: "53", title: "Patikrinimas" }),
+    L("c", "matematika", "homework", "today", 10, [], { title: "Uždaviniai" }),
+  ]);
+  assert.strictEqual(several.length, 1);
+  assert.deepStrictEqual([several[0].what, several[0].more], ["52 pamoka · Dalyba kampu", "+ 2"]);
+  const noNumber = C.stops([
+    L("u", "anglu", "lesson", "today", 15, [], { lesson_no: "", title: "Unit 7: My day" }),
+    L("t", "matematika", "trainer", "today", 15, [], { lesson_no: null, title: "Laikas ir lygtys" }),
+  ]);
+  assert.deepStrictEqual(plain(noNumber.map((x) => [x.label, x.what, x.more])), [
+    ["Anglų kalba", "Unit 7: My day", ""],
+    ["Treniruotė · Matematika", "Laikas ir lygtys", ""],
+  ]);
+  // a title that only repeats the stop's name is not said twice
+  const same = C.stops([L("k", "klase", "lesson", "today", 5, [], { title: "Klasės valandėlė" })]);
+  assert.deepStrictEqual([same[0].label, same[0].what], ["Klasės valandėlė", ""]);
+  // a number written as text is kept as written; no title, no number: nothing
+  assert.deepStrictEqual(plain(C.stopWhat({ lessons: [{ lesson_no: "5–6", title: " Kartojimas " }] })),
+    { what: "5–6 · Kartojimas", more: "" });
+  assert.deepStrictEqual(plain(C.stopWhat({ lessons: [{ lesson_no: "", title: null }] })), { what: "", more: "" });
+  assert.deepStrictEqual(plain(C.stopWhat({ lessons: [] })), { what: "", more: "" });
 });
 
 test("pickStop and nextStop: one open stop; the child's choice wins; next goes round", () => {
@@ -472,6 +514,42 @@ test("approvable: ticked child and parent steps (selected) and open parent steps
   assert.deepStrictEqual(plain(C.approvable([])), []);
 });
 
+test("approvalGroups: what the child ticked, today's parent steps, the earlier ones folded", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", 5, [
+      step("a1", "child", "open"), step("a2", "child", "ticked"), step("a3", "parent", "open"),
+      step("a4", "auto", "open"), step("a5", "auto", "ticked"), step("a6", "parent", "approved")]),
+    L("x", "anglu", "test", "later", 5, [
+      step("x1", "parent", "open"), step("x2", "parent", "ticked"), step("x3", "child", "ticked"),
+      step("x4", "auto", "open"), step("x5", "child", "open")]),
+    L("p", "muzika", "homework", "parent", null, [step("p1", "parent", "open"), step("p2", "auto", "ticked")]),
+    L("n", "gamta", "lesson", undefined, 5, [step("n1", "parent", "open")]),   // no lane: today
+    L("y", "daile", "homework", "later", 5, [step("y1", "parent", "open")]),
+  ];
+  const g = plain(C.approvalGroups(lessons));
+  const ids = (rows) => rows.map((r) => r.id);
+  // a ticked step of a later lesson is in the first group
+  assert.deepStrictEqual(ids(g.ticked), ["a2", "x2", "x3"]);
+  assert.ok(g.ticked.every((r) => r.ticked));
+  assert.deepStrictEqual(ids(g.today), ["a3", "n1"]);
+  // an open parent step of a later (or parents-only) lesson is only in the folded group
+  assert.deepStrictEqual(ids(g.earlier), ["x1", "p1", "y1"]);
+  assert.ok(g.today.concat(g.earlier).every((r) => !r.ticked));
+  // an auto step is in none; together the groups are exactly the approvable rows
+  const all = ids(g.ticked).concat(ids(g.today), ids(g.earlier));
+  for (const auto of ["a4", "a5", "x4", "p2"]) assert.ok(!all.includes(auto), auto);
+  assert.deepStrictEqual(all.slice().sort(), ids(plain(C.approvable(lessons))).sort());
+  assert.strictEqual(new Set(all).size, all.length);
+  // the rows are the same rows as before
+  assert.deepStrictEqual(g.today[0], { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 1, ticked: false });
+  assert.deepStrictEqual(plain(C.approvalGroups([])), { ticked: [], today: [], earlier: [] });
+  assert.deepStrictEqual(plain(C.approvalGroups(null)), { ticked: [], today: [], earlier: [] });
+});
+
+test("earlierTitle", () => {
+  assert.strictEqual(C.earlierTitle(17), "Iš ankstesnių dienų (17)");
+});
+
 test("approvedOn: steps a parent approved on that date, on the device's clock", () => {
   const at = (y, m, d, h) => new Date(y, m - 1, d, h, 0).toISOString();
   const lessons = [L("a", "matematika", "lesson", "today", 5, [
@@ -531,6 +609,13 @@ test("mockDay: the six screens have what they need", () => {
     assert.strictEqual(C.dayMode(d.lessons, d.stars), "path", who);
     assert.ok(st.length >= 4, who + ": a short path");
     assert.ok(st.some((s) => s.trainer), who + ": a trainer stop");
+    // two trainer stops of different subjects, told apart by name
+    const tr = st.filter((s) => s.trainer);
+    assert.ok(tr.length >= 2 && new Set(tr.map((s) => s.label)).size === tr.length, who + ": two trainer names");
+    // all three groups of the parents' list, once something is ticked
+    const g = C.approvalGroups(d.lessons);
+    assert.ok(g.today.length > 0 && g.earlier.length > 0, who + ": today's and earlier parent steps");
+    assert.ok(d.lessons.some((l) => l.lane === "later" && l.steps.some((s) => s.confirm === "parent" && s.state === "open")));
     assert.ok(st.every((s) => !s.passed), who + ": the day at its start");
     assert.ok(C.laterOpen(d.lessons).length > 3, who + ": more postponed work than three");
     assert.ok(d.lessons.some((l) => l.lane === "parent"), who + ": a parents-only lesson");

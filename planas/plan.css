@@ -416,10 +416,30 @@ button.step { cursor: pointer; }
   cursor: pointer;
 }
 
-.stop-line .stop-icon { font-size: calc(var(--icon) * 0.75); }
-.stop-line-label { flex: 1; font-weight: 700; }
-.stop-line-meta { color: var(--muted); font-size: 0.85em; }
-.stop-line-mark { font-weight: 700; color: var(--muted); font-size: 1.2em; }
+.stop-line .stop-icon { flex: none; font-size: calc(var(--icon) * 0.75); }
+/* the name, then what is in the stop, on one line, each cut with „…“; the
+   minutes and the mark never move. The name comes first: when less than a
+   few letters of what is in the stop would fit beside it, that part goes to a
+   second line, which is never shown (the label is one line high). */
+.stop-line-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5em;
+  line-height: 1.4;
+  height: 1.4em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.stop-line-name,
+.stop-line-what { overflow: hidden; text-overflow: ellipsis; }
+.stop-line-name { flex: 0 0 auto; max-width: 100%; font-weight: 700; }
+.stop-line-what { flex: 1 1 4.5em; min-width: 4.5em; color: var(--muted); font-size: 0.85em; }
+.stop-line-more { flex: none; color: var(--muted); font-size: 0.85em; font-weight: 700; white-space: nowrap; }
+.stop-line-meta { flex: none; color: var(--muted); font-size: 0.85em; white-space: nowrap; }
+.stop-line-mark { flex: none; font-weight: 700; color: var(--muted); font-size: 1.2em; }
 .stop-line.passed { border-color: var(--success); background: var(--success-soft); }
 .stop-line.passed .stop-line-mark { color: var(--success); }
 
@@ -633,7 +653,10 @@ a.btn {
 .line-list .none { color: var(--muted); }
 
 .old { margin-top: 8px; }
-.old summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
+.old summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
+/* a visible sign that the line opens: ▸ folded, ▾ open */
+.old summary::before { content: "▸"; flex: none; width: 1.2em; color: inherit; }
+details.old[open] > summary::before { content: "▾"; }
 
 .code-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .code-row .field { flex: 1 1 180px; width: auto; }
