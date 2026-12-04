@@ -263,3 +263,17 @@ allows this as long as all tests and tasks are uploaded to Classroom.
 - Models: after this version is built, routine technical work (the evening run,
   building from briefs) moves to Opus; design, briefs, review before merge,
   security choices and the children's content stay with the advisor.
+Amendment 2026-12-03 (operator, same day):
+- Evaluation is part of the plan: the operator wants to see how the children
+  were assessed and whether they are getting better. Sources found that day:
+  Tamo's term page (per subject, the teachers' written comments with test
+  results inside them; the grade diary itself is empty), marks on work returned
+  in Classroom, Eduka task scores, the trainer's weekly numbers. The page gets a
+  results block per subject; a trend is shown only where at least three
+  comparable numbers exist.
+- No separate parent's view: approvals and uploads happen in the child's own
+  environment after the parent code is entered there; the hand-in list sits on
+  the child's page.
+- Tamo holds one signed-in account per browser. The advisor and the scheduled
+  run never type a password: either each child's Tamo stays signed in in its own
+  browser on the Mac, or both children are joined under one parent account.
