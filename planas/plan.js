@@ -9,8 +9,13 @@
 //   * parent code: the #parent-code field until „Patvirtinti pažymėtus“ is
 //     pressed; then one local variable for the plan_approve call. The field
 //     is emptied before the call is sent, whatever the answer.
+//   * setup code and the two new codes (only at #setup): the five #setup-…
+//     fields until „Nustatyti kodus“ is pressed; then one local array for the
+//     plan_setup call. Every field is emptied on every press, before the call
+//     is sent. Nothing typed there is read from the address or stored.
 //   * device token: localStorage["plan:token"], and `memToken` below while
-//     the page is open (the only copy when storage is unavailable).
+//     the page is open (the only copy when storage is unavailable). Removed
+//     when the server refuses it and after a successful plan_setup.
 // Nothing else: no code or token goes into the address, the console, another
 // storage key or the page text.
 (function () {
@@ -32,6 +37,9 @@
 
   var today = C.isoFromDate(new Date());
   var P = C.readParams(location.search, today); // { who, day, mock }
+  // /planas/#setup shows the form that sets the codes instead of the plan.
+  // Only this one word is read from the address, never a code.
+  var SETUP = location.hash === "#setup";
   var S = {
     data: null,      // the last plan_day answer
     offline: false,  // the last read failed
@@ -91,9 +99,9 @@
     });
   }
 
-  // ?mock=1: the same three calls answered from the fixture, in memory.
-  // „klaida“ plays a wrong parent code and „užrakinta“ a lock-out; any other
-  // code is accepted.
+  // ?mock=1: the same calls answered from the fixture, in memory.
+  // „klaida“ plays a wrong parent (or setup) code and „užrakinta“ a lock-out;
+  // the setup code „uždaryta“ plays a closed setup; any other code is accepted.
   var mock = !P.mock ? null : (function () {
     var day = C.mockDay(P.who, P.day, P.mock);
     function find(id) {
@@ -133,6 +141,15 @@
           }
         });
         return { ok: true, approved: n };
+      },
+      plan_setup: function (b) {
+        var code = String(b.p_setup).trim().toLowerCase();
+        var family = String(b.p_family).trim();
+        var parent = String(b.p_parent).trim();
+        if (code === "uždaryta" || code === "uzdaryta") return "closed";
+        if (family.length < 6 || parent.length < 6 || family === parent) return "weak";
+        if (code === "užrakinta" || code === "uzrakinta") return "locked";
+        return code === "klaida" ? "bad" : "ok";
       },
     };
   })();
@@ -498,6 +515,80 @@
     code = null;
   }
 
+  // ---- setting the codes (#setup) ----
+
+  var SETUP_FIELDS = ["setup-code", "setup-family", "setup-family2", "setup-parent", "setup-parent2"];
+  var SETUP_TEXT = {
+    empty: "Užpildykite visus penkis laukus.",
+    family: "Šeimos kodas abu kartus įvestas skirtingai. Įveskite kodus iš naujo.",
+    parent: "Tėvų kodas abu kartus įvestas skirtingai. Įveskite kodus iš naujo.",
+    weak: "Naujas kodas per trumpas arba abu kodai vienodi. Kiekvienam reikia bent 6 ženklų, ir jie turi skirtis.",
+    bad: "Nustatymo kodas netiko. Patikrinkite jį ir pabandykite dar kartą.",
+    locked: "Per daug bandymų. Pabandykite dar kartą po 15 minučių.",
+    closed: "Nustatymas dabar uždarytas: vienkartinis kodas jau panaudotas arba dar neparuoštas. Reikia naujo nustatymo kodo.",
+    error: "Nepavyko nustatyti kodų. Pabandykite dar kartą.",
+    offline: "Nepavyko nustatyti kodų. Patikrinkite internetą ir pabandykite dar kartą.",
+    ok: "Kodai nustatyti. Visi įrenginiai atjungti: kiekviename iš naujo įveskite šeimos kodą.",
+  };
+  var settingUp = false;
+
+  function setupMsg(key, kind) {
+    var m = $("setup-msg");
+    m.textContent = key ? SETUP_TEXT[key] || key : "";
+    m.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function showSetup() {
+    ["who-switch", "date-row", "progress", "state", "gate", "approve"].forEach(function (id) {
+      $(id).hidden = true;
+    });
+    $("setup").hidden = false;
+    $("setup-done").href = C.pageUrl({ who: P.who, day: P.day, mock: P.mock }, today);
+    document.title = "Kodų nustatymas · Dienos planas";
+  }
+
+  function onSetup(e) {
+    e.preventDefault();
+    if (settingUp) return;
+    // the fields never keep a code past this press
+    var v = SETUP_FIELDS.map(function (id) {
+      var f = $(id);
+      var x = f.value;
+      f.value = "";
+      return x;
+    });
+    var check = C.setupCheck({ setup: v[0], family: v[1], family2: v[2], parent: v[3], parent2: v[4] });
+    if (check !== "ok") {
+      setupMsg(check, "calm");
+      $(SETUP_FIELDS[0]).focus();
+      return;
+    }
+
+    settingUp = true;
+    $("setup-go").disabled = true;
+    setupMsg("Nustatoma…");
+    call("plan_setup", { p_setup: v[0], p_family: v[1], p_parent: v[3] }).then(function (res) {
+      settingUp = false;
+      $("setup-go").disabled = false;
+      var out = C.setupOutcome(res);
+      if (out === "ok") {
+        if (!mock) dropToken(); // this device was signed out with the others
+        $("setup-fields").hidden = true;
+        $("setup-done").hidden = false;
+        setupMsg("ok", "ok");
+        $("setup-done").focus();
+      } else {
+        setupMsg(out, "calm");
+        $(SETUP_FIELDS[0]).focus();
+      }
+    }).catch(function () {
+      settingUp = false;
+      $("setup-go").disabled = false;
+      setupMsg("offline", "calm");
+    });
+    v = null;
+  }
+
   // ---- loading ----
 
   function load() {
@@ -525,7 +616,7 @@
   // The materials open in other tabs, so the page stays open while the child
   // works: read again on every return (auto steps and approvals may have moved).
   function onReturn() {
-    if (document.visibilityState !== "visible" || !$("gate").hidden) return;
+    if (SETUP || document.visibilityState !== "visible" || !$("gate").hidden) return;
     // left open overnight on "today": the day has moved, start over
     if (C.isoFromDate(new Date()) !== today) {
       if (navigator.onLine !== false) location.reload();
@@ -539,6 +630,11 @@
   renderHeader();
   $("gate").addEventListener("submit", onLogin);
   $("approve-form").addEventListener("submit", onApprove);
+  $("setup").addEventListener("submit", onSetup);
+  // the form and the plan are two views of one address: start over on a switch
+  window.addEventListener("hashchange", function () {
+    if ((location.hash === "#setup") !== SETUP) location.reload();
+  });
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
   $("approve-toggle").addEventListener("click", function () {
     S.panelOpen = !S.panelOpen;
@@ -550,6 +646,10 @@
   window.addEventListener("focus", onReturn);
   window.addEventListener("pageshow", function (e) { if (e.persisted) onReturn(); });
 
-  render();
-  load();
+  if (SETUP) {
+    showSetup();
+  } else {
+    render();
+    load();
+  }
 })();

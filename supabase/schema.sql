@@ -756,8 +756,9 @@ revoke all on sequence plan_attempts_id_seq, plan_points_id_seq
 -- The one code check, used by every RPC that takes a code.
 -- Returns 'ok', 'bad' or 'locked'. Rate limit: 8 wrong codes of the same kind
 -- in the last 15 minutes -> 'locked' without looking at the code. Every call
--- writes one plan_attempts row. Calls of one kind run one at a time, so
--- parallel guesses cannot get past the count.
+-- writes one plan_attempts row and first deletes the rows older than 7 days
+-- (of every kind), so the table stays small. Calls of one kind run one at a
+-- time, so parallel guesses cannot get past the count.
 create or replace function plan_code_check(p_kind text, p_code text)
 returns text
 language plpgsql
@@ -769,6 +770,8 @@ declare
   v_ok boolean;
 begin
   perform pg_advisory_xact_lock(hashtext('plan_attempts:' || p_kind));
+
+  delete from plan_attempts a where a.at < now() - interval '7 days';
 
   if (select count(*) from plan_attempts a
       where a.kind = p_kind and a.ok = false
@@ -827,9 +830,16 @@ $$;
 
 -- plan_setup: sets both codes. Works only while a setup hash is set and the
 -- setup code matches; clears the setup hash, so it works once per setup code.
--- Refuses a family or parent code under 6 characters, or two equal codes.
 -- Codes are compared without leading and trailing spaces (everywhere).
--- Returns 'ok', 'bad', 'locked' or 'closed'.
+-- Answers, in this order:
+--   'closed'  no setup hash is set;
+--   'weak'    a new code is under 6 characters, or the two are equal (the
+--             setup code is not looked at and no attempt is spent);
+--   'locked'  too many wrong setup codes;
+--   'bad'     wrong setup code;
+--   'ok'      both hashes stored, the setup hash cleared, and every device
+--             signed out: changing the codes is what to do when the family
+--             code has leaked, so the old tokens must stop working.
 create or replace function plan_setup(p_setup text, p_family text, p_parent text)
 returns text
 language plpgsql
@@ -846,7 +856,7 @@ begin
   end if;
 
   if length(v_family) < 6 or length(v_parent) < 6 or v_family = v_parent then
-    return 'bad';
+    return 'weak';
   end if;
 
   v_res := plan_code_check('setup', btrim(coalesce(p_setup, '')));
@@ -860,6 +870,7 @@ begin
         setup_hash = null,
         updated_at = now()
     where id = 1;
+  update plan_devices set revoked = true where not revoked;
   return 'ok';
 end;
 $$;

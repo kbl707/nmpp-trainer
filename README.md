@@ -51,16 +51,19 @@ uploaded and by when, and a progress bar.
   their hashes.
 - The page uses no tables directly: the `plan_*` tables have no grants and no
   policies, and the page calls only the RPCs `plan_login`, `plan_day`,
-  `plan_tick`, `plan_approve` (`supabase/migrations/2026-12-04-plan.sql`).
+  `plan_tick`, `plan_approve`, `plan_setup` (`supabase/migrations/2026-12-04-plan.sql`).
   The plan itself is written by `plan_put_day`, which the anon key cannot call.
 - Setting or changing the codes: put a one-time setup code's hash into
-  `plan_access.setup_hash` by SQL, then call `plan_setup(setup, family, parent)`
-  once (SPEC.md §14.3). There is no form for it on the page.
+  `plan_access.setup_hash` by SQL, then open `/planas/#setup` (not linked from
+  anywhere) and type the setup code and the two new codes (SPEC.md §14.3). The
+  setup code works once. Changing the codes signs every device out; each one
+  then needs the new family code.
 - `/planas/?who=h&mock=1` renders a made-up day without calling the server (for
   screenshots and layout work): ticks and approvals change only the page. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out;
   anything else is accepted. `mock=empty` and `mock=stale` show those states.
-  Adding `#patvirtinti` to any plan address opens the approval panel.
+  Adding `#patvirtinti` to any plan address opens the approval panel;
+  `?mock=1#setup` shows the setup form without calling the server.
 
 ## One-time setup (already done for this deployment)
 

@@ -20,12 +20,12 @@
   <header class="head">
     <div class="head-row">
       <h1>Dienos planas</h1>
-      <nav class="switch" aria-label="Kieno planas">
+      <nav id="who-switch" class="switch" aria-label="Kieno planas">
         <a id="who-h" href="?who=h"><span aria-hidden="true">👽 </span>H</a>
         <a id="who-l" href="?who=l"><span aria-hidden="true">💍 </span>L</a>
       </nav>
     </div>
-    <div class="date-row">
+    <div id="date-row" class="date-row">
       <a id="prev" class="nav-btn" href="#" aria-label="Ankstesnė diena"><span aria-hidden="true">‹</span></a>
       <div class="date">
         <div id="date-label" class="date-label"></div>
@@ -56,6 +56,30 @@
       <input id="family-code" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
       <button type="submit" id="gate-go" class="btn primary">Atidaryti planą</button>
       <p id="gate-msg" class="msg" role="status"></p>
+    </form>
+
+    <!-- Shown only at /planas/#setup, which nothing links to: sets or changes
+         both codes with the one-time setup code. Every field is emptied on
+         every press; nothing typed here is stored or read from the address. -->
+    <form id="setup" class="card gate" hidden novalidate>
+      <h2>Kodų nustatymas</h2>
+      <p>Čia nustatomi arba pakeičiami šeimos ir tėvų kodai. Tam reikia vienkartinio nustatymo kodo. Pakeitus kodus, visi įrenginiai atjungiami: kiekviename reikės iš naujo įvesti šeimos kodą.</p>
+      <div id="setup-fields">
+        <label class="field-label" for="setup-code">Vienkartinis nustatymo kodas</label>
+        <input id="setup-code" class="field" type="password" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" />
+        <label class="field-label" for="setup-family">Naujas šeimos kodas</label>
+        <input id="setup-family" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="setup-rule" />
+        <label class="field-label" for="setup-family2">Naujas šeimos kodas dar kartą</label>
+        <input id="setup-family2" class="field" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+        <label class="field-label" for="setup-parent">Naujas tėvų kodas</label>
+        <input id="setup-parent" class="field" type="password" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" aria-describedby="setup-rule" />
+        <label class="field-label" for="setup-parent2">Naujas tėvų kodas dar kartą</label>
+        <input id="setup-parent2" class="field" type="password" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" />
+        <p id="setup-rule" class="hint">Kiekvienam kodui reikia bent 6 ženklų, o šeimos ir tėvų kodai turi skirtis.</p>
+        <button type="submit" id="setup-go" class="btn primary">Nustatyti kodus</button>
+      </div>
+      <p id="setup-msg" class="msg" role="status"></p>
+      <a id="setup-done" class="btn" href="./" hidden>Atidaryti planą</a>
     </form>
 
     <div id="notices"></div>

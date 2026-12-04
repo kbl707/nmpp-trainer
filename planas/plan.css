@@ -346,6 +346,13 @@ label.step-row { cursor: pointer; }
 }
 
 .btn.wide { width: 100%; }
+
+a.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
 .btn:disabled { opacity: 0.55; cursor: default; }
 
 .field-label { display: block; font-weight: 700; margin: 14px 0 6px; }
@@ -368,6 +375,7 @@ label.step-row { cursor: pointer; }
 .gate { padding-bottom: 16px; }
 .gate p { margin-top: 6px; }
 .gate .btn { margin-top: 14px; width: 100%; }
+.gate .hint { margin-top: 12px; }
 
 /* ---- approval ---- */
 

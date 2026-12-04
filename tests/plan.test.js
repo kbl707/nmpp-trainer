@@ -261,6 +261,35 @@ test("loginOutcome: token, locked, anything else is a wrong code", () => {
   }
 });
 
+test("setupOutcome: the five answers of plan_setup, anything else is a failed call", () => {
+  for (const v of ["ok", "bad", "weak", "locked", "closed"]) {
+    assert.strictEqual(C.setupOutcome(v), v);
+  }
+  for (const v of [null, undefined, "", "OK", "error", { error: "auth" }, true, 1]) {
+    assert.strictEqual(C.setupOutcome(v), "error", String(v));
+  }
+});
+
+test("setupCheck: every field filled and each new code typed the same twice", () => {
+  const good = { setup: "one-time", family: "seimos-kodas", family2: "seimos-kodas", parent: "tevu-kodas", parent2: "tevu-kodas" };
+  assert.strictEqual(C.setupCheck(good), "ok");
+  // spaces around a code do not count, as on the server
+  assert.strictEqual(C.setupCheck({ ...good, family2: "  seimos-kodas ", parent: "tevu-kodas " }), "ok");
+  for (const k of Object.keys(good)) {
+    assert.strictEqual(C.setupCheck({ ...good, [k]: "" }), "empty", k);
+    assert.strictEqual(C.setupCheck({ ...good, [k]: "   " }), "empty", k);
+    assert.strictEqual(C.setupCheck({ ...good, [k]: null }), "empty", k);
+  }
+  assert.strictEqual(C.setupCheck(null), "empty");
+  assert.strictEqual(C.setupCheck({ ...good, family2: "seimos-kodaz" }), "family");
+  assert.strictEqual(C.setupCheck({ ...good, family2: "Seimos-kodas" }), "family");
+  assert.strictEqual(C.setupCheck({ ...good, parent2: "tevu-koda" }), "parent");
+  // both repeats wrong: the family code is named first
+  assert.strictEqual(C.setupCheck({ ...good, family2: "x", parent2: "y" }), "family");
+  // short or equal codes are the server's answer ("weak"), not this check's
+  assert.strictEqual(C.setupCheck({ setup: "s", family: "abc", family2: "abc", parent: "abc", parent2: "abc" }), "ok");
+});
+
 test("isStale: older than 36 hours", () => {
   const now = Date.parse("2026-12-04T12:00:00Z");
   assert.strictEqual(C.isStale("2026-12-03T00:00:01Z", now), false); // just under 36 h

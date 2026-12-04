@@ -952,6 +952,10 @@ the page, results and points on screen come in later briefs.
   server; `mock=empty` and `mock=stale` show those states. In the mock the
   parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out.
 - `#patvirtinti` opens the approval panel on load.
+- `#setup` shows the form that sets the two codes in place of the plan (14.3).
+  Nothing on the site links to it. With `mock=1` it calls nothing: the setup
+  code „klaida“ plays a wrong code, „užrakinta“ a lock-out, „uždaryta“ a closed
+  setup.
 - The page carries a Content-Security-Policy: scripts only from the site
   itself, connections only to the database, no inline script or style.
 
@@ -964,7 +968,7 @@ is readable or writable with the anon key (§6 does not apply to them).
 |---|---|
 | `plan_access` | one row: bcrypt hashes of the family code, the parent code and a one-time setup code |
 | `plan_devices` | sha256 of each device token, a label, last seen, `revoked` |
-| `plan_attempts` | one row per code check: `kind` (`setup`/`family`/`parent`), `ok` (true, false, or null = refused while locked) |
+| `plan_attempts` | one row per code check: `kind` (`setup`/`family`/`parent`), `ok` (true, false, or null = refused while locked); rows older than 7 days are deleted by the next check |
 | `plan_lessons` | a lesson of one learner's day: `subject`, `kind` (`lesson`/`test`/`homework`/`trainer`/`extra`), `ext_key` (the reader's key, unique per learner), `lesson_no`, `title`, `note`, `hand_in`, `sort`, `source`, `updated_at` |
 | `plan_steps` | a step of a lesson: `step_key`, `kind`, `label`, `confirm` (`auto`/`child`/`parent`), `points` (0–50), `state` (`open`/`ticked`/`approved`/`auto_done`) |
 | `plan_links` | a material link of a lesson: `label`, `url` (https only), `kind` (`video`/`pdf`/`doc`/`post`/`other`) |
@@ -989,13 +993,22 @@ only a parent approves it. A step counts as done when it is `approved` or
   without leading and trailing spaces. At least 6 characters each, and the two
   must differ.
 - **Setting the codes**: by SQL, put the hash of a one-time setup code into
-  `plan_access.setup_hash`; then call `plan_setup(setup, family, parent)`. It
-  stores both hashes and clears the setup hash, so a setup code works once.
-  Changing the codes later is the same two steps. The page has no form for it.
+  `plan_access.setup_hash`; then open `/planas/#setup` and type the setup code
+  and the two new codes (each new code twice). The form calls
+  `plan_setup(setup, family, parent)`, which stores both hashes and clears the
+  setup hash, so a setup code works once. Changing the codes later is the same
+  two steps.
+- **A successful `plan_setup` signs every device out** (`plan_devices.revoked`
+  is set on all of them): changing the codes is what to do when the family
+  code has leaked, so the old tokens stop working and each device needs the
+  new family code.
 - **Rate limit**: one helper, `plan_code_check`, does every code check. 8 wrong
   codes of the same kind in the last 15 minutes → the answer is `locked` and
-  the code is not looked at; every check writes one `plan_attempts` row; checks
-  of one kind run one at a time. The three kinds are counted apart, and a bad
+  the code is not looked at; every check writes one `plan_attempts` row and
+  first deletes the rows older than 7 days; checks of one kind run one at a
+  time. The count is shared by everyone who tries codes of that kind, so wrong
+  guesses from anywhere can keep new sign-ins locked for a while (signed-in
+  devices keep working). The three kinds are counted apart, and a bad
   device token is refused before the parent code is looked at, so only a
   signed-in device can try parent codes.
 - No function returns a hash, a code, or another device's token.
@@ -1009,13 +1022,16 @@ Where a code or the token is held by the page (the same list is at the top of
 | family code | one local variable in the submit handler | the `plan_login` call is sent |
 | parent code | the `#parent-code` field | „Patvirtinti pažymėtus“ is pressed: the field is emptied before the call is sent, whatever the answer |
 | parent code | one local variable in the submit handler | the `plan_approve` call is sent |
-| device token | `localStorage["plan:token"]` | the server answers `{"error":"auth"}` (then it is removed) |
+| setup code, new family code, new parent code | the five `#setup-…` fields (only at `#setup`) | „Nustatyti kodus“ is pressed: every field is emptied before the call is sent, whatever the answer |
+| the same three | one local array in the submit handler | the `plan_setup` call is sent |
+| device token | `localStorage["plan:token"]` | the server answers `{"error":"auth"}`, or `plan_setup` answers `ok` on this device (then it is removed) |
 | device token | the variable `memToken` in `plan.js` | the page is closed (the only copy when storage is blocked) |
 
-Never: the address, the console, another storage key, the page text. The
-fields have no `name`, the forms are never submitted to an address, and the
-parent field is marked `autocomplete="one-time-code"` so a browser is less
-likely to offer to save it.
+Never: the address, the console, another storage key, the page text. `#setup`
+is the only thing the setup form takes from the address. The fields have no
+`name`, the forms are never submitted to an address, and the setup and parent
+fields are marked `autocomplete="one-time-code"` so a browser is less likely
+to offer to save them.
 
 ### 14.4 Server functions
 
@@ -1024,7 +1040,7 @@ All `security definer` with an explicit `search_path`; execute is revoked from
 
 | Function | anon | Does |
 |---|---|---|
-| `plan_setup(p_setup, p_family, p_parent) → text` | yes | Sets both codes (14.3). `ok`, `bad` (wrong setup code, a code under 6 characters, or two equal codes), `locked`, or `closed` (no setup hash is set). |
+| `plan_setup(p_setup, p_family, p_parent) → text` | yes | Sets both codes and signs every device out (14.3). Answers, checked in this order: `closed` (no setup hash is set), `weak` (a new code under 6 characters, or two equal codes; the setup code is not looked at and no attempt is spent), `locked`, `bad` (wrong setup code), `ok`. |
 | `plan_login(p_family, p_label) → text` | yes | Right code → a new token; wrong → null; locked → the word `locked`. |
 | `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, steps[], links[]}], progress{done,total}, waiting, updated_at}`; lessons and steps in `sort` order. |
 | `plan_tick(p_token, p_step, p_on) → jsonb` | yes | `child` steps only: `open` ↔ `ticked`. Any other step is returned unchanged. Returns the step. |
@@ -1081,6 +1097,15 @@ at least 44 px tall, nothing depends on hover, readable at 360 px.
   a password field, „Patvirtinti pažymėtus“. The field is emptied on every
   press. Wrong code: „Kodas netiko. Pabandykite dar kartą.“; lock-out: „Per
   daug bandymų. Pabandykite dar kartą po 15 minučių.“
+- **`#setup`**: „Kodų nustatymas“ in place of the plan: the one-time setup
+  code, the new family code twice and the new parent code twice, all password
+  fields, then „Nustatyti kodus“. Every field is emptied on every press. A
+  repeat that differs or an empty field is said before anything is sent; the
+  server's answers each get a calm line: `weak` („Naujas kodas per trumpas arba
+  abu kodai vienodi…“), `bad` („Nustatymo kodas netiko…“), `locked`, `closed`
+  („Nustatymas dabar uždarytas…“). After `ok` the fields go away, the page says
+  that every device was signed out, and „Atidaryti planą“ leads to the
+  family-code form.
 - **States**: „Kraunama…“; „Šios dienos planas dar neparuoštas.“; no
   connection („Nėra ryšio…“ with „Bandyti dar kartą“; a plan already on screen
   stays); a plan last written more than 36 hours ago gets „Planas paskutinį

@@ -234,6 +234,25 @@
     return v === "locked" ? "locked" : "bad";
   }
 
+  // plan_setup answers with one word; anything else is a failed call.
+  function setupOutcome(v) {
+    return ["ok", "bad", "weak", "locked", "closed"].indexOf(v) >= 0 ? v : "error";
+  }
+
+  // The setup form before it calls plan_setup: every field filled, and each
+  // new code typed the same twice (spaces around a code do not count, as on
+  // the server). Whether a code is long enough is the server's answer ("weak").
+  function setupCheck(fields) {
+    var v = {};
+    ["setup", "family", "family2", "parent", "parent2"].forEach(function (k) {
+      v[k] = String(fields && fields[k] != null ? fields[k] : "").trim();
+    });
+    if (!v.setup || !v.family || !v.family2 || !v.parent || !v.parent2) return "empty";
+    if (v.family !== v.family2) return "family";
+    if (v.parent !== v.parent2) return "parent";
+    return "ok";
+  }
+
   // A plan last written more than 36 hours ago gets a line saying so.
   function isStale(updatedAt, nowMs) {
     if (!updatedAt) return false;
@@ -328,7 +347,8 @@
     subjectLabel: subjectLabel, lessonHeading: lessonHeading, safeLinks: safeLinks,
     sourceLabel: sourceLabel, stepControl: stepControl,
     progress: progress, approvable: approvable, replaceStep: replaceStep, handIn: handIn,
-    loginOutcome: loginOutcome, isStale: isStale, refreshedLabel: refreshedLabel,
+    loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
+    isStale: isStale, refreshedLabel: refreshedLabel,
     mockDay: mockDay,
   };
 })(window);
