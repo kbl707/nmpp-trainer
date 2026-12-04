@@ -653,7 +653,10 @@ a.btn {
 .line-list .none { color: var(--muted); }
 
 .old { margin-top: 8px; }
-.old summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
+.old summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
+/* a visible sign that the line opens: ▸ folded, ▾ open */
+.old summary::before { content: "▸"; flex: none; width: 1.2em; color: inherit; }
+details.old[open] > summary::before { content: "▾"; }
 
 .code-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .code-row .field { flex: 1 1 180px; width: auto; }
