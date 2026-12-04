@@ -108,8 +108,8 @@ SPEC §3.3 and README follow the code.
 keys it does not know yet; show that it accepts the input). Then widen.
 
 ## Acceptance (paste in the PR)
-1. `node --test` output. This Mac's clock makes four older tests in
-   `test/classroom.test.mjs` fail; run with `TZ=Europe/Vilnius` and say so. The
+1. `node --test` output, run with `TZ=Europe/Vilnius` (four older tests in
+   `test/classroom.test.mjs` depend on the clock's zone); say so. The
    two red tests that predate this work (`focus.run` and the digest dry run
    with October fixtures) may stay red; touch nothing in them. New tests cover
    every row of the lane table, the do day (a slot day before the due date, no
