@@ -280,3 +280,9 @@ Amendment 2026-12-03 (operator, same day):
 Amendment 2026-12-04 (operator): builder sessions run on Opus from now ("Yes,
 Opus from now"), before the rest of the model split. The evening run changes
 model only after one compared evening.
+Amendment 2026-12-04 (operator, second): the rule for models, in his words: "do
+all analytics, insights jobs with fable. Opus for technical tasks". Technical:
+builder sessions, the evening check, the calendar routine, fixes and tests.
+Analytics and insights: the weekly review, the children's content, reviews of
+pull requests, design and decisions. It takes effect at once, not after the
+next version.

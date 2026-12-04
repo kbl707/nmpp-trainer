@@ -180,6 +180,9 @@ Which chat does what:
   executors, reviews, deploys, sweeps, and this file. `/ledger sync` files a
   pasted Desktop result under `docs/inbox/`.
 - **Executors** (Opus since 2026-12-04): one brief = one PR, started by the advisor.
+- **Models** (operator, 2026-12-04): analytics and insights on Fable (weekly
+  review, children's content, PR reviews, design, decisions); technical tasks
+  on Opus (builder sessions, the evening check, the calendar routine, fixes).
 Process: `~/.claude/skills/ledger/SKILL.md` (copy in `.claude/skills/ledger/`).
 Summary in `CLAUDE.md`. Local preview: `python3 -m http.server 8123`
 (launch config `static`).
