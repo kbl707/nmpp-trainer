@@ -277,3 +277,6 @@ Amendment 2026-12-03 (operator, same day):
 - Tamo holds one signed-in account per browser. The advisor and the scheduled
   run never type a password: either each child's Tamo stays signed in in its own
   browser on the Mac, or both children are joined under one parent account.
+Amendment 2026-12-04 (operator): builder sessions run on Opus from now ("Yes,
+Opus from now"), before the rest of the model split. The evening run changes
+model only after one compared evening.

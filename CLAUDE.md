@@ -11,7 +11,7 @@ Full rules: `~/.claude/skills/ledger/SKILL.md` (or `/ledger`).
   `docs: ops log <date> — <what>`, push, THEN report done.
 - Decisions go to `docs/decisions.md` (numbered, append-only) and the
   "Decisions in force" list in BRIEF.
-- Executors (Sonnet CLI): one brief = one branch = one PR; the brief
+- Executors (Opus, from 2026-12-04): one brief = one branch = one PR; the brief
   file is the whole task; stop at PR-open; stop and report if the repo
   contradicts the brief; never edit BRIEF.md or decisions.md.
 - Side-chat outputs (Claude Desktop research) are filed under
