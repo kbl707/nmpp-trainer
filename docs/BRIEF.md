@@ -1,6 +1,6 @@
 # nmpp-trainer — brief
 
-As of: 2026-11-29. Rewritten in place; history lives in git.
+As of: 2026-12-03. Rewritten in place; history lives in git.
 Entry point for any chat. Read this first, then the last 7 days of
 `docs/ops-log.md`.
 
@@ -94,10 +94,15 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   full, sent in the evening after the Classroom check, as a short to-do list;
   zero means zero; the daily Classroom check has no end date (2026-11-25,
   evening confirmed 2026-11-26)
+- #14 Home-study plan page: until mid-January 2027 only the Lithuanian lessons
+  are attended live, everything else is studied at home from a daily plan page
+  (Classroom, Tamo, Eduka, trainer); family and parent codes; all hand-ins go
+  to Classroom (2026-12-03)
 
 ## Open items
 | Item | Owner | Due | Where |
 |---|---|---|---|
+| Home-study plan page (decision #14): design agreed 2026-12-03, nothing built. Next: the advisor writes the briefs, tracer bullet first (one subject, one child, one day, from reading to an approved step); the operator's go-ahead before building; L's Tamo view is not available yet (the signed-in Tamo shows only H) | advisor, operator | 2026-12-06 | `docs/decisions.md` #14 |
 | H's YouTube: long live streams with open chat (3–6 h, Rivals/Fortnite customs) — consider YouTube supervised account / chat off | operator | — | YouTube settings |
 | L's reading baseline: sitting 1 done (Mon 2 Nov, median 12 wcpm); sittings 2 and 3 moved to Sat 14 Nov 11:20 (Ž2, N1, b/d) and Sun 15 Nov 11:20 (Ž3, NŠA); reprint child pages Ž2, N1, Ž3 (arrows); send photos of all marked sheets (decision #12) | operator | 2026-11-15 review | `printables/skaitymo-matavimas-tevams.html` |
 | After the baseline: compute the numbers; the next passages and lists; take `READ-1` to `READ-6` to the operator. Daily parent read started 2026-11-09 as the tablet text read first by the parent | advisor | 2026-11-15 review | `docs/briefs/READ-*.md` |

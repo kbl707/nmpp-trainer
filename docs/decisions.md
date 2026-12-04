@@ -226,3 +226,40 @@ on the school's Vilnius date.
 Amendment 2026-11-28 (operator): the lesson block keeps every subject. The
 advisor asked whether to cut it to Lithuanian, maths and English after the first
 live email (10 lines for H, 8 for L); the answer was "Keep all subjects".
+
+## #14 — Home-study plan page · 2026-12-03 · decided by operator (design by advisor)
+
+Until mid-January 2027 the children attend only the live Lithuanian lessons of
+the school's afternoon groups; every other subject is studied at home. The school
+allows this as long as all tests and tasks are uploaded to Classroom.
+
+- A daily plan page per child covers every subject: the teachers' lessons with
+  their material links, Eduka tasks, the trainer's sets, homework and tests, with
+  a progress bar and, for each hand-in, where and by when to upload it.
+- Sources: Classroom (materials, hand-ins), Tamo (the day of each lesson,
+  homework, test calendar, live timetable), Eduka (task status), the trainer.
+  The class notice board is checked for extra tasks.
+- Who confirms a step: Classroom hand-ins, trainer sets and listed Eduka tasks
+  are automatic; the child may tick textbook reading and videos; workbook and
+  notebook work needs a parent's approval.
+- Access: a family code to see the plan, a parent code to approve and to record
+  payouts, both checked on the server. Another sign-in method only if needed.
+- Study hours: the first part of the day, about 09:00 to 14:00. Each school
+  day's lessons are done the same day; steps left undone roll to the next day.
+- The plan is prepared the evening before from Classroom and refreshed once in
+  the morning from Tamo.
+- Version one: both children, all subjects, tomorrow and the rest of the week,
+  links, ticks, parent approval, progress bar. Points come in version two; the
+  database is prepared for them from the start.
+- Points: only confirmed steps pay; the advisor sets the first values and the
+  operator calibrates them later; a parent converts points into rewards and
+  records each payout.
+- Hand-ins are uploaded by the operator from his own computer. H works on a
+  laptop, L on a tablet; both are signed in to their Classroom and Eduka.
+- The evening email shrinks to what needs a parent. The two timetable pages
+  are kept as they are, archived, because live lessons resume in the second half
+  of January 2027.
+- The evening run stays on the operator's Mac (Eduka refuses cloud servers).
+- Models: after this version is built, routine technical work (the evening run,
+  building from briefs) moves to Opus; design, briefs, review before merge,
+  security choices and the children's content stay with the advisor.
