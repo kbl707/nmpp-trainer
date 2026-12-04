@@ -1285,8 +1285,10 @@ revoke all on plan_days from public, anon, authenticated;
 -- plan_day_sync: keeps the plan_days row of one learner's day true.
 -- A day is passed when it has at least one step in a `today` lesson and none
 -- of those steps is open. Passed and no row -> a row is inserted, but only for
--- a day not older than yesterday on the database's clock (a day whose
--- unfinished cards were moved away must not turn passed later). A today step
+-- yesterday, today or tomorrow on the database's clock (a day whose
+-- unfinished cards were moved away must not turn passed later; a future day
+-- with a finished hand-in card must not turn passed early). Callers of one
+-- day go one at a time (an advisory lock on learner and day). A today step
 -- is open and a row exists -> the row is deleted. Returns whether the day has
 -- a row now.
 create or replace function plan_day_sync(p_learner text, p_day date)
@@ -1299,13 +1301,24 @@ declare
   v_total int;
   v_open int;
 begin
+  -- One caller at a time per (learner, day). Without it two plan_tick calls
+  -- at the same moment each count the other's step as still open, and
+  -- neither marks the day passed. Taken before the count, in its own
+  -- statement: under read committed the count below then takes its snapshot
+  -- after the other caller has committed, so the second caller sees both
+  -- steps. Held until this transaction ends.
+  perform pg_advisory_xact_lock(hashtextextended('plan_day:' || p_learner || ':' || p_day::text, 0));
+
   select count(*), count(*) filter (where s.state = 'open')
     into v_total, v_open
   from plan_steps s join plan_lessons l on l.id = s.lesson_id
   where l.learner = p_learner and l.day = p_day and l.lane = 'today';
 
   if v_total > 0 and v_open = 0 then
-    if p_day >= current_date - 1 then
+    -- only yesterday, today or tomorrow on the database's clock: an older
+    -- day never turns passed, and a later one (a finished hand-in card may
+    -- sit on a future day) never turns passed early
+    if p_day between current_date - 1 and current_date + 1 then
       insert into plan_days (learner, day) values (p_learner, p_day)
       on conflict (learner, day) do nothing;
     end if;
@@ -1486,7 +1499,8 @@ begin
   select count(*), coalesce(array_agg(distinct lesson_id), '{}') into v_n, v_lessons from done;
 
   perform plan_day_sync(x.learner, x.day)
-  from (select distinct l.learner, l.day from plan_lessons l where l.id = any (v_lessons)) x;
+  from (select distinct l.learner, l.day from plan_lessons l where l.id = any (v_lessons)
+        order by 1, 2) x; -- one order for the day locks: no two calls wait on each other
 
   return jsonb_build_object('ok', true, 'approved', v_n);
 end;
