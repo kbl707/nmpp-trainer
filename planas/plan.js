@@ -63,6 +63,7 @@
     enough: false,    // „Šiandien užteks“ was pressed on this visit
     sel: {},          // step id -> chosen in the approval list (overrides the default)
     panelOpen: location.hash === "#patvirtinti", // a parent's bookmark opens the panel
+    earlierOpen: false, // „Iš ankstesnių dienų“ unfolded; folded each time the panel opens
     busy: false,      // an approval or an undo is on its way
   };
 
@@ -400,13 +401,14 @@
     var card = el("article", "card stop open-stop");
     card.setAttribute("data-subject", lesson.subject || "");
     card.appendChild(backButton(function () { S.view = null; render(); }));
-    card.appendChild(stopHead(C.subjectIcon(lesson.subject, lesson.kind), C.subjectLabel(lesson.subject),
+    card.appendChild(stopHead(C.subjectIcon(lesson.subject, lesson.kind), C.lessonName(lesson),
       [lesson], C.roundMinutes([lesson]), C.sumPoints([lesson])));
     card.appendChild(lessonBlock(lesson));
     return card;
   }
 
-  // the other stops: one line each
+  // the other stops: one line each — the stop's name, what is in it (cut
+  // with „…“ by the CSS), „+ n“ for more lessons, the minutes at the right
   function stopLines(list, openIdx, mode) {
     var ul = el("ul", "stop-lines");
     list.forEach(function (stop, i) {
@@ -416,11 +418,17 @@
       b.type = "button";
       b.setAttribute("data-subject", stop.subject || "");
       b.appendChild(hidden(el("span", "stop-icon", stop.icon)));
-      b.appendChild(el("span", "stop-line-label", stop.label));
+      var text = el("span", "stop-line-label");
+      text.appendChild(el("span", "stop-line-name", stop.label));
+      if (stop.what) text.appendChild(el("span", "stop-line-what", stop.what));
+      b.appendChild(text);
+      if (stop.more) b.appendChild(el("span", "stop-line-more", stop.more));
       var meta = C.minutesText(stop.minutes);
       if (meta) b.appendChild(el("span", "stop-line-meta", meta));
       b.appendChild(hidden(el("span", "stop-line-mark", stop.passed ? "✓" : "›")));
-      if (stop.passed) b.setAttribute("aria-label", stop.label + ", padaryta");
+      if (stop.passed) {
+        b.setAttribute("aria-label", [stop.label, stop.what, stop.more].filter(Boolean).join(" · ") + ", padaryta");
+      }
       b.addEventListener("click", function () { openStop(stop.key, mode); });
       li.appendChild(b);
       ul.appendChild(li);
@@ -446,7 +454,7 @@
       b.setAttribute("data-subject", l.subject || "");
       b.appendChild(hidden(el("span", "stop-icon", C.subjectIcon(l.subject, l.kind))));
       var t = el("span", "later-text");
-      t.appendChild(el("span", "later-subject", C.subjectLabel(l.subject)));
+      t.appendChild(el("span", "later-subject", C.lessonName(l)));
       t.appendChild(el("span", "later-name", l.title || ""));
       var meta = [C.minutesText(C.roundMinutes([l])), "+" + C.sumPoints([l]) + " ⭐"].filter(Boolean).join(" · ");
       t.appendChild(el("span", "later-meta", meta));
@@ -637,27 +645,37 @@
     if (panel.hidden) return;
     var lessons = S.data.lessons;
 
-    // Laukia patvirtinimo
+    // Laukia patvirtinimo: what the child ticked, today's parent steps, then
+    // the earlier ones folded. A row's choice is kept in S.sel, so folding the
+    // group again keeps it, and onApprove sends it like any other.
     var rows = C.approvable(lessons);
+    var groups = C.approvalGroups(lessons);
     var approved = C.approvedOn(lessons, today);
     $("approve-hint").textContent = rows.length
       ? "Pažymėkite, ką patikrinote, ir įveskite tėvų kodą."
       : "Šiuo metu nėra ko tvirtinti.";
-    var list = $("approve-list");
-    list.textContent = "";
-    rows.forEach(function (row) {
-      var li = el("li");
-      var label = el("label");
-      var box = el("input");
-      box.type = "checkbox";
-      box.checked = isSelected(row);
-      box.addEventListener("change", function () { S.sel[row.id] = box.checked; });
-      label.appendChild(box);
-      label.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points +
-        " · " + (row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai")));
-      li.appendChild(label);
-      list.appendChild(li);
-    });
+    function checkRows(ul, list) {
+      ul.textContent = "";
+      list.forEach(function (row) {
+        var li = el("li");
+        var label = el("label");
+        var box = el("input");
+        box.type = "checkbox";
+        box.checked = isSelected(row);
+        box.addEventListener("change", function () { S.sel[row.id] = box.checked; });
+        label.appendChild(box);
+        label.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points +
+          " · " + (row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai")));
+        li.appendChild(label);
+        ul.appendChild(li);
+      });
+    }
+    checkRows($("approve-list"), groups.ticked.concat(groups.today));
+    var earlier = $("approve-earlier");
+    earlier.hidden = !groups.earlier.length;
+    earlier.open = S.earlierOpen && groups.earlier.length > 0;
+    $("approve-earlier-title").textContent = C.earlierTitle(groups.earlier.length);
+    checkRows($("approve-earlier-list"), groups.earlier);
     $("approve-form").hidden = !rows.length && !approved.length;
     $("approve-go").hidden = !rows.length;
     $("approve-go").disabled = S.busy;
@@ -982,12 +1000,14 @@
   // the form and the plan are two views of one address: start over on a switch
   window.addEventListener("hashchange", function () {
     if ((location.hash === "#setup") !== SETUP) location.reload();
-    else if (location.hash === "#patvirtinti" && !S.panelOpen) { S.panelOpen = true; render(); }
+    else if (location.hash === "#patvirtinti" && !S.panelOpen) { S.panelOpen = true; S.earlierOpen = false; render(); }
   });
+  $("approve-earlier").addEventListener("toggle", function () { S.earlierOpen = $("approve-earlier").open; });
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
   $("parents-toggle").addEventListener("click", function () {
     S.panelOpen = !S.panelOpen;
     if (!S.panelOpen) clearParentCode();
+    else S.earlierOpen = false; // the earlier steps start folded
     msg("approve-msg", "");
     msg("reopen-msg", "");
     renderParents();

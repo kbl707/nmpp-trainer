@@ -1133,10 +1133,18 @@ links and three steps fit without scrolling.
 - **Stops**: the `today` lessons in server order; neighbouring lessons with the
   same subject are one stop; every `trainer` lesson is a stop of its own. A stop
   shows a picture for its subject (an emoji per subject code in
-  `plan-core.js`), the subject's name (a trainer stop: „Treniruotė“), „apie N
-  min“ (the sum of `minutes`, rounded up to 5; left out when no lesson has
-  minutes) and its points. Exactly one stop is open (the first that is not
-  passed, or the one the child chose); the others are one line each, under it.
+  `plan-core.js`), its name — the subject's name; a trainer stop „Treniruotė ·
+  {subject's name}“ („Treniruotė · Matematika“), in the open stop, in its closed
+  line and in the path marker's label — „apie N min“ (the sum of `minutes`,
+  rounded up to 5; left out when no lesson has minutes) and its points. Exactly
+  one stop is open (the first that is not passed, or the one the child chose);
+  the others are one line each, under it: the name, then what is in the stop —
+  the number and title of its first lesson („12 pamoka · Nykštuko kepurė“; the
+  title alone for a card without a number; left out when it only repeats the
+  name) and „+ n“ when the stop holds more lessons — then the minutes at the
+  right edge. The line never grows past one line: the name and what is in the
+  stop are each cut with „…“, the name last; when fewer than a few letters of
+  what is in the stop would fit (at 360 px, usually), only the name is shown.
   When no step of a stop is open the stop is passed, and right after the tap
   that passes it the next stop that is not passed opens by itself.
 - **Inside the open stop**, per lesson: number and title; the kind's tag and
@@ -1173,7 +1181,8 @@ links and three steps fit without scrolling.
   the open stop: a reward band (⭐, „Šiandienos darbai padaryti“, „+10 už visą
   dieną · šiandien iš viso N“); under it „Liko iš anksčiau. Pasirink vieną.“
   and the first three `later` lessons that still have an open step, in server
-  order, as large cards (picture, subject, title, „apie N min“, points). A tap
+  order, as large cards (picture, subject — a trainer card the same name as its
+  stop, „Treniruotė · …“ — title, „apie N min“, points). A tap
   opens that lesson like a stop, with „Atgal“; when it has no open step left the
   child returns to the list and the next three are shown. „Šiandien užteks“
   folds the list for this visit and shows „Iki rytojaus!“ (as does an empty
@@ -1184,9 +1193,15 @@ links and three steps fit without scrolling.
   the child's view has no red counters or overdue numbers.
 - **„Tėvams“** opens a panel at the top of the page (`#patvirtinti` opens it on
   load):
-  - „Laukia patvirtinimo“: the day's `ticked` steps whose `confirm` is `child`
-    or `parent` (selected) and the open `parent` steps (not selected), each
-    with its subject, lesson and points; the parent code in a password field;
+  - „Laukia patvirtinimo“, in three groups, in this order (a group with no row
+    is left out), each row with its subject, lesson and points: every `ticked`
+    step whose `confirm` is `child` or `parent`, from any lesson of the day
+    whatever its lane (selected); the open `parent` steps of the `today`
+    lessons (not selected); the open `parent` steps of the `later` and `parent`
+    lessons, folded under „Iš ankstesnių dienų (n)“ (closed each time the panel
+    opens; not selected, each selectable when unfolded; a row chosen there stays
+    chosen when the group is folded again, and is sent with the others). When
+    nothing waits: „Šiuo metu nėra ko tvirtinti.“ Then the parent code in a password field;
     „Patvirtinti pažymėtus“. The field is emptied on every press. Wrong code:
     „Kodas netiko. Pabandykite dar kartą.“; lock-out: „Per daug bandymų.
     Pabandykite dar kartą po 15 minučių.“
