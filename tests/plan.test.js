@@ -348,3 +348,13 @@ test("mockDay: stale and empty variants, and a Sunday", () => {
   assert.strictEqual(empty.updated_at, null);
   assert.deepStrictEqual(plain(C.mockDay("l", "2026-12-06", "1", now).lessons), []);
 });
+
+test("cleanSetupCode: invisible extras around and inside the code go, the rest stays", () => {
+  assert.strictEqual(C.cleanSetupCode("abc-123"), "abc-123");
+  assert.strictEqual(C.cleanSetupCode("  abc-123\t\n"), "abc-123");
+  assert.strictEqual(C.cleanSetupCode("\u00A0abc-123\u00A0"), "abc-123");
+  assert.strictEqual(C.cleanSetupCode("\uFEFF\u200Babc\u200C-12\u200D3"), "abc-123");
+  assert.strictEqual(C.cleanSetupCode("Ab C-x_9"), "Ab C-x_9");
+  assert.strictEqual(C.cleanSetupCode(null), "");
+  assert.strictEqual(C.cleanSetupCode("\u200B \u00A0"), "");
+});
