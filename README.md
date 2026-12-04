@@ -40,9 +40,11 @@ mark each day done / missed / unfinished (SPEC.md §8.1) — the same applies.
 ### The plan page (SPEC.md §14)
 
 `/planas/?who=h` (or `l`), optional `&date=YYYY-MM-DD`; without a date it opens
-the device's own calendar day. One page for both children: the day's lessons
-with the teachers' material links, the steps of each lesson, what must be
-uploaded and by when, and a progress bar.
+the device's own calendar day. One page for both children: the day as a short
+path of stops in timetable order, one stop open at a time, with the teachers'
+material links and the steps of each lesson; when the day's own work is done, a
+reward and then the postponed work. Uploads, approvals, points and undo sit
+behind the „Tėvams“ lock at the top.
 
 - A device opens the plan after the **family code** is typed once; the page then
   keeps only a device token (`localStorage["plan:token"]`). A parent confirms
@@ -51,7 +53,8 @@ uploaded and by when, and a progress bar.
   their hashes.
 - The page uses no tables directly: the `plan_*` tables have no grants and no
   policies, and the page calls only the RPCs `plan_login`, `plan_day`,
-  `plan_tick`, `plan_approve`, `plan_setup` (`supabase/migrations/2026-12-04-plan.sql`).
+  `plan_tick`, `plan_approve`, `plan_reopen`, `plan_setup`
+  (`supabase/migrations/2026-12-04-plan.sql`, then `2026-12-04-plan-2-lanes.sql`).
   The plan itself is written by `plan_put_day`, which the anon key cannot call.
 - Setting or changing the codes: put a one-time setup code's hash into
   `plan_access.setup_hash` by SQL, then open `/planas/#setup` (not linked from
@@ -61,8 +64,10 @@ uploaded and by when, and a progress bar.
 - `/planas/?who=h&mock=1` renders a made-up day without calling the server (for
   screenshots and layout work): ticks and approvals change only the page. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out;
-  anything else is accepted. `mock=empty` and `mock=stale` show those states.
-  Adding `#patvirtinti` to any plan address opens the approval panel;
+  anything else is accepted. `mock=later` shows a day whose own work is done
+  (reward and postponed work), `mock=free` a day with no lessons of its own,
+  `mock=empty` and `mock=stale` those states.
+  Adding `#patvirtinti` to any plan address opens the parents' panel;
   `?mock=1#setup` shows the setup form without calling the server.
 
 ## One-time setup (already done for this deployment)
@@ -115,7 +120,8 @@ node --test tests/*.test.js
 
 `tests/games.test.js` covers the pure scorers in `games.js`, and
 `tests/plan.test.js` the plan page's logic in `planas/plan-core.js` (dates,
-progress, which control a step gets, link filtering). `svg.js` needs a browser
+stops, what a step shows, postponed work, points, the parents' lists, link
+filtering). `svg.js` needs a browser
 `DOMParser`, so it has no node test.
 
 ## The Claude feedback loop (weekly)
