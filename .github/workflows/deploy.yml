@@ -27,7 +27,7 @@ jobs:
 
       - name: Syntax check
         run: |
-          for f in app.js games.js svg.js; do node --check "$f"; done
+          for f in app.js games.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
           python3 -m py_compile scripts/stamp-version.py
 
       - name: Unit tests

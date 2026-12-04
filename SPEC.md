@@ -932,3 +932,160 @@ to the read_aloud item, 1× `word_gap` (the sentence from §5's own example).
 - [x] Header switcher on `/` and `/l/uzduotys/`.
 - [x] Seed set applied for today; verified end-to-end.
 - [x] Lighthouse accessibility ≥ 95 on `/l/uzduotys/` (100/100, and `/` unaffected — also 100/100).
+
+## 14. Home-study plan page
+
+Decision #14. Until mid-January 2027 the children study every subject except
+Lithuanian at home, from one page per day. This section covers the first piece
+(brief `PLAN-1-tracer`): the database, the server functions with the two codes,
+and the page for one day. The readers that fill the plan, the trainer's sets on
+the page, results and points on screen come in later briefs.
+
+### 14.1 Routes
+
+- `/planas/?who=h` or `?who=l` (anything else is `h`), optional
+  `&date=YYYY-MM-DD` (a real calendar date; otherwise the device's own date).
+  One static page for both children: `planas/index.html`, `plan.js` (rendering,
+  RPC calls), `plan-core.js` (pure logic, tested by `tests/plan.test.js`),
+  `plan.css`.
+- `&mock=1` renders a made-up day from `PlanCore.mockDay` without calling the
+  server; `mock=empty` and `mock=stale` show those states. In the mock the
+  parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out.
+- `#patvirtinti` opens the approval panel on load.
+- The page carries a Content-Security-Policy: scripts only from the site
+  itself, connections only to the database, no inline script or style.
+
+### 14.2 Data
+
+Seven tables, all with RLS on, **no policies and no grants**: nothing in them
+is readable or writable with the anon key (§6 does not apply to them).
+
+| Table | Holds |
+|---|---|
+| `plan_access` | one row: bcrypt hashes of the family code, the parent code and a one-time setup code |
+| `plan_devices` | sha256 of each device token, a label, last seen, `revoked` |
+| `plan_attempts` | one row per code check: `kind` (`setup`/`family`/`parent`), `ok` (true, false, or null = refused while locked) |
+| `plan_lessons` | a lesson of one learner's day: `subject`, `kind` (`lesson`/`test`/`homework`/`trainer`/`extra`), `ext_key` (the reader's key, unique per learner), `lesson_no`, `title`, `note`, `hand_in`, `sort`, `source`, `updated_at` |
+| `plan_steps` | a step of a lesson: `step_key`, `kind`, `label`, `confirm` (`auto`/`child`/`parent`), `points` (0–50), `state` (`open`/`ticked`/`approved`/`auto_done`) |
+| `plan_links` | a material link of a lesson: `label`, `url` (https only), `kind` (`video`/`pdf`/`doc`/`post`/`other`) |
+| `plan_points` | the ledger for version two: one row per approved step |
+
+`hand_in` is null or `{"where": text, "due": "YYYY-MM-DD", "state": "open" | "done"}`.
+
+Who confirms a step (`confirm`): `auto` — a reader marks it (`auto_done`);
+`child` — the child ticks it (`ticked`), then a parent approves it; `parent` —
+only a parent approves it. A step counts as done when it is `approved` or
+`auto_done`; a `ticked` step is waiting, not done.
+
+### 14.3 The two codes and the device token
+
+- **Family code**: lets a device see the plan. Typed once per device;
+  `plan_login` answers with a random token (48 hex characters), stored in the
+  database only as its sha256. A device is cut off by setting
+  `plan_devices.revoked`.
+- **Parent code**: approves steps and undoes an approval. Sent with every
+  `plan_approve` / `plan_reopen` call, together with the device token.
+- Both are stored only as `crypt(code, gen_salt('bf'))`. Codes are compared
+  without leading and trailing spaces. At least 6 characters each, and the two
+  must differ.
+- **Setting the codes**: by SQL, put the hash of a one-time setup code into
+  `plan_access.setup_hash`; then call `plan_setup(setup, family, parent)`. It
+  stores both hashes and clears the setup hash, so a setup code works once.
+  Changing the codes later is the same two steps. The page has no form for it.
+- **Rate limit**: one helper, `plan_code_check`, does every code check. 8 wrong
+  codes of the same kind in the last 15 minutes → the answer is `locked` and
+  the code is not looked at; every check writes one `plan_attempts` row; checks
+  of one kind run one at a time. The three kinds are counted apart, and a bad
+  device token is refused before the parent code is looked at, so only a
+  signed-in device can try parent codes.
+- No function returns a hash, a code, or another device's token.
+
+Where a code or the token is held by the page (the same list is at the top of
+`planas/plan.js`):
+
+| What | Where | Until |
+|---|---|---|
+| family code | the `#family-code` field | „Atidaryti planą“ is pressed: the field is emptied before the call is sent |
+| family code | one local variable in the submit handler | the `plan_login` call is sent |
+| parent code | the `#parent-code` field | „Patvirtinti pažymėtus“ is pressed: the field is emptied before the call is sent, whatever the answer |
+| parent code | one local variable in the submit handler | the `plan_approve` call is sent |
+| device token | `localStorage["plan:token"]` | the server answers `{"error":"auth"}` (then it is removed) |
+| device token | the variable `memToken` in `plan.js` | the page is closed (the only copy when storage is blocked) |
+
+Never: the address, the console, another storage key, the page text. The
+fields have no `name`, the forms are never submitted to an address, and the
+parent field is marked `autocomplete="one-time-code"` so a browser is less
+likely to offer to save it.
+
+### 14.4 Server functions
+
+All `security definer` with an explicit `search_path`; execute is revoked from
+`public`, then granted as listed.
+
+| Function | anon | Does |
+|---|---|---|
+| `plan_setup(p_setup, p_family, p_parent) → text` | yes | Sets both codes (14.3). `ok`, `bad` (wrong setup code, a code under 6 characters, or two equal codes), `locked`, or `closed` (no setup hash is set). |
+| `plan_login(p_family, p_label) → text` | yes | Right code → a new token; wrong → null; locked → the word `locked`. |
+| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, steps[], links[]}], progress{done,total}, waiting, updated_at}`; lessons and steps in `sort` order. |
+| `plan_tick(p_token, p_step, p_on) → jsonb` | yes | `child` steps only: `open` ↔ `ticked`. Any other step is returned unchanged. Returns the step. |
+| `plan_approve(p_token, p_parent, p_steps uuid[]) → jsonb` | yes | The listed `child` and `parent` steps that are `open` or `ticked` become `approved`, each with one `plan_points` row. `{"ok":true,"approved":n}` or `{"error":"auth" \| "code" \| "locked"}`. |
+| `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
+| `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
+| `plan_code_check`, `plan_device_ok`, `plan_step_json` | no | Internal helpers. |
+
+`plan_put_day` takes an array of lessons:
+
+```json
+[{"ext_key": "…", "subject": "matematika", "kind": "lesson", "lesson_no": "52",
+  "title": "…", "note": "…", "hand_in": null, "sort": 1, "source": "classroom",
+  "steps": [{"step_key": "…", "kind": "textbook", "label": "…",
+             "confirm": "child", "points": 2, "sort": 1, "done": false}],
+  "links": [{"label": "…", "url": "https://…", "kind": "video", "sort": 1}]}]
+```
+
+- Lessons are upserted by `(learner, ext_key)`, steps by `(lesson_id,
+  step_key)`, links by `(lesson_id, url)`; `updated_at` is set on every write.
+- The `state`, `ticked_at` and `approved_at` of an existing step never change,
+  except that `"done": true` turns an `open` or `ticked` step into `auto_done`.
+- A lesson of that day that is missing from the input, and whose `source`
+  appears in the input, is deleted — unless one of its steps is `ticked` or
+  `approved`; then it stays as it is.
+- Inside a lesson that is in the input: a missing step is deleted only while
+  it is `open`; a missing link is deleted.
+- A link that is not https is skipped and counted. The call is all or nothing.
+- Returns `{lessons{put,deleted,kept}, steps{put,done,deleted}, links{put,deleted,skipped}}`.
+
+### 14.5 The page
+
+Lithuanian, the same paper, ink and tone as the trainer (§7). Every control is
+at least 44 px tall, nothing depends on hover, readable at 360 px.
+
+- **No token** → the family-code form. A wrong code: „Kodas netiko. Pabandyk
+  dar kartą.“; a lock-out: „Per daug bandymų. Palauk 15 minučių ir pabandyk dar
+  kartą.“ `{"error":"auth"}` from any call removes the token and returns here.
+- **Header**: the 👽 H / 💍 L switch, the date with previous and next day (and
+  „Grįžti į šiandieną“ on another day), a progress bar with „n iš m žingsnių“
+  and, if any, „k laukia tėvų patvirtinimo“.
+- **A card per lesson**: subject, lesson number, title, note; material links
+  as buttons (new tab, `rel="noopener"`, https only); then the steps:
+  - `child`: a large checkbox; once ticked, „Laukia tėvų patvirtinimo“;
+  - `parent`: a lock and „Tvirtina tėvai“, no checkbox;
+  - `auto`: „Eduka: pasižymės savaime“ (the source comes from the step's kind,
+    else the lesson's `source`), not clickable;
+  - done: a green ✓ with „Patvirtinta“ or „Atlikta · Eduka“.
+- **A test, or a lesson with `hand_in`**: a highlighted card with „Įkelti:
+  {where}“, the due date („iki gruodžio 8 d.“, „iki šiandien“, „terminas buvo
+  …“) and „Dar neįkelta“ / „Įkelta ✓“. Once uploaded the card turns calm green.
+- **„Patvirtinti“** at the bottom opens the panel: the ticked steps (selected)
+  and the open parent steps (not selected) with checkboxes, the parent code in
+  a password field, „Patvirtinti pažymėtus“. The field is emptied on every
+  press. Wrong code: „Kodas netiko. Pabandykite dar kartą.“; lock-out: „Per
+  daug bandymų. Pabandykite dar kartą po 15 minučių.“
+- **States**: „Kraunama…“; „Šios dienos planas dar neparuoštas.“; no
+  connection („Nėra ryšio…“ with „Bandyti dar kartą“; a plan already on screen
+  stays); a plan last written more than 36 hours ago gets „Planas paskutinį
+  kartą atnaujintas {day and time}…“; a tick that could not be saved goes back
+  and says so.
+- The plan is read on load and again each time the page comes back into view
+  (not within 5 seconds of the last read, and not while a tick or an approval
+  is on its way). A page left open overnight reloads itself on return.
