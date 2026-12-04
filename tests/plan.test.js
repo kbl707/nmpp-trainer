@@ -498,6 +498,17 @@ test("uploadRows: late, due, none; the parent lane apart", () => {
   assert.deepStrictEqual(rows.old.map((r) => [r.subject, r.when]), [["Muzika", "vėluoja nuo rugsėjo 10 d."]]);
 });
 
+test("uploadRows: a parent-lane hand-in due later is not old work", () => {
+  // the builder gives the parent lane to work whose do day is past the built days
+  const rows = plain(C.uploadRows([
+    { id: 1, subject: "matematika", title: "Testas", where: "Classroom", due: "2026-12-14", lane: "parent" },
+    { id: 2, subject: "muzika", title: "Labai senas", where: "Classroom", due: "2026-09-10", lane: "parent" },
+    { id: 3, subject: "daile", title: "Be datos", where: "Classroom", due: null, lane: "parent" },
+  ], "2026-12-04"));
+  assert.deepStrictEqual(rows.main.map((r) => [r.id, r.when]), [[1, "iki gruodžio 14 d."]]);
+  assert.deepStrictEqual(rows.old.map((r) => r.id), [2, 3]);
+});
+
 test("uploadsOf: the server's list, or the day's open hand-ins by due date", () => {
   const server = [{ id: 1 }];
   assert.strictEqual(C.uploadsOf({ uploads: server }), server);

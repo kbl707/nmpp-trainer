@@ -405,7 +405,9 @@
   }
 
   // „Įkelti į Classroom“: one line each; the `parent` lane ones apart (they
-  // are folded under „Seni darbai (n)“).
+  // are folded under „Seni darbai (n)“). A parent-lane hand-in due today or
+  // later is not old: the builder gives that lane also to work whose do day is
+  // past the built days, and it stays in the main list.
   function uploadRows(uploads, todayIso) {
     var main = [], old = [];
     (uploads || []).forEach(function (u) {
@@ -415,7 +417,7 @@
           : (due === todayIso ? "iki šiandien" : "iki " + shortDate(due)));
       var row = { id: u.id, subject: subjectLabel(u.subject), title: u.title || "",
         where: typeof u.where === "string" ? u.where : "", when: when, late: !!due && due < todayIso };
-      (laneOf(u) === "parent" ? old : main).push(row);
+      (laneOf(u) === "parent" && !(due && due >= todayIso) ? old : main).push(row);
     });
     return { main: main, old: old };
   }
