@@ -1,6 +1,6 @@
 # nmpp-trainer — brief
 
-As of: 2026-12-03. Rewritten in place; history lives in git.
+As of: 2026-12-04. Rewritten in place; history lives in git.
 Entry point for any chat. Read this first, then the last 7 days of
 `docs/ops-log.md`.
 
@@ -102,7 +102,7 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 ## Open items
 | Item | Owner | Due | Where |
 |---|---|---|---|
-| Home-study plan page (decision #14): design agreed and the operator said to build (2026-12-03). First brief `docs/briefs/PLAN-1-tracer.md`: database, server functions with the family and parent codes, the page for one day; an executor builds it to PR-open; the operator approves the SQL before the advisor applies it; the advisor then seeds one real day (H's maths) and checks it live. Next briefs: readers and plan builder (school-sync), all subjects for both children, morning refresh and shorter email, results block, points; amended the same day: a results block per subject (evaluation), no separate parent's view; Tamo keeps one signed-in account per browser, so the two children's Tamo sign-ins need two browsers on the Mac or one parent account for both (to test) | advisor, operator | 2026-12-06 | `docs/decisions.md` #14 |
+| Home-study plan page (decision #14): first piece live 2026-12-04 (PR #7 merged, database change applied and verified, page at `/planas/`): one day behind a family code and a parent code, lesson cards with links, the child's ticks, parent approval, hand-in card, setup form at `/planas/#setup`. One real day seeded by hand (H, 2026-12-04, maths). Waiting for the operator to set the two codes with the one-time setup code and try the day. Next briefs: readers and plan builder in school-sync (Classroom links, Tamo days and homework, Eduka status, trainer sets), all subjects for both children, morning refresh and shorter email, results block, points. Known limits: one shared sign-in lock for everybody, no undo control on the page, Eduka steps of H need a parent's approval because his tasks are not in his Eduka list; Tamo keeps one signed-in account per browser | advisor, operator | 2026-12-06 | `docs/decisions.md` #14, `docs/briefs/PLAN-1-tracer.md`, SPEC §14 |
 | H's YouTube: long live streams with open chat (3–6 h, Rivals/Fortnite customs) — consider YouTube supervised account / chat off | operator | — | YouTube settings |
 | L's reading baseline: sitting 1 done (Mon 2 Nov, median 12 wcpm); sittings 2 and 3 moved to Sat 14 Nov 11:20 (Ž2, N1, b/d) and Sun 15 Nov 11:20 (Ž3, NŠA); reprint child pages Ž2, N1, Ž3 (arrows); send photos of all marked sheets (decision #12) | operator | 2026-11-15 review | `printables/skaitymo-matavimas-tevams.html` |
 | After the baseline: compute the numbers; the next passages and lists; take `READ-1` to `READ-6` to the operator. Daily parent read started 2026-11-09 as the tablet text read first by the parent | advisor | 2026-11-15 review | `docs/briefs/READ-*.md` |
