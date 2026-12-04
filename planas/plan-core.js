@@ -253,6 +253,13 @@
     return "ok";
   }
 
+  // The one-time setup code as typed or pasted, without the invisible extras
+  // a paste can bring: zero-width characters anywhere, and spaces (also
+  // non-breaking ones) around it. Everything else is left as it is.
+  function cleanSetupCode(s) {
+    return String(s == null ? "" : s).replace(/[\u200B\u200C\u200D\uFEFF]/g, "").trim();
+  }
+
   // A plan last written more than 36 hours ago gets a line saying so.
   function isStale(updatedAt, nowMs) {
     if (!updatedAt) return false;
@@ -348,6 +355,7 @@
     sourceLabel: sourceLabel, stepControl: stepControl,
     progress: progress, approvable: approvable, replaceStep: replaceStep, handIn: handIn,
     loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
+    cleanSetupCode: cleanSetupCode,
     isStale: isStale, refreshedLabel: refreshedLabel,
     mockDay: mockDay,
   };

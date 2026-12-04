@@ -557,6 +557,7 @@
       f.value = "";
       return x;
     });
+    v[0] = C.cleanSetupCode(v[0]);
     var check = C.setupCheck({ setup: v[0], family: v[1], family2: v[2], parent: v[3], parent2: v[4] });
     if (check !== "ok") {
       setupMsg(check, "calm");
