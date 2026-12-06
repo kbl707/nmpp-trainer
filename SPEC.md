@@ -1100,7 +1100,9 @@ is the only thing the setup form takes from the address. The fields have no
 `name`, the forms are never submitted to an address, and the setup and parent
 fields are marked `autocomplete="one-time-code"` so a browser is less likely
 to offer to save them. (`localStorage["plan:extra:<who>:<day>"]` holds only
-how many more old tasks the child asked for that day, a number 0–99; the
+how many more old tasks the child asked for that day, a number 0–99;
+`localStorage["plan:skip:<who>:<day>"]` holds only the ids of the old tasks
+put off that day, a JSON array, anything unreadable read as none; the
 earlier `plan:sound` key is no longer read or written.)
 
 ### 14.4 Server functions
@@ -1174,10 +1176,12 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   any lesson with a step `returned`, whatever its lane; (2) the day's own —
   `today` lessons in server order; (3) old tasks done on this day — `later`
   lessons with no open step whose latest `ticked_at` falls on the viewed day
-  by the device's date; (4) one open old task, if fewer than `1 + extra` old
-  tasks are done or open in the list. `extra` grows by one each time the child
-  presses the end screen's button and is kept on the device per learner and
-  day. `parent` lessons are never shown to the child.
+  by the device's date; (4) every pool task put off on this day, in pool
+  order; (5) more pool tasks, in pool order, while fewer than `1 + extra` old
+  tasks are in the list. `extra` grows by one each time the child presses the
+  end screen's button and is kept on the device per learner and day, so each
+  press is one more place, and a place taken by a put-off task is not handed
+  out again. `parent` lessons are never shown to the child.
 - **The old pool** (`PlanCore.oldPool`): the `later` lessons with an open
   step, ranked: a hand-in with a date, the most recent first; a hand-in with
   no date or an Eduka task; `lietuviu`, `matematika`, `anglu`; the rest.
@@ -1210,14 +1214,17 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   (the points just ticked) for 1.3 s and a short sound made in code, then the
   day's plan. A failed save keeps the task open with the calm line „Nepavyko
   išsaugoti. Patikrink internetą ir paspausk dar kartą.“ „Ne šiandien“ moves
-  on without a tick, for this visit only.
+  on without a tick, for this visit only; on an old task it holds for the
+  day on this device, also after the page is opened again (14.3).
 - **The end of the day** (no task left): „Šiandienos užduotys padarytos!“ with
   the character, „Gavai +10 ⭐ už dieną.“ when the server says the day is
   passed, the row „Seni darbai šią savaitę“ (five boxes, a tick per old task
   done this week, from `stars.old_week`, else counted from the day's lessons),
   and one main button „Dar vienas senas darbas +N ⭐“ while the pool has a
-  task not in the list. With skipped tasks: „Beveik viskas.“ and each skipped
-  task with „Daryti dabar“.
+  task not in the list; it opens the first such task, the one the press adds
+  to the list, never one put off or done that day. With skipped tasks:
+  „Beveik viskas.“ and each skipped task with „Daryti dabar“ (which also
+  takes an old task off the stored put-off list).
 - **„Mano žvaigždutės“**: „⭐ N šią savaitę“, the week row Pr A T K Pn Š from
   `stars.passed_days`, the old row, „Atgal“, and a small grey line „Lipdukai:
   Flaticon.com“ linking to `https://www.flaticon.com/`.
