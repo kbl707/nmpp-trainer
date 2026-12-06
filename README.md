@@ -39,12 +39,18 @@ mark each day done / missed / unfinished (SPEC.md §8.1) — the same applies.
 
 ### The plan page (SPEC.md §14)
 
-`/planas/?who=h` (or `l`), optional `&date=YYYY-MM-DD`; without a date it opens
-the device's own calendar day. One page for both children: the day as a short
-path of stops in timetable order, one stop open at a time, with the teachers'
-material links and the steps of each lesson; when the day's own work is done, a
-reward and then the postponed work. Uploads, approvals, points and undo sit
-behind the „Tėvams“ lock at the top.
+`/planas/?who=h` (or `l`), optional `&date=YYYY-MM-DD` and `&sound=0`; without
+a date it opens the device's own calendar day. One page for both children, one
+task a screen: the day's plan as a path of stops (returned work, the day's own
+lessons, then one old task), each task with its steps, links and one main
+button („Atidaryti pamoką“ / „Atidaryti Classroom“ / „Pradėti“, then
+„Padariau“ / „Įkėliau“), a „Puiku!“ band after each, the end of the day with
+„Dar vienas senas darbas“, and „Mano žvaigždutės“ behind the star counter.
+The child's header holds only the day's dots and the star counter; a parent
+uses the address: `?who=l` for the other child, `&date=…` for another day,
+`&sound=0` for silence, and `#patvirtinti` for the parents' panel (uploads,
+approvals, points and undo). Stickers are PNGs in `planas/stickers/`; one that
+does not load shows an emoji instead.
 
 - A device opens the plan after the **family code** is typed once; the page then
   keeps only a device token (`localStorage["plan:token"]`). A parent confirms
@@ -54,7 +60,8 @@ behind the „Tėvams“ lock at the top.
 - The page uses no tables directly: the `plan_*` tables have no grants and no
   policies, and the page calls only the RPCs `plan_login`, `plan_day`,
   `plan_tick`, `plan_approve`, `plan_reopen`, `plan_setup`
-  (`supabase/migrations/2026-12-04-plan.sql`, then `2026-12-04-plan-2-lanes.sql`).
+  (`supabase/migrations/2026-12-04-plan.sql`, then `2026-12-04-plan-2-lanes.sql`,
+  then `2026-12-06-plan-3-stars.sql`: returned steps and the held day bonus).
   The plan itself is written by `plan_put_day`, which the anon key cannot call.
 - Setting or changing the codes: put a one-time setup code's hash into
   `plan_access.setup_hash` by SQL, then open `/planas/#setup` (not linked from
@@ -65,8 +72,10 @@ behind the „Tėvams“ lock at the top.
   screenshots and layout work): ticks and approvals change only the page. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out;
   anything else is accepted. `mock=later` shows a day whose own work is done
-  (reward and postponed work), `mock=free` a day with no lessons of its own,
-  `mock=empty` and `mock=stale` those states.
+  (the old task next), `mock=free` a day with no lessons of its own,
+  `mock=returned` a returned hand-in, `mock=end` the end of the day,
+  `mock=done` the end with no old work left, `mock=stars` a week for the stars
+  screen, `mock=empty` and `mock=stale` those states.
   Adding `#patvirtinti` to any plan address opens the parents' panel;
   `?mock=1#setup` shows the setup form without calling the server.
 
@@ -120,8 +129,9 @@ node --test tests/*.test.js
 
 `tests/games.test.js` covers the pure scorers in `games.js`, and
 `tests/plan.test.js` the plan page's logic in `planas/plan-core.js` (dates,
-stops, what a step shows, postponed work, points, the parents' lists, link
-filtering). `svg.js` needs a browser
+the address, what a day holds, the old pool's order, each task's buttons, the
+due pill, the week and old rows, stickers, points, the parents' lists, link
+filtering, the mock screens). `svg.js` needs a browser
 `DOMParser`, so it has no node test.
 
 ## The Claude feedback loop (weekly)
