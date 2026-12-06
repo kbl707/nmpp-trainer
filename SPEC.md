@@ -939,8 +939,9 @@ Decision #14. Until mid-January 2027 the children study every subject except
 Lithuanian at home, from one page per day. This section covers the database,
 the server functions with the two codes, and the page: the first piece (brief
 `PLAN-1-tracer`), the redesign for the children (third amendment of decision
-#14, brief `PLAN-3-page`) and the page of one task a screen with returned work
-and the held day bonus (fourth amendment, brief `PLAN-6-page`). The builder
+#14, brief `PLAN-3-page`), the page of one task a screen with returned work
+and the held day bonus (fourth amendment, brief `PLAN-6-page`) and the
+parents' view of its own (fifth amendment, brief `PLAN-9-parents-view`). The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 `PLAN-8`).
 
@@ -959,15 +960,19 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 - `&mock=1` renders a made-up day at its start from `PlanCore.mockDay` without
   calling the server (every kind of task: a lesson with links, one without,
   a trainer, an Eduka task, a hand-in with a long note and a due date, then
-  one old task). Other variants: `mock=later` the day's own work done, the old
+  one old task; for the parents' view also two `parent`-lane hand-ins, one
+  due on the viewed day and one whose steps are all confirmed). Other variants: `mock=later` the day's own work done, the old
   task next; `mock=free` no lessons of its own; `mock=returned` a returned
   hand-in first; `mock=end` the end of the day with more old work in the pool;
   `mock=done` the end with the pool empty; `mock=stars` passed days and old
   work for the stars screen; `mock=empty` and `mock=stale` those states. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out;
   any other code is accepted.
-- `#patvirtinti` opens the parents' panel; leaving that hash, or its
-  „Uždaryti“ button, closes it.
+- `#patvirtinti` opens the parents' view; leaving that hash, or its
+  „Uždaryti“ button, closes it and brings the child's page back as it was.
+  Its „H“ / „L“ buttons go to the same address with only `who` changed
+  (`PlanCore.switchUrl`: `date`, every other parameter and `#patvirtinti`
+  stay); the page loads again.
 - `#setup` shows the form that sets the two codes in place of the plan (14.3).
   Nothing on the site links to it. With `mock=1` it calls nothing: the setup
   code „klaida“ plays a wrong code, „užrakinta“ a lock-out, „uždaryta“ a closed
@@ -1102,13 +1107,14 @@ earlier `plan:sound` key is no longer read or written.)
 
 All `security definer` with an explicit `search_path`; execute is revoked from
 `public`, then granted as listed. Migrations: `supabase/migrations/2026-12-04-plan.sql`,
-then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`.
+then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
+`2026-12-06-plan-4-uploads.sql`.
 
 | Function | anon | Does |
 |---|---|---|
 | `plan_setup(p_setup, p_family, p_parent) → text` | yes | Sets both codes and signs every device out (14.3). Answers, checked in this order: `closed` (no setup hash is set), `weak` (a new code under 6 characters, or two equal codes; the setup code is not looked at and no attempt is spent), `locked`, `bad` (wrong setup code), `ok`. |
 | `plan_login(p_family, p_label) → text` | yes | Right code → a new token; wrong → null; locked → the word `locked`. |
-| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, lane, minutes, steps[], links[]}], progress{done,total}, waiting, updated_at, stars{today, week, waiting_week, day_bonus, passed, passed_days[], old_week}, uploads[{id, subject, kind, title, where, due, lane, day}]}`; lessons and steps in `sort` order. `uploads` = every lesson of the learner with `hand_in.state = "open"` on `p_day` or later, due date ascending, no due date last. |
+| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, lane, minutes, steps[], links[]}], progress{done,total}, waiting, updated_at, stars{today, week, waiting_week, day_bonus, passed, passed_days[], old_week}, uploads[{id, subject, kind, title, where, due, lane, day}]}`; lessons and steps in `sort` order. `uploads` = every lesson of the learner with `hand_in.state = "open"` on `p_day` or later that still has a step `open` or `ticked`, or no step at all (a hand-in whose steps are all `approved` or `auto_done` is not listed); due date ascending, no due date last. |
 | `plan_tick(p_token, p_step, p_on) → jsonb` | yes | Every step, whatever its `confirm`: `open` ↔ `ticked`. An `approved` or `auto_done` step is returned unchanged. Syncs the day; returns the step with `day_passed`. |
 | `plan_approve(p_token, p_parent, p_steps uuid[]) → jsonb` | yes | The listed `child` and `parent` steps that are `open` or `ticked` become `approved`, each with one `plan_points` row; their days are synced. `{"ok":true,"approved":n}` or `{"error":"auth" \| "code" \| "locked"}`. |
 | `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted, its day synced. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
@@ -1230,8 +1236,28 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   double tap cannot land on what appeared under the finger. A `plan_day`
   answer sent before a tick, or before a tick's answer came back, is dropped
   and the day is read again.
-- **The parents' panel** (`#patvirtinti`; „Uždaryti“ or leaving the hash closes
-  it), at the top of the page:
+- **The parents' view** (`#patvirtinti`; „Uždaryti“ or leaving the hash closes
+  it): a view of its own. While it is open the page shows the panel and none
+  of the child's screens: no header (dots, star counter), no day's plan, task,
+  end or stars screen. Closing it brings the child's page back on the screen
+  it was on. The family-code form, the no-connection and the stale-plan
+  notices work in it as on the child's page (the notices stand above the
+  panel). A parent's `#patvirtinti` on a device without a token opens the
+  panel once the family code is in.
+  - At the top: the title „Tėvams · H“ (or „L“, and „· gruodžio 4 d.“ when the
+    day is not today), then two buttons „H“ and „L“, the shown child marked
+    (`aria-pressed`), then „Uždaryti“. The other child's button loads that
+    child's panel for the same day (14.1); the parent-code field is emptied
+    first and the page loads again, so nothing typed survives.
+  - **Date labels** (`PlanCore.dueLabel`, on the device's date): every row of
+    „Įkelti į Classroom“, and every row of „Laukia patvirtinimo“ whose lesson
+    is a hand-in with a date, carries a label in front of the rest of its
+    small line: past — „vėluoja nuo lapkričio 23 d.“ in red tones (the only
+    red on the site; the child's screens have none); today — „iki šiandien“
+    in amber; later — „iki gruodžio 9 d.“ plain; no date (uploads only) —
+    „be termino“ plain. The words always carry it (contrast at least 4.5:1).
+    In every list the late rows come first, the oldest date first; the other
+    rows keep their order (`PlanCore.lateFirst`).
   - „Laukia patvirtinimo“, in three groups, in this order (a group with no row
     is left out), each row with its subject, lesson and points: every `ticked`
     step whose `confirm` is `child` or `parent`, from any lesson of the day
@@ -1244,9 +1270,11 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     „Patvirtinti pažymėtus“. The field is emptied on every press. Wrong code:
     „Kodas netiko. Pabandykite dar kartą.“; lock-out: „Per daug bandymų.
     Pabandykite dar kartą po 15 minučių.“
-  - „Įkelti į Classroom“: the `uploads` list, one line each with subject,
-    title, „vėluoja nuo …“ / „iki …“ / „iki šiandien“ / „be termino“ and where;
-    the `parent` lane ones folded under „Seni darbai (n)“.
+  - „Įkelti į Classroom“: the `uploads` list, one line each with subject and
+    title, then the date label and where; the `parent` lane ones folded under
+    „Seni darbai (n)“. A hand-in whose steps are all confirmed is not in it
+    (14.4; from a server without `uploads`, `PlanCore.uploadsOf` applies the
+    same rule to the day's lessons).
   - „Taškai“: today, this week, and the points waiting for a check.
   - „Patvirtinta šiandien“: the day's steps approved today (on the device's
     clock), each with „Atšaukti“ (`plan_reopen`, the same code field; „Atšaukta.“).
