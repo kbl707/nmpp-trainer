@@ -577,10 +577,10 @@ test("approvable: ticked child and parent steps (selected) and open parent steps
     L("x", "anglu", "test", "later", [step("x1", "parent", "open", { points: 10 })]),
   ];
   eq(plain(C.approvable(lessons)), [
-    { id: "a2", label: "a2", subject: "Matematika", lesson: "a", points: 2, ticked: true },
-    { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 5, ticked: false },
-    { id: "a4", label: "a4", subject: "Matematika", lesson: "a", points: 5, ticked: true },
-    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", lesson: "x", points: 10, ticked: false },
+    { id: "a2", label: "a2", subject: "Matematika", lesson: "a", points: 2, ticked: true, due: null },
+    { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 5, ticked: false, due: null },
+    { id: "a4", label: "a4", subject: "Matematika", lesson: "a", points: 5, ticked: true, due: null },
+    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", lesson: "x", points: 10, ticked: false, due: null },
   ]);
   eq(plain(C.approvable([])), []);
 });
@@ -692,6 +692,106 @@ test("mockDay: every new screen has what it needs", () => {
     // free: no lessons of its own, the old task is the day
     const df = C.mockDay(who, day, "free", now);
     assert.ok(C.dayTasks(df.lessons, day, 0).length === 1 && C.dayTasks(df.lessons, day, 0)[0].old);
+  }
+});
+
+// ---- the parents' view (PLAN-9) ----
+
+test("dueLabel: past, today, later, none — the words and the tone", () => {
+  const today = "2026-12-04";
+  eq(plain(C.dueLabel("2026-11-23", today)), { text: "vėluoja nuo lapkričio 23 d.", tone: "late" });
+  eq(plain(C.dueLabel("2026-12-03", today)), { text: "vėluoja nuo gruodžio 3 d.", tone: "late" });
+  eq(plain(C.dueLabel(today, today)), { text: "iki šiandien", tone: "today" });
+  eq(plain(C.dueLabel("2026-12-09", today)), { text: "iki gruodžio 9 d.", tone: "later" });
+  eq(plain(C.dueLabel(null, today)), { text: "be termino", tone: "none" });
+  eq(plain(C.dueLabel("2026-02-30", today)), { text: "be termino", tone: "none" });
+});
+
+test("uploadRows: each row's label and tone; the late rows first, the oldest date first", () => {
+  const today = "2026-12-04";
+  const rows = plain(C.uploadRows([
+    { id: 1, subject: "gamta", title: "A", where: "Classroom → Gamta", due: "2026-12-09", lane: "today" },
+    { id: 2, subject: "anglu", title: "B", where: "Classroom", due: null, lane: "later" },
+    { id: 3, subject: "daile", title: "C", where: "Classroom", due: "2026-12-02", lane: "later" },
+    { id: 4, subject: "muzika", title: "D", where: "Classroom", due: today, lane: "today" },
+    { id: 5, subject: "matematika", title: "E", where: "Classroom", due: "2026-11-23", lane: "later" },
+    { id: 6, subject: "pasaulis", title: "F", where: "Classroom", due: "2026-11-23", lane: "today" },
+    { id: 7, subject: "tikyba", title: "G", where: "Classroom", due: "2026-10-01", lane: "parent" },
+    { id: 8, subject: "kita", title: "H", where: "Classroom", due: "2026-09-01", lane: "parent" },
+  ], today));
+  eq(rows.main.map((r) => [r.id, r.tone, r.late]), [
+    [5, "late", true], [6, "late", true], [3, "late", true],
+    [1, "later", false], [2, "none", false], [4, "today", false],
+  ]);
+  eq(rows.main.map((r) => r.when), ["vėluoja nuo lapkričio 23 d.", "vėluoja nuo lapkričio 23 d.",
+    "vėluoja nuo gruodžio 2 d.", "iki gruodžio 9 d.", "be termino", "iki šiandien"]);
+  eq(rows.old.map((r) => r.id), [8, 7]);
+});
+
+test("approvalGroups: a hand-in's date on its rows; late rows first in each group", () => {
+  const today = "2026-12-04";
+  const hand = (due) => ({ hand_in: { where: "Classroom", due, state: "open" } });
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [step("a1", "parent", "open")]),
+    L("b", "lietuviu", "homework", "today", [step("b1", "parent", "open")], hand("2026-12-09")),
+    L("c", "anglu", "homework", "today", [step("c1", "parent", "open")], hand("2026-12-01")),
+    L("d", "gamta", "homework", "today", [step("d1", "parent", "open")], hand("2026-11-20")),
+    L("e", "daile", "lesson", "today", [step("e1", "parent", "open")], { hand_in: null }),
+  ];
+  const g = plain(C.approvalGroups(lessons, today));
+  eq(g.today.map((r) => [r.id, r.due]), [["d1", "2026-11-20"], ["c1", "2026-12-01"], ["a1", null], ["b1", "2026-12-09"], ["e1", null]]);
+  // without a date the server's order stays
+  eq(plain(C.approvalGroups(lessons)).today.map((r) => r.id), ["a1", "b1", "c1", "d1", "e1"]);
+});
+
+test("uploadsOf fallback: a hand-in whose steps are all confirmed leaves the list", () => {
+  const hand = { where: "W", due: "2026-12-08", state: "open" };
+  const lessons = [
+    L("approved", "anglu", "homework", "today", [step("a1", "parent", "approved"), step("a2", "auto", "approved")], { hand_in: hand }),
+    L("auto", "daile", "homework", "today", [step("b1", "auto", "auto_done")], { hand_in: hand }),
+    L("mixed", "gamta", "homework", "today", [step("c1", "parent", "approved"), step("c2", "auto", "auto_done")], { hand_in: hand }),
+    L("ticked", "muzika", "homework", "today", [step("d1", "child", "approved"), step("d2", "child", "ticked")], { hand_in: hand }),
+    L("open", "pasaulis", "homework", "today", [step("e1", "auto", "auto_done"), step("e2", "auto", "open")], { hand_in: hand }),
+    L("none", "tikyba", "homework", "today", [], { hand_in: hand }),
+  ];
+  eq(plain(C.uploadsOf({ lessons, day: "2026-12-04" }).map((u) => u.id)), ["ticked", "open", "none"]);
+  assert.strictEqual(C.uploadOpen(lessons[3]), true);
+  assert.strictEqual(C.uploadOpen(lessons[0]), false);
+  assert.strictEqual(C.uploadOpen(L("done", "kita", "homework", "today", [step("f1", "auto", "open")],
+    { hand_in: { where: "W", due: null, state: "done" } })), false);
+});
+
+test("switchUrl: only who changes; date, hash and every other parameter stay", () => {
+  assert.strictEqual(C.switchUrl("?who=h&date=2026-12-03", "#patvirtinti", "l"), "?who=l&date=2026-12-03#patvirtinti");
+  assert.strictEqual(C.switchUrl("?date=2026-12-03&who=l&mock=1&sound=0", "#patvirtinti", "h"),
+    "?date=2026-12-03&who=h&mock=1&sound=0#patvirtinti");
+  assert.strictEqual(C.switchUrl("?mock=1&x=%C4%85", "#patvirtinti", "l"), "?who=l&mock=1&x=%C4%85#patvirtinti");
+  assert.strictEqual(C.switchUrl("", "#patvirtinti", "l"), "?who=l#patvirtinti");
+  assert.strictEqual(C.switchUrl("?who=l&who=h&date=2026-12-03", "#patvirtinti", "h"), "?who=h&date=2026-12-03#patvirtinti");
+  assert.strictEqual(C.switchUrl("?who=h", "", "x"), "?who=h");
+  // the page reads the same day and the other child from it
+  const today = "2026-12-04";
+  const p = C.readParams(C.switchUrl("?who=h&date=2026-12-02&sound=0", "#patvirtinti", "l").split("#")[0], today);
+  eq(plain(p), { who: "l", day: "2026-12-02", mock: null, sound: false });
+});
+
+test("parentsTitle: whose panel, and the date when it is not today", () => {
+  assert.strictEqual(C.parentsTitle("h", "2026-12-04", "2026-12-04"), "Tėvams · H");
+  assert.strictEqual(C.parentsTitle("l", "2026-12-02", "2026-12-04"), "Tėvams · L · gruodžio 2 d.");
+});
+
+test("mockDay: the parents' view has a late row, one due today and a later one; a confirmed hand-in is left out", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  const day = C.isoFromDate(new Date(now));
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, day, "1", now);
+    const up = C.uploadRows(d.uploads, day);
+    const tones = up.main.map((r) => r.tone);
+    assert.ok(tones.includes("late") && tones.includes("today") && tones.includes("later"), who);
+    assert.strictEqual(up.main[0].tone, "late");
+    assert.ok(!d.uploads.some((u) => u.id === who + "13"), "all steps confirmed: not to upload");
+    // nothing new for the child: parent-lane lessons are never in the day
+    assert.ok(!C.dayTasks(d.lessons, day, 9).some((t) => t.lesson.lane === "parent"));
   }
 });
 

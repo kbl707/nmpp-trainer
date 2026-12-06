@@ -300,7 +300,9 @@
   function renderTop() {
     var dots = $("dots");
     var star = $("star-btn");
-    if (!S.data) { dots.hidden = true; star.hidden = true; return; }
+    // the parents' view is a view of its own: no header of the child's
+    $("top").hidden = S.panelOpen;
+    if (!S.data || S.panelOpen) { dots.hidden = true; star.hidden = true; return; }
     star.hidden = false;
     $("star-count").textContent = String(C.starCount(stars()));
     var ts = tasks();
@@ -626,8 +628,10 @@
   function renderDay() {
     var box = $("day");
     box.textContent = "";
-    document.body.classList.toggle("on-task", S.screen === "task");
-    if (!S.data) return;
+    document.body.classList.toggle("on-task", S.screen === "task" && !S.panelOpen);
+    // the parents' view shows none of the child's screens; S.screen and S.cur
+    // stay, so „Uždaryti“ brings the child's page back as it was
+    if (!S.data || S.panelOpen) return;
     if (S.screen === "stars") { starsScreen(box); return; }
     var mine = lessons().filter(function (l) { return C.laneOf(l) !== "parent"; });
     if (!mine.length) {
@@ -678,11 +682,26 @@
     return S.sel[row.id] == null ? row.ticked : S.sel[row.id];
   }
 
-  function line(main, small) {
+  function line(main, small, label) {
     var span = el("span", "line-text");
     span.appendChild(document.createTextNode(main));
-    if (small) span.appendChild(el("small", null, small));
+    if (small || label) {
+      var sm = el("small");
+      // the date's label in front of the rest: words and a colour
+      if (label) sm.appendChild(el("span", "due-tag " + label.tone, label.text));
+      if (small) sm.appendChild(document.createTextNode((label ? " · " : "") + small));
+      span.appendChild(sm);
+    }
     return span;
+  }
+
+  // „H“ / „L“ at the top of the panel: the other child's panel for the same
+  // day. Only `who` in the address changes; the page loads again, so nothing
+  // typed into the parent-code field survives.
+  function switchTo(who) {
+    if (who === P.who) return;
+    clearParentCode();
+    location.assign(location.pathname + C.switchUrl(location.search, location.hash || "#patvirtinti", who));
   }
 
   function renderParents() {
@@ -691,11 +710,16 @@
     if (panel.hidden) return;
     var lessons = S.data.lessons;
 
+    $("parents-title").textContent = C.parentsTitle(P.who, P.day, today);
+    ["h", "l"].forEach(function (w) {
+      $("switch-" + w).setAttribute("aria-pressed", w === P.who ? "true" : "false");
+    });
+
     // Laukia patvirtinimo: what the child ticked, today's parent steps, then
     // the earlier ones folded. A row's choice is kept in S.sel, so folding the
     // group again keeps it, and onApprove sends it like any other.
     var rows = C.approvable(lessons);
-    var groups = C.approvalGroups(lessons);
+    var groups = C.approvalGroups(lessons, today);
     var approved = C.approvedOn(lessons, today);
     $("approve-hint").textContent = rows.length
       ? "Pažymėkite, ką patikrinote, ir įveskite tėvų kodą."
@@ -711,7 +735,8 @@
         box.addEventListener("change", function () { S.sel[row.id] = box.checked; });
         label.appendChild(box);
         label.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points +
-          " · " + (row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai")));
+          " · " + (row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai"),
+          row.due ? C.dueLabel(row.due, today) : null));
         li.appendChild(label);
         ul.appendChild(li);
       });
@@ -730,7 +755,7 @@
     var up = C.uploadRows(C.uploadsOf(S.data), today);
     function uploadLine(u) {
       var li = el("li", u.late ? "late" : null);
-      li.appendChild(line(u.subject + " · " + u.title, [u.when, u.where].filter(Boolean).join(" · ")));
+      li.appendChild(line(u.subject + " · " + u.title, u.where, { text: u.when, tone: u.tone }));
       return li;
     }
     var ul = $("uploads-list");
@@ -853,7 +878,9 @@
     if (location.hash === "#patvirtinti" && window.history && history.replaceState) {
       history.replaceState(null, "", location.pathname + location.search);
     }
-    renderParents();
+    // the child's page comes back as it was (S.screen and S.cur were kept)
+    render();
+    window.scrollTo(0, 0);
   }
 
   // ---- views ----
@@ -885,8 +912,10 @@
     clearParentCode(); // nothing typed and unsent survives the way back
     S.data = null;
     S.sel = {};
-    S.panelOpen = false;
+    // a parent's #patvirtinti opens the panel again once the device is in
+    S.panelOpen = location.hash === "#patvirtinti";
     showState("");
+    $("top").hidden = false;
     $("dots").hidden = true;
     $("star-btn").hidden = true;
     $("notices").textContent = "";
@@ -1056,6 +1085,8 @@
     else if (location.hash !== "#patvirtinti" && S.panelOpen) closePanel();
   });
   $("parents-close").addEventListener("click", closePanel);
+  $("switch-h").addEventListener("click", function () { switchTo("h"); });
+  $("switch-l").addEventListener("click", function () { switchTo("l"); });
   $("approve-earlier").addEventListener("toggle", function () { S.earlierOpen = $("approve-earlier").open; });
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
   $("dots").addEventListener("click", function () { go("plan", null); });

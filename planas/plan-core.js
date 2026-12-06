@@ -142,6 +142,35 @@
     return out;
   }
 
+  // The parents' switch between the children: the same address with only
+  // `who` changed. Every other parameter stays as it was typed (date, sound,
+  // mock, anything else), and so does the hash (#patvirtinti).
+  function switchUrl(search, hash, who) {
+    var w = who === "l" ? "l" : "h";
+    var pairs = [], put = false;
+    String(search || "").replace(/^\?/, "").split("&").forEach(function (kv) {
+      if (!kv) return;
+      var i = kv.indexOf("=");
+      var k = i < 0 ? kv : kv.slice(0, i);
+      var key;
+      try { key = decodeURIComponent(k); } catch (e) { key = k; }
+      if (key === "who") {
+        if (!put) pairs.push("who=" + w);
+        put = true;
+        return;
+      }
+      pairs.push(kv);
+    });
+    if (!put) pairs.unshift("who=" + w);
+    return "?" + pairs.join("&") + (hash && hash.charAt(0) === "#" ? hash : "");
+  }
+
+  // The parents' title: whose panel it is, and the date when it is not today.
+  function parentsTitle(who, dayIso, todayIso) {
+    var t = "Tėvams · " + (who === "l" ? "L" : "H");
+    return dayIso && dayIso !== todayIso ? t + " · " + shortDate(dayIso) : t;
+  }
+
   // ---- lessons, steps, links ----
 
   function subjectLabel(subject) {
@@ -548,15 +577,19 @@
 
   // „Laukia patvirtinimo“: the day's ticked child and parent steps (selected)
   // and the open parent steps (not selected).
+  // `due`: the date of the row's lesson when it is a hand-in with one, else
+  // null (the parents' view labels it).
   function approvable(lessons) {
     var out = [];
     (lessons || []).forEach(function (l) {
+      var h = l.hand_in && typeof l.hand_in === "object" ? l.hand_in : null;
+      var due = taskKind(l) === "handin" && h ? parseDate(h.due) : null;
       (l.steps || []).forEach(function (s) {
         var ticked = s.state === "ticked" && (s.confirm === "child" || s.confirm === "parent");
         var open = s.state === "open" && s.confirm === "parent";
         if (!ticked && !open) return;
         out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), lesson: l.title,
-          points: +s.points || 0, ticked: ticked });
+          points: +s.points || 0, ticked: ticked, due: due });
       });
     });
     return out;
@@ -568,8 +601,9 @@
   //   today   — the open parent steps of the `today` lessons (not selected);
   //   earlier — the open parent steps of the `later` and `parent` lessons,
   //             folded under „Iš ankstesnių dienų (n)“ (not selected).
-  // Every row of approvable() is in exactly one group.
-  function approvalGroups(lessons) {
+  // Every row of approvable() is in exactly one group. With `todayIso`, the
+  // late rows of each group come first, the oldest date first (lateFirst).
+  function approvalGroups(lessons, todayIso) {
     var g = { ticked: [], today: [], earlier: [] };
     var lane = {};
     (lessons || []).forEach(function (l) {
@@ -580,6 +614,11 @@
       else if (lane[row.id] === "today") g.today.push(row);
       else g.earlier.push(row);
     });
+    if (todayIso) {
+      g.ticked = lateFirst(g.ticked, todayIso);
+      g.today = lateFirst(g.today, todayIso);
+      g.earlier = lateFirst(g.earlier, todayIso);
+    }
     return g;
   }
 
@@ -601,14 +640,24 @@
     return out;
   }
 
+  // A hand-in still to upload: its hand-in is open and at least one of its
+  // steps is open or ticked (a lesson with no step at all counts). One whose
+  // steps are all approved or auto_done is not listed (as on the server).
+  function uploadOpen(lesson) {
+    var h = lesson && lesson.hand_in;
+    if (!h || h.state !== "open") return false;
+    var steps = lesson.steps || [];
+    return !steps.length || steps.some(function (s) { return s.state === "open" || s.state === "ticked"; });
+  }
+
   // The server's uploads, or, from a server without them, the day's own
-  // lessons with an open hand-in, in the same order.
+  // lessons still to upload (uploadOpen), in the same order.
   function uploadsOf(data) {
     if (data && Array.isArray(data.uploads)) return data.uploads;
     var out = [];
     (data && data.lessons || []).forEach(function (l) {
+      if (!uploadOpen(l)) return;
       var h = l.hand_in;
-      if (!h || h.state !== "open") return;
       out.push({ id: l.id, subject: l.subject, kind: l.kind, title: l.title, where: h.where,
         due: parseDate(h.due), lane: laneOf(l), day: data.day });
     });
@@ -624,18 +673,45 @@
   // are folded under „Seni darbai (n)“). A parent-lane hand-in due today or
   // later is not old: the builder gives that lane also to work whose do day is
   // past the built days, and it stays in the main list.
+  // Each list with its late rows first, the oldest date first.
   function uploadRows(uploads, todayIso) {
     var main = [], old = [];
     (uploads || []).forEach(function (u) {
       var due = parseDate(u.due);
-      var when = !due ? "be termino"
-        : (due < todayIso ? "vėluoja nuo " + shortDate(due)
-          : (due === todayIso ? "iki šiandien" : "iki " + shortDate(due)));
+      var lab = dueLabel(due, todayIso);
       var row = { id: u.id, subject: subjectLabel(u.subject), title: u.title || "",
-        where: typeof u.where === "string" ? u.where : "", when: when, late: !!due && due < todayIso };
+        where: typeof u.where === "string" ? u.where : "", when: lab.text, tone: lab.tone,
+        due: due, late: lab.tone === "late" };
       (laneOf(u) === "parent" && !(due && due >= todayIso) ? old : main).push(row);
     });
-    return { main: main, old: old };
+    return { main: lateFirst(main, todayIso), old: lateFirst(old, todayIso) };
+  }
+
+  // The label of a row in the parents' view, from its date: {text, tone}.
+  //   late  — „vėluoja nuo lapkričio 23 d.“ (a warning colour)
+  //   today — „iki šiandien“ (amber)
+  //   later — „iki gruodžio 9 d.“ (plain)
+  //   none  — „be termino“ (plain)
+  // The words always say it; the colour is never the only sign.
+  function dueLabel(due, todayIso) {
+    var d = parseDate(due);
+    if (!d) return { text: "be termino", tone: "none" };
+    if (d < todayIso) return { text: "vėluoja nuo " + shortDate(d), tone: "late" };
+    if (d === todayIso) return { text: "iki šiandien", tone: "today" };
+    return { text: "iki " + shortDate(d), tone: "later" };
+  }
+
+  // A list's rows (each with `due`, "YYYY-MM-DD" or null): the late ones
+  // first, the oldest date first; the others after them in their own order.
+  function lateFirst(rows, todayIso) {
+    var late = [], rest = [];
+    (rows || []).forEach(function (r, i) {
+      var d = r && parseDate(r.due);
+      if (d && d < todayIso) late.push({ r: r, d: d, i: i });
+      else rest.push(r);
+    });
+    late.sort(function (a, b) { return a.d === b.d ? a.i - b.i : (a.d < b.d ? -1 : 1); });
+    return late.map(function (x) { return x.r; }).concat(rest);
   }
 
   // done = approved or auto_done; a ticked step is not done yet, it waits.
@@ -775,6 +851,15 @@
       mockLesson(tag + "11", "muzika", "homework", "parent", null, "", "Rugsėjo darbai",
         { hand_in: handInAt("Classroom → Muzika", shiftDate(day, -60)) },
         [mockStep(tag + "11-a", "hand_in", "Įkelta į Classroom", "auto", 3)]),
+      // for the parents' view only: a hand-in due on the day, and one whose
+      // steps are all confirmed (no longer to upload; no points, so the
+      // child's star count in the mock stays as it was)
+      mockLesson(tag + "12", "technologijos", "homework", "parent", null, "", "Kalėdinis atvirukas",
+        { hand_in: handInAt("Classroom → Technologijos", day) },
+        [mockStep(tag + "12-a", "hand_in", "Nuotrauka įkelta į Classroom", "auto", 3)]),
+      mockLesson(tag + "13", "pasaulis", "homework", "parent", null, "", "Paukščių lesyklėlė",
+        { hand_in: handInAt("Classroom → Pasaulio pažinimas", shiftDate(day, -2)) },
+        [mockStep(tag + "13-a", "hand_in", "Įkelta į Classroom", "auto", 0, "auto_done")]),
     ];
   }
 
@@ -840,7 +925,7 @@
   global.PlanCore = {
     isoFromDate: isoFromDate, parseDate: parseDate, shiftDate: shiftDate,
     shortDate: shortDate, dateLabel: dateLabel, mondayOf: mondayOf, plural: plural,
-    readParams: readParams, pageUrl: pageUrl,
+    readParams: readParams, pageUrl: pageUrl, switchUrl: switchUrl, parentsTitle: parentsTitle,
     subjectLabel: subjectLabel, subjectIcon: subjectIcon, laneOf: laneOf,
     lessonHeading: lessonHeading, safeLinks: safeLinks,
     isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, isReturned: isReturned,
@@ -854,7 +939,8 @@
     oldWeekCount: oldWeekCount, oldRow: oldRow,
     stepsToTick: stepsToTick, replaceStep: replaceStep, tickSaved: tickSaved, readOutcome: readOutcome,
     approvable: approvable, approvalGroups: approvalGroups, earlierTitle: earlierTitle,
-    approvedOn: approvedOn, uploadsOf: uploadsOf, uploadRows: uploadRows, progress: progress,
+    approvedOn: approvedOn, uploadOpen: uploadOpen, uploadsOf: uploadsOf, uploadRows: uploadRows,
+    dueLabel: dueLabel, lateFirst: lateFirst, progress: progress,
     loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
     cleanSetupCode: cleanSetupCode,
     isStale: isStale, refreshedLabel: refreshedLabel, extraKey: extraKey, readExtra: readExtra,

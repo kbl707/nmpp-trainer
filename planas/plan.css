@@ -492,7 +492,33 @@ a.btn {
 
 .parents { font-size: 17px; border-width: 2px; }
 .parents h2 { font-size: 20px; }
-.p-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.p-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.p-head h2 { flex: 1 1 auto; }
+
+/* „H“ / „L“: the shown child is marked (aria-pressed), in colour and weight */
+.p-switch { display: flex; gap: 8px; }
+.p-switch .btn { min-width: 56px; }
+.p-switch .btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+  cursor: default;
+}
+
+/* The date's label of a row in the parents' view. The words carry it; the
+   colour only helps. Red tones are for this label only, here only (never on
+   the child's screens). Contrast: late 6.9:1, today 6.8:1, plain 6.1:1. */
+.due-tag {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.due-tag.late { background: #fde8e8; color: #9b1c1c; border: 1px solid #e3a3a3; }
+.due-tag.today { background: var(--wait-soft); color: var(--wait); border: 1px solid var(--wait-line); }
+.due-tag.later,
+.due-tag.none { padding: 0; font-weight: 400; }
 .p-sec { margin-top: 14px; padding-top: 12px; border-top: 1.5px solid var(--line); }
 .p-sec h3 { font-size: 17px; }
 .hint { margin-top: 4px; font-size: 16px; color: var(--muted); }
