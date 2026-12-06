@@ -63,6 +63,7 @@
     skipped: {},      // task id -> „Ne šiandien“ on this visit
     noteOpen: {},     // task id -> „Skaityti visą“ pressed
     extra: 0,         // „Dar vienas senas darbas“ presses, for this learner and day
+    putOff: {},       // old task id -> „Ne šiandien“ on this day (kept on the device)
     saving: false,    // „Padariau“ is on its way
     failed: null,     // the task whose „Padariau“ could not be saved
     band: null,       // {points, n}: „Puiku!“ on screen
@@ -100,6 +101,25 @@
 
   function saveExtra() {
     try { localStorage.setItem(C.extraKey(P.who, P.day), String(S.extra)); } catch (e) { /* this visit only */ }
+  }
+
+  // ---- the old tasks put off today (ids only, kept on the device) ----
+
+  try { S.putOff = C.readSkip(localStorage.getItem(C.skipKey(P.who, P.day))); } catch (e) { /* none */ }
+  Object.keys(S.putOff).forEach(function (id) { S.skipped[id] = true; });
+
+  function savePutOff() {
+    try { localStorage.setItem(C.skipKey(P.who, P.day), JSON.stringify(Object.keys(S.putOff))); } catch (e) { /* this visit only */ }
+  }
+
+  function putOff(task) {
+    S.skipped[task.id] = true;
+    if (task.old) { S.putOff[task.id] = true; savePutOff(); }
+  }
+
+  function takeBack(id) {
+    delete S.skipped[id];
+    if (S.putOff[id]) { delete S.putOff[id]; savePutOff(); }
   }
 
   // ---- sound (made in code; ?sound=0 turns it off) ----
@@ -271,7 +291,7 @@
 
   function stars() { return S.data ? C.starsOf(S.data) : null; }
   function lessons() { return S.data ? S.data.lessons || [] : []; }
-  function tasks() { return C.dayTasks(lessons(), P.day, S.extra); }
+  function tasks() { return C.dayTasks(lessons(), P.day, S.extra, S.putOff); }
 
   function findTask(id) {
     var hit = null;
@@ -418,7 +438,7 @@
         if (due) li.appendChild(el("span", "qdue", due));
         var b = el("button", "dbtn sec", "Daryti dabar");
         b.type = "button";
-        b.addEventListener("click", function () { delete S.skipped[t.id]; go("task", t.id); });
+        b.addEventListener("click", function () { takeBack(t.id); go("task", t.id); });
         li.appendChild(b);
         rest.appendChild(li);
       });
@@ -434,7 +454,10 @@
       var pts = C.openPoints(nx);
       if (pts) b.appendChild(el("small", null, "+" + pts + " ⭐"));
       b.addEventListener("click", function () {
-        S.extra++;
+        // one more place for an old task, so nx is in the list (never fewer
+        // places than old tasks already there, e.g. ones done on another device)
+        var olds = ts.filter(function (t) { return t.old; }).length;
+        S.extra = Math.min(99, Math.max(S.extra + 1, olds));
         saveExtra();
         go("task", String(nx.id));
       });
@@ -464,7 +487,7 @@
     b = el("button", act.act === "skip" ? "dbtn sec" : "dbtn", act.text);
     b.type = "button";
     if (act.act === "skip") {
-      b.addEventListener("click", function () { S.skipped[task.id] = true; go("plan", null); });
+      b.addEventListener("click", function () { putOff(task); go("plan", null); });
     } else {
       b.disabled = S.saving;
       b.addEventListener("click", function () { onDone(task); });

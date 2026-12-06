@@ -299,10 +299,12 @@
 
   // In order: returned tasks (any lane but parent); the day's own (`today`,
   // server order); old tasks done on this day (`later`, nothing open, latest
-  // ticked_at on `dayIso` by the device's date); then one open old task from
-  // the pool while fewer than 1 + extra old tasks are in the list. `parent`
-  // lessons never. Each item: {id, lesson, old, returned}.
-  function dayTasks(lessons, dayIso, extra) {
+  // ticked_at on `dayIso` by the device's date); then every pool task put off
+  // on this day (`putOff`, id -> true), in pool order; then pool tasks not yet
+  // in the list, in pool order, while fewer than 1 + extra old tasks are in
+  // the list. A place taken by a put-off task is not handed out again.
+  // `parent` lessons never. Each item: {id, lesson, old, returned}.
+  function dayTasks(lessons, dayIso, extra, putOff) {
     var out = [], seen = {};
     function add(l, old, returned) {
       var id = String(l.id);
@@ -316,15 +318,18 @@
     mine.forEach(function (l) {
       if (laneOf(l) === "later" && (l.steps || []).length && taskDone(l) && latestTickDay(l) === dayIso) add(l, true, false);
     });
+    var pool = oldPool(mine);
+    pool.forEach(function (l) { if (putOff && putOff[String(l.id)] === true) add(l, true, false); });
     var olds = out.filter(function (t) { return t.old; }).length;
-    if (olds < 1 + Math.max(0, +extra || 0)) {
-      var next = oldPool(mine).filter(function (l) { return !seen[String(l.id)]; })[0];
-      if (next) add(next, true, false);
-    }
+    var places = 1 + Math.max(0, +extra || 0);
+    pool.forEach(function (l) {
+      if (olds < places && !seen[String(l.id)]) { add(l, true, false); olds++; }
+    });
     return out;
   }
 
-  // The old task the end screen's button would add, or null.
+  // The old task the end screen's button would add, or null: the first pool
+  // task not in the list, which is the one dayTasks adds with extra + 1.
   function nextOld(lessons, tasks) {
     var seen = {};
     (tasks || []).forEach(function (t) { seen[t.id] = true; });
@@ -782,6 +787,21 @@
     return isFinite(n) && n > 0 && n < 100 ? n : 0;
   }
 
+  // localStorage key of the old tasks put off with „Ne šiandien“ for one
+  // learner and day (a JSON array of task ids, nothing else).
+  function skipKey(who, dayIso) { return "plan:skip:" + (who === "l" ? "l" : "h") + ":" + dayIso; }
+
+  // The stored ids as a map id -> true; anything unreadable is an empty map.
+  function readSkip(v) {
+    var out = {}, a = null;
+    try { a = JSON.parse(v); } catch (e) { a = null; }
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (id) {
+      if ((typeof id === "string" && id && id.length <= 64) || (typeof id === "number" && isFinite(id))) out[String(id)] = true;
+    });
+    return out;
+  }
+
   // ---- the ?mock= fixtures (made-up lessons, example.org links) ----
 
   function mockStep(key, kind, label, confirm, points, state) {
@@ -944,6 +964,7 @@
     loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
     cleanSetupCode: cleanSetupCode,
     isStale: isStale, refreshedLabel: refreshedLabel, extraKey: extraKey, readExtra: readExtra,
+    skipKey: skipKey, readSkip: readSkip,
     mockDay: mockDay,
   };
 })(typeof window !== "undefined" ? window : this);
