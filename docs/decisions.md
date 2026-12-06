@@ -311,3 +311,49 @@ design for children he asked the advisor to read):
   30 days past its date that was never handed in goes to the parents' list.
 - Sizes follow the articles: tap targets of about 2 cm, body text 18–19 px, no
   controls at the bottom edge, one screen without scrolling on the tablet.
+Amendment 2026-12-06 (operator, fourth) — the children's page is rebuilt once
+more, from a mockup made with real days ("Looks good as version #1 … go live").
+The way to it was his: research first, three mockups with real data, a look by
+the other parent, who is outside the project, then his choice.
+- One task on the screen, one main button, in the manner of a language-learning
+  app. One lesson is one screen and one button; its steps are a numbered list
+  on that screen, never screens of their own ("steps inside steps" was refused).
+- The day opens on the day's plan drawn as a path of stops that ends in the
+  day's star; the child comes back to it after every task (the other parent:
+  the child must understand the day's plan).
+- More pictures, without crowding: one sticker a screen. A subject has its own
+  sticker, each child has a character of their own for the day's plan, the end
+  of the day, the stars screen and a returned task, and a different sticker
+  comes with „Puiku!“. The stickers are from Flaticon packs the operator
+  picked; the free licence needs a visible credit on the site.
+- Nothing in the header but the day's dots and the star counter. The other
+  child, another date and the parents' panel are reached by the address.
+- Old work: one old task a day, inside the day and before the day's star, then
+  as many more as the child asks for at the end of the day. The system picks
+  it, the child does not choose. The order ("Order is right"): hand-ins a
+  teacher waits for that Classroom still accepts, the most recent date first;
+  then hand-ins and tests with no date, and Eduka tasks; then old lessons in
+  Lithuanian, maths and English, the oldest first; then old lessons in the
+  other subjects, the oldest first. The pile is never shown: the child sees a
+  goal of five old tasks a week. Late work never earns more points.
+- Every open Eduka task and every Classroom hand-in, tests too, is in that
+  pool. Work Classroom no longer accepts goes to the parents, never to the
+  child: the operator writes to the teacher.
+- Stars ("ok, agreed"): given at once on the child's word. If the evening
+  check does not find the upload, exactly the same stars go back to waiting,
+  and the day's ten with them if the day depended on that task: never more, no
+  red, no penalty. The task comes first the next day with one neutral line,
+  „Classroom dar nemato tavo darbo. Įkelk dar kartą.“, the stars return when it
+  is uploaded, and the parents see each case in the evening email.
+- A stars screen behind the counter: the week's stars, six day-stars Monday to
+  Saturday, the five old tasks.
+- Words: the end of the day says „Šiandienos užduotys padarytos!“ and „Gavai
+  +10 ⭐ už dieną.“, and its one main button offers another old task. The page
+  never tells a child that it will be checked. The date a task is due stands
+  in its top line. A trainer task is marked „KBL treniruotė“.
+- A hand-in's main button opens Classroom, then „Įkėliau“. The evening check
+  also reads each open hand-in's own text, attachments and address, so the
+  child reads the task on the plan page and the button opens that very task.
+  They are stored and shown under the same rule as the lesson links.
+- No daily cap in minutes. Version two, as before: payouts, a control for the
+  parents to hide a card.
