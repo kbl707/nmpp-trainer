@@ -106,7 +106,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   is found, hand-in text and attachments read every evening (2026-12-06);
   the parents' panel is a view of its own with a switch between the children
   and a coloured label for late work, and confirmed work leaves the upload
-  list (2026-12-06, fifth amendment)
+  list (2026-12-06, fifth amendment); old work put off with „Ne šiandien“ is
+  not offered again that day and the button opens the next one (2026-12-06,
+  sixth amendment)
 
 ## Open items
 | Item | Owner | Due | Where |

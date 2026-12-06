@@ -373,3 +373,16 @@ planas'" there.
   found it) is no longer listed as work to upload. Found the same day: two
   closed hand-ins the parents had sent to the teachers by email were marked
   done by the advisor on the operator's word, and still stood in that list.
+
+**Amendment 2026-12-06 (operator, sixth) — old work put off.** The operator
+saw it while the children used the page: H got an old task, pressed „Ne
+šiandien“, pressed „Dar vienas senas darbas“, and the same task came back;
+"the other old tasks should be proposed".
+- „Dar vienas senas darbas“ always opens the next old task in the fixed
+  order, never one already put off or done that day.
+- An old task put off with „Ne šiandien“ stays put off for that day on that
+  device, also after the page is opened again. It stays on the end screen
+  with „Daryti dabar“. The next day it is offered again in its place in the
+  order.
+- For the day's own tasks „Ne šiandien“ stays as it was: for the visit only
+  (fourth amendment).
