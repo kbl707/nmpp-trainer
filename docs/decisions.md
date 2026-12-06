@@ -357,3 +357,19 @@ the other parent, who is outside the project, then his choice.
   They are stored and shown under the same rule as the lesson links.
 - No daily cap in minutes. Version two, as before: payouts, a control for the
   parents to hide a card.
+
+**Amendment 2026-12-06 (operator, fifth) — the parents' view.** After the
+first look at the new page the operator asked for three things in the parents'
+panel (`#patvirtinti`): "a filter button between L and H", a "color label for
+missed tasks with deadline", and "I do not need to see the part 'Šiandienos
+planas'" there.
+- The parents' view is a view of its own: while it is open the child's
+  screens are not shown.
+- It has a switch between the two children. The child's own screens still
+  have none (fourth amendment).
+- Work whose date has passed carries a coloured label in the parents' view.
+  The rule "no red" stays for the child's screens only.
+- A hand-in whose steps are all confirmed (a parent approved it, or a reader
+  found it) is no longer listed as work to upload. Found the same day: two
+  closed hand-ins the parents had sent to the teachers by email were marked
+  done by the advisor on the operator's word, and still stood in that list.
