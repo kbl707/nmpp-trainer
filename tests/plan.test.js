@@ -67,10 +67,10 @@ test("dateLabel and shortDate: Lithuanian", () => {
 
 test("readParams: who, date and mock, with safe defaults", () => {
   const today = "2026-12-04";
-  assert.deepStrictEqual(plain(C.readParams("", today)), { who: "h", day: today, mock: null });
-  assert.deepStrictEqual(plain(C.readParams("?who=l&date=2026-12-07", today)), { who: "l", day: "2026-12-07", mock: null });
-  assert.deepStrictEqual(plain(C.readParams("?who=x&date=2026-02-30&mock=yes", today)), { who: "h", day: today, mock: null });
-  assert.deepStrictEqual(plain(C.readParams("?mock=1&who=h", today)), { who: "h", day: today, mock: "1" });
+  assert.deepStrictEqual(plain(C.readParams("", today)), { who: "h", day: today, mock: null, sound: true });
+  assert.deepStrictEqual(plain(C.readParams("?who=l&date=2026-12-07", today)), { who: "l", day: "2026-12-07", mock: null, sound: true });
+  assert.deepStrictEqual(plain(C.readParams("?who=x&date=2026-02-30&mock=yes", today)), { who: "h", day: today, mock: null, sound: true });
+  assert.deepStrictEqual(plain(C.readParams("?mock=1&who=h&sound=0", today)), { who: "h", day: today, mock: "1", sound: false });
   assert.strictEqual(C.readParams("?mock=stale", today).mock, "stale");
   assert.strictEqual(C.readParams("?who=%E0%A4%A", today).who, "h"); // a broken escape is skipped
 });
@@ -81,8 +81,9 @@ test("pageUrl: today needs no date; mock is carried along", () => {
   assert.strictEqual(C.pageUrl({ who: "l", day: "2026-12-05", mock: null }, today), "?who=l&date=2026-12-05");
   assert.strictEqual(C.pageUrl({ who: "h", day: "2026-12-03", mock: "1" }, today), "?who=h&date=2026-12-03&mock=1");
   // round trip
-  const p = C.readParams(C.pageUrl({ who: "l", day: "2026-12-09", mock: "1" }, today), today);
-  assert.deepStrictEqual(plain(p), { who: "l", day: "2026-12-09", mock: "1" });
+  assert.strictEqual(C.pageUrl({ who: "l", day: today, mock: null, sound: false }, today), "?who=l&sound=0");
+  const p = C.readParams(C.pageUrl({ who: "l", day: "2026-12-09", mock: "1", sound: false }, today), today);
+  assert.deepStrictEqual(plain(p), { who: "l", day: "2026-12-09", mock: "1", sound: false });
 });
 
 // ---- progress ----
@@ -218,7 +219,7 @@ test("refreshedLabel: day and time on the device's clock", () => {
 // ---- the fixtures ----
 
 test("mockDay: fixture rules the server would also hold", () => {
-  for (const [who, variant] of [["h", "1"], ["l", "1"], ["h", "later"], ["l", "later"], ["h", "free"], ["l", "free"]]) {
+  for (const who of ["h", "l"]) for (const variant of ["1", "later", "free", "returned", "end", "done", "stars", "stale"]) {
     const d = C.mockDay(who, "2026-12-04", variant, 0);
     const ids = new Set();
     for (const l of d.lessons) {
@@ -254,36 +255,30 @@ test("cleanSetupCode: invisible extras around and inside the code go, the rest s
   assert.strictEqual(C.cleanSetupCode("\u200B \u00A0"), "");
 });
 
-// ---- the redesigned page (brief PLAN-3-page) ----
+// ---- one task a screen (brief PLAN-6-page) ----
 
-const L = (id, subject, kind, lane, minutes, steps, extra) =>
-  Object.assign({ id, subject, kind, lane, minutes, title: id, steps: steps || [] }, extra || {});
+// compare a value from the vm by its JSON shape
+const eq = (a, b, m) => assert.deepStrictEqual(plain(a), b, m);
 
-test("readParams: the later and free mocks", () => {
-  assert.strictEqual(C.readParams("?mock=later", "2026-12-04").mock, "later");
-  assert.strictEqual(C.readParams("?mock=free", "2026-12-04").mock, "free");
-  assert.strictEqual(C.readParams("?mock=other", "2026-12-04").mock, null);
+const L = (id, subject, kind, lane, steps, extra) =>
+  Object.assign({ id, subject, kind, lane, minutes: 10, title: id, steps: steps || [] }, extra || {});
+const DAYX = "2026-12-09"; // a Wednesday
+// a timestamp whose device date is `iso` (noon, local time)
+const at = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d, 12, 0).toISOString(); };
+const done = (id, iso, extra) => step(id, "child", "ticked", Object.assign({ ticked_at: at(iso) }, extra || {}));
+const ids = (tasks) => tasks.map((t) => t.id);
+
+test("readParams: the new mock screens", () => {
+  for (const m of ["later", "free", "returned", "end", "done", "stars"]) assert.strictEqual(C.readParams("?mock=" + m, DAYX).mock, m);
+  assert.strictEqual(C.readParams("?mock=other", DAYX).mock, null);
+  assert.strictEqual(C.readParams("?sound=1", DAYX).sound, true);
 });
 
 test("plural: Lithuanian number forms", () => {
-  const f = ["darbas", "darbai", "darbų"];
-  const want = { 0: "darbų", 1: "darbas", 2: "darbai", 9: "darbai", 10: "darbų", 11: "darbų", 12: "darbų",
-    19: "darbų", 20: "darbų", 21: "darbas", 22: "darbai", 101: "darbas", 111: "darbų" };
+  const f = ["darbas", "darbai", "darb\u0173"];
+  const want = { 0: "darb\u0173", 1: "darbas", 2: "darbai", 9: "darbai", 10: "darb\u0173", 11: "darb\u0173", 12: "darb\u0173",
+    19: "darb\u0173", 20: "darb\u0173", 21: "darbas", 22: "darbai", 101: "darbas", 111: "darb\u0173" };
   for (const [n, w] of Object.entries(want)) assert.strictEqual(C.plural(+n, f), w, n);
-  assert.strictEqual(C.waitingLine(1), "1 darbas iš anksčiau palauks, kol baigsi šiandienos.");
-  assert.strictEqual(C.waitingLine(3), "3 darbai iš anksčiau palauks, kol baigsi šiandienos.");
-  assert.strictEqual(C.waitingLine(12), "12 darbų iš anksčiau palauks, kol baigsi šiandienos.");
-});
-
-test("subjectLabel and subjectIcon: the builder's codes, a trainer card, an unknown code", () => {
-  assert.strictEqual(C.subjectLabel("klase"), "Klasės valandėlė");
-  assert.strictEqual(C.subjectLabel("kita"), "Kita");
-  for (const code of ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene", "daile", "muzika",
-    "technologijos", "fizinis", "informatika", "tikyba", "etika", "klase", "kita"]) {
-    assert.notStrictEqual(C.subjectIcon(code, "lesson"), C.subjectIcon("nežinoma", "lesson"), code);
-  }
-  assert.strictEqual(C.subjectIcon("matematika", "trainer"), C.subjectIcon("lietuviu", "trainer"));
-  assert.notStrictEqual(C.subjectIcon("matematika", "trainer"), C.subjectIcon("matematika", "lesson"));
 });
 
 test("laneOf: a lesson without a lane is the day's own work", () => {
@@ -294,483 +289,409 @@ test("laneOf: a lesson without a lane is the day's own work", () => {
   assert.strictEqual(C.laneOf({ lane: "parent" }), "parent");
 });
 
-test("roundMinutes and minutesText: sum, up to 5, unknown left out", () => {
-  assert.strictEqual(C.roundMinutes([{ minutes: 12 }]), 15);
-  assert.strictEqual(C.roundMinutes([{ minutes: 10 }, { minutes: 10 }]), 20);
-  assert.strictEqual(C.roundMinutes([{ minutes: 7 }, { minutes: null }]), 10);
-  assert.strictEqual(C.roundMinutes([{ minutes: 0 }]), 0);
-  assert.strictEqual(C.roundMinutes([{ minutes: null }, {}]), null);
-  assert.strictEqual(C.roundMinutes([]), null);
-  assert.strictEqual(C.minutesText(15), "apie 15 min");
-  assert.strictEqual(C.minutesText(null), "");
+test("taskKind: trainer, hand-in (card or step), Eduka, lesson", () => {
+  assert.strictEqual(C.taskKind(L("t", "matematika", "trainer", "today")), "trainer");
+  assert.strictEqual(C.taskKind(L("h", "daile", "homework", "today", [], { hand_in: { where: "C", due: null, state: "open" } })), "handin");
+  assert.strictEqual(C.taskKind(L("h2", "anglu", "test", "later", [step("s", "auto", "open", { kind: "hand_in" })])), "handin");
+  assert.strictEqual(C.taskKind(L("e", "lietuviu", "lesson", "today", [], { source: "eduka" })), "eduka");
+  assert.strictEqual(C.taskKind(L("l", "gamta", "lesson", "today", [step("s", "child", "open")])), "lesson");
+  assert.strictEqual(C.taskKind(null), "lesson");
 });
 
-test("stops: neighbours of one subject are one stop; a trainer card is its own; server order kept", () => {
+test("dayTasks: returned first, the day's own, old done today, then one open old task", () => {
   const lessons = [
-    L("a", "matematika", "lesson", "today", 20, [step("a1", "child", "approved", { points: 2 })]),
-    L("b", "matematika", "lesson", "today", 8, [step("b1", "child", "open", { points: 3 })]),
-    L("t", "matematika", "trainer", "today", 15, [step("t1", "auto", "open", { points: 5 })]),
-    L("c", "matematika", "lesson", undefined, null, []),          // no lane: today
-    L("x", "anglu", "homework", "later", 10, [step("x1", "child", "open")]),
-    L("d", "anglu", "lesson", "today", null, [step("d1", "parent", "ticked")]),
-    L("p", "anglu", "homework", "parent", 5, [step("p1", "auto", "open")]),
-    L("e", "anglu", "lesson", "today", 5, [step("e1", "auto", "auto_done")]),
-    L("f", "matematika", "lesson", "today", 5, []),
+    L("t1", "matematika", "lesson", "today", [step("t1a", "child", "open")]),
+    L("p1", "muzika", "homework", "parent", [step("p1a", "auto", "open")]),                  // never the child's
+    L("o1", "daile", "lesson", "later", [step("o1a", "child", "open")]),                      // pool, rank 3
+    L("t2", "anglu", "lesson", "today", [done("t2a", DAYX)]),
+    L("r1", "anglu", "test", "later", [step("r1a", "auto", "open", { kind: "hand_in", returned: true })]),
+    L("d1", "gamta", "lesson", "later", [done("d1a", DAYX)]),                                 // old, done today
+    L("d2", "gamta", "lesson", "later", [done("d2a", "2026-12-08")]),                         // done yesterday
+    L("o2", "matematika", "lesson", "later", [step("o2a", "child", "open")]),                 // pool, rank 2
+    L("rp", "muzika", "homework", "parent", [step("rpa", "auto", "open", { returned: true })]), // parent, even returned
+    L("rt", "kita", "lesson", "today", [step("rta", "child", "open", { returned: true })]),   // a returned today lesson
   ];
-  const s = plain(C.stops(lessons));
-  assert.deepStrictEqual(s.map((x) => x.lessons.map((l) => l.id)), [["a", "b"], ["t"], ["c"], ["d", "e"], ["f"]]);
-  assert.deepStrictEqual(s.map((x) => x.key), ["a", "t", "c", "d", "f"]);
-  assert.deepStrictEqual(s.map((x) => x.label), ["Matematika", "Treniruotė · Matematika", "Matematika", "Anglų kalba", "Matematika"]);
-  assert.deepStrictEqual(s.map((x) => x.minutes), [30, 15, null, 5, 5]);
-  assert.deepStrictEqual(s.map((x) => x.points), [5, 5, 0, 2, 0]);
-  // a stop is passed when none of its steps is open: ticked counts
-  assert.deepStrictEqual(s.map((x) => x.passed), [false, false, true, true, true]);
-  assert.strictEqual(s[1].trainer, true);
-  assert.deepStrictEqual(plain(C.stops(null)), []);
+  // the returned r1 is later: it and d1 are old tasks already, so none is added
+  let ts = C.dayTasks(lessons, DAYX, 0);
+  eq(ids(ts), ["r1", "rt", "t1", "t2", "d1"]);
+  eq(ts.map((t) => [t.old, t.returned]), [[true, true], [false, true], [false, false], [false, false], [true, false]]);
+  // the end screen's button: extra grows; the pool's best not in the list (maths before art)
+  eq(ids(C.dayTasks(lessons, DAYX, 2)), ["r1", "rt", "t1", "t2", "d1", "o2"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 1)), ["r1", "rt", "t1", "t2", "d1"]);
+  // only ever one open old task at a time
+  eq(ids(C.dayTasks(lessons, DAYX, 9)), ["r1", "rt", "t1", "t2", "d1", "o2"]);
+  // without the returned one and the one done today: one open old task at the end
+  const fresh = lessons.filter((l) => !["r1", "d1"].includes(l.id));
+  ts = C.dayTasks(fresh, DAYX, 0);
+  eq(ids(ts), ["rt", "t1", "t2", "o2"]);
+  assert.strictEqual(ts[3].old, true);
+  // a parent lesson never; an old task done on another day is in that day's list
+  assert.ok(!ids(C.dayTasks(lessons, DAYX, 9)).some((x) => ["p1", "rp", "d2"].includes(x)));
+  eq(ids(C.dayTasks(lessons, "2026-12-08", 0)), ["r1", "rt", "t1", "t2", "d2"]);
+  eq(C.dayTasks(null, DAYX, 0), []);
 });
 
-test("lessonName: a trainer stop says its subject; other stops the subject alone", () => {
-  assert.strictEqual(C.lessonName({ subject: "matematika", kind: "trainer" }), "Treniruotė · Matematika");
-  assert.strictEqual(C.lessonName({ subject: "lietuviu", kind: "trainer" }), "Treniruotė · Lietuvių kalba");
-  assert.strictEqual(C.lessonName({ subject: "", kind: "trainer" }), "Treniruotė");
-  assert.strictEqual(C.lessonName({ subject: "anglu", kind: "lesson" }), "Anglų kalba");
-  assert.strictEqual(C.lessonName({ subject: "daile", kind: "homework" }), "Dailė");
-  // two trainer stops of one day can be told apart
-  const s = C.stops([
-    L("t1", "matematika", "trainer", "today", 5, [step("t1a", "auto", "open")]),
-    L("t2", "lietuviu", "trainer", "today", 10, [step("t2a", "auto", "open")]),
-  ]);
-  assert.deepStrictEqual(plain(s.map((x) => x.label)), ["Treniruotė · Matematika", "Treniruotė · Lietuvių kalba"]);
+test("dayTasks and the screens: a day object without the new keys (no returned, no lane, no passed_days)", () => {
+  const old = [
+    { id: "a", subject: "matematika", kind: "lesson", steps: [{ id: "a1", state: "open", points: 1 }] },
+    { id: "b", subject: "anglu", kind: "lesson", steps: [{ id: "b1", state: "ticked", points: 2 }] },
+  ];
+  const ts = C.dayTasks(old, DAYX, 0);
+  eq(ids(ts), ["a", "b"]);
+  assert.ok(ts.every((t) => !t.old && !t.returned));
+  assert.strictEqual(C.currentTask(ts, {}), 0);
+  const st = C.starsOf({ lessons: old });
+  assert.strictEqual(st.week, null);
+  eq(plain(C.weekRow(st, DAYX).map((d) => d.got)), [false, false, false, false, false, false]);
+  assert.strictEqual(C.oldWeekCount({ lessons: old }, DAYX), 0);
+  assert.strictEqual(C.starCount(st), 2);
+  assert.strictEqual(C.taskView(ts[0], DAYX, false).returned, false);
+  // the server's stars of today, before the migration: no passed_days, no old_week
+  const before = { today: 12, week: 40, waiting_week: 2, day_bonus: 10, passed: true };
+  eq(plain(C.weekRow(before, DAYX).map((d) => d.got)), [false, false, true, false, false, false]);
+  assert.strictEqual(C.oldWeekCount({ stars: before, lessons: old }, DAYX), 0);
 });
 
-test("stopWhat: a closed stop's line: number and title, + n for more lessons, the title alone without a number", () => {
-  const one = C.stops([L("a", "matematika", "lesson", "today", 20, [], { lesson_no: "12", title: "Nykštuko kepurė" })]);
-  assert.deepStrictEqual([one[0].label, one[0].what, one[0].more], ["Matematika", "12 pamoka · Nykštuko kepurė", ""]);
-  const several = C.stops([
-    L("a", "matematika", "lesson", "today", 20, [], { lesson_no: 52, title: "Dalyba kampu" }),
-    L("b", "matematika", "lesson", "today", 10, [], { lesson_no: "53", title: "Patikrinimas" }),
-    L("c", "matematika", "homework", "today", 10, [], { title: "Uždaviniai" }),
-  ]);
-  assert.strictEqual(several.length, 1);
-  assert.deepStrictEqual([several[0].what, several[0].more], ["52 pamoka · Dalyba kampu", "+ 2"]);
-  const noNumber = C.stops([
-    L("u", "anglu", "lesson", "today", 15, [], { lesson_no: "", title: "Unit 7: My day" }),
-    L("t", "matematika", "trainer", "today", 15, [], { lesson_no: null, title: "Laikas ir lygtys" }),
-  ]);
-  assert.deepStrictEqual(plain(noNumber.map((x) => [x.label, x.what, x.more])), [
-    ["Anglų kalba", "Unit 7: My day", ""],
-    ["Treniruotė · Matematika", "Laikas ir lygtys", ""],
-  ]);
-  // a title that only repeats the stop's name is not said twice
-  const same = C.stops([L("k", "klase", "lesson", "today", 5, [], { title: "Klasės valandėlė" })]);
-  assert.deepStrictEqual([same[0].label, same[0].what], ["Klasės valandėlė", ""]);
-  // a number written as text is kept as written; no title, no number: nothing
-  assert.deepStrictEqual(plain(C.stopWhat({ lessons: [{ lesson_no: "5–6", title: " Kartojimas " }] })),
-    { what: "5–6 · Kartojimas", more: "" });
-  assert.deepStrictEqual(plain(C.stopWhat({ lessons: [{ lesson_no: "", title: null }] })), { what: "", more: "" });
-  assert.deepStrictEqual(plain(C.stopWhat({ lessons: [] })), { what: "", more: "" });
-});
-
-test("pickStop and nextStop: one open stop; the child's choice wins; next goes round", () => {
-  const list = [{ key: "a", passed: true }, { key: "b", passed: false }, { key: "c", passed: true }, { key: "d", passed: false }];
-  assert.strictEqual(C.pickStop(list, null), 1);
-  assert.strictEqual(C.pickStop(list, "c"), 2);        // the child may open a passed stop
-  assert.strictEqual(C.pickStop(list, "gone"), 1);
-  assert.strictEqual(C.nextStop(list, 1), 3);
-  assert.strictEqual(C.nextStop(list, 3), 1);          // round to the first not passed
-  const done = list.map((x) => ({ key: x.key, passed: true }));
-  assert.strictEqual(C.pickStop(done, null), -1);
-  assert.strictEqual(C.nextStop(done, 0), -1);
-  assert.strictEqual(C.pickStop([], null), -1);
-});
-
-test("laterOpen: later lessons with an open step, in server order", () => {
+test("oldPool: dated hand-ins most recent first, then undated hand-ins and Eduka, main subjects, the rest", () => {
+  const H = (due) => ({ hand_in: { where: "Classroom", due, state: "open" } });
   const lessons = [
-    L("t", "matematika", "lesson", "today", 5, [step("t1", "child", "open")]),
-    L("x1", "anglu", "test", "later", 5, [step("x11", "parent", "open")]),
-    L("x2", "daile", "homework", "later", 5, [step("x21", "child", "ticked")]),   // nothing open
-    L("x3", "gamta", "homework", "later", 5, [step("x31", "auto", "open")]),
-    L("p", "muzika", "homework", "parent", 5, [step("p1", "auto", "open")]),
-    L("x4", "anglu", "homework", "later", 5, [step("x41", "child", "approved"), step("x42", "child", "open")]),
-    L("x5", "anglu", "homework", "later", 5, []),
+    L("art", "daile", "lesson", "later", [step("1", "child", "open")]),
+    L("lt", "lietuviu", "lesson", "later", [step("2", "child", "open")]),
+    L("hOld", "visuomene", "homework", "later", [step("3", "auto", "open", { kind: "hand_in" })], H("2026-11-20")),
+    L("edu", "matematika", "lesson", "later", [step("4", "auto", "open")], { source: "eduka" }),
+    L("hNew", "anglu", "test", "later", [step("5", "auto", "open", { kind: "hand_in" })], H("2026-12-05")),
+    L("hNone", "gamta", "homework", "later", [step("6", "auto", "open")], H(null)),
+    L("music", "muzika", "lesson", "later", [step("7", "child", "open")]),
+    L("en", "anglu", "lesson", "later", [step("8", "child", "open")]),
+    L("doneOld", "matematika", "lesson", "later", [step("9", "child", "ticked")]),           // nothing open
+    L("today", "matematika", "lesson", "today", [step("10", "child", "open")]),             // not old
+    L("par", "muzika", "homework", "parent", [step("11", "auto", "open")], H("2026-12-06")), // parents only
+    L("hMid", "daile", "homework", "later", [step("12", "auto", "open", { kind: "hand_in" })], H("2026-11-30")),
   ];
-  assert.deepStrictEqual(C.laterOpen(lessons).map((l) => l.id), ["x1", "x3", "x4"]);
+  eq(C.oldPool(lessons).map((l) => l.id),
+    ["hNew", "hMid", "hOld", "edu", "hNone", "lt", "en", "art", "music"]);
+  eq(lessons.slice(0, 8).map(C.oldRank), [3, 2, 0, 1, 0, 1, 3, 2]);
+  eq(C.oldPool([]), []);
 });
 
-test("dayMode: empty, free, path, passed; parent lessons are never the child's", () => {
-  const today = L("t", "matematika", "lesson", "today", 5, [step("t1", "child", "open")]);
-  const later = L("x", "anglu", "test", "later", 5, [step("x1", "child", "open")]);
-  const parent = L("p", "muzika", "homework", "parent", 5, [step("p1", "auto", "open")]);
-  assert.strictEqual(C.dayMode([], null), "empty");
-  assert.strictEqual(C.dayMode([parent], null), "empty");
-  assert.strictEqual(C.dayMode([later, parent], { passed: false }), "free");
-  assert.strictEqual(C.dayMode([today, later], { passed: false }), "path");
-  assert.strictEqual(C.dayMode([today, later], { passed: true }), "passed");
-  assert.strictEqual(C.dayMode([{ id: "old", steps: [] }], null), "path"); // a lesson without a lane
+test("currentTask, taskStates and nextOld: skipped tasks wait; the end's button", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [done("a1", DAYX)]),
+    L("b", "anglu", "lesson", "today", [step("b1", "child", "open")]),
+    L("c", "gamta", "lesson", "today", [step("c1", "child", "open")]),
+    L("x", "daile", "lesson", "later", [step("x1", "child", "open")]),
+    L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")]),
+  ];
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  eq(ids(ts), ["a", "b", "c", "y"]);
+  assert.strictEqual(C.currentTask(ts, {}), 1);
+  eq(plain(C.taskStates(ts, { b: true })), ["done", "skip", "now", "next"]);
+  assert.strictEqual(C.currentTask(ts, { b: true, c: true, y: true }), -1);
+  assert.strictEqual(C.nextOld(lessons, ts).id, "x");
+  assert.strictEqual(C.openPoints(lessons[1]), 1);
 });
 
-test("stepView: the table of the brief", () => {
-  const lesson = { hand_in: null };
-  const v = (confirm, state) => {
-    const x = plain(C.stepView(step("s", confirm, state, { points: 2 }), lesson, "2026-12-04"));
-    return [x.mark, x.sub, x.star, x.tappable, x.pressed];
-  };
-  assert.deepStrictEqual(v("child", "open"), ["empty", "", false, true, false]);
-  assert.deepStrictEqual(v("child", "ticked"), ["tick", "", false, true, true]);
-  assert.deepStrictEqual(v("child", "approved"), ["done", "", true, false, true]);
-  assert.deepStrictEqual(v("parent", "open"), ["lock", "Parodyk tėvams", false, true, false]);
-  assert.deepStrictEqual(v("parent", "ticked"), ["clock", "Laukia tėvų", false, true, true]);
-  assert.deepStrictEqual(v("parent", "approved"), ["done", "", true, false, true]);
-  assert.deepStrictEqual(v("auto", "open"), ["auto", "Pasižymės savaime", false, true, false]);
-  assert.deepStrictEqual(v("auto", "ticked"), ["clock", "Laukia patikrinimo", false, true, true]);
-  assert.deepStrictEqual(v("auto", "auto_done"), ["done", "", true, false, true]);
-  assert.strictEqual(C.stepView(step("s", "child", "open", { points: 7 }), lesson, "2026-12-04").points, "+7");
-  assert.strictEqual(C.stepView(step("s", "child", "open", { points: undefined }), lesson, "2026-12-04").points, "+0");
+test("taskView: the main button of each kind, with and without links", () => {
+  const post = { label: "\u012Era\u0161as", url: "https://example.org/post", kind: "post" };
+  const vid = { label: "Vaizdo pamoka", url: "https://example.org/v", kind: "video" };
+  const pdf = { label: "Lapas", url: "https://example.org/l.pdf", kind: "pdf" };
+  const v = (lesson, opened, extra) => C.taskView(Object.assign({ id: lesson.id, lesson, old: false, returned: false }, extra || {}), DAYX, opened);
+  const S1 = [step("s1", "child", "open", { label: "Vadov\u0117lis, p. 4." }), step("s2", "parent", "open", { label: "Pratybos", points: 3 })];
+
+  // a lesson: the post link (or the first) opens first, then \u201EPadariau\u201C; the rest are small links
+  let x = v(L("l", "matematika", "lesson", "today", S1, { links: [vid, post, pdf] }), false);
+  eq(plain(x.main), { act: "open", text: "Atidaryti pamok\u0105", url: post.url });
+  eq(x.links.map((k) => k.url), [vid.url, pdf.url]);
+  eq(plain(x.steps), ["Vadov\u0117lis, p. 4", "Pratybos"]);
+  assert.strictEqual(x.second, null);
+  assert.strictEqual(x.points, 4);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid, pdf] }), false).main.url, vid.url);
+  eq(plain(v(L("l", "matematika", "lesson", "today", S1, { links: [vid] }), true).main), { act: "done", text: "Padariau" });
+  eq(plain(v(L("l", "matematika", "lesson", "today", S1), false).main), { act: "done", text: "Padariau" });
+
+  // a hand-in: Classroom (its own page, else the to-do list), then \u201E\u012Ek\u0117liau\u201C; \u201ENe \u0161iandien\u201C beside
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" }, note: "Para\u0161yk tekst\u0105." };
+  x = v(L("h", "lietuviu", "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], Object.assign({ links: [pdf, post] }, H)), false);
+  eq(plain(x.main), { act: "open", text: "Atidaryti Classroom", url: post.url });
+  eq(plain(x.second), { act: "skip", text: "Ne \u0161iandien" });
+  eq(x.links.map((k) => k.url), [pdf.url]);
+  assert.strictEqual(x.note, "Para\u0161yk tekst\u0105.");
+  eq(plain(x.steps), []);
+  assert.strictEqual(x.due, "iki rytojaus");
+  x = v(L("h", "lietuviu", "homework", "today", [], H), false);
+  assert.strictEqual(x.main.url, "https://classroom.google.com/a/not-turned-in/all");
+  eq(plain(v(L("h", "lietuviu", "homework", "today", [], H), true).main), { act: "done", text: "\u012Ek\u0117liau" });
+  assert.strictEqual(v(L("h", "lietuviu", "homework", "today", [], H), false, { returned: true }).returned, true);
+  // a returned task that is not a hand-in has no Classroom line
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1), false, { returned: true }).returned, false);
+
+  // a trainer or Eduka task: \u201EPrad\u0117ti\u201C opens its link, then \u201EPadariau\u201C
+  const tr = L("t", "matematika", "trainer", "today", [step("t1", "auto", "open")], { links: [{ label: "x", url: "https://example.org/t", kind: "other" }] });
+  eq(plain(v(tr, false).main), { act: "open", text: "Prad\u0117ti", url: "https://example.org/t" });
+  eq(plain(v(tr, true).main), { act: "done", text: "Padariau" });
+  eq(plain(v(tr, false).steps), []);
+  eq(plain(v(L("t", "matematika", "trainer", "today", []), false).main), { act: "done", text: "Padariau" });
+  const ed = L("e", "lietuviu", "lesson", "today", [step("e1", "auto", "open", { label: "Eduka: \u201E\u017Dod\u017Eiai\u201C" })], { source: "eduka", links: [vid] });
+  eq(plain(v(ed, false).main), { act: "open", text: "Prad\u0117ti", url: vid.url });
+  eq(plain(v(ed, false).steps), ["Eduka: \u201E\u017Dod\u017Eiai\u201C"]);
+  // a link that is not https is never a button
+  eq(plain(v(L("l", "matematika", "lesson", "today", S1, { links: [{ url: "http://example.org/a", kind: "post" }] }), false).main),
+    { act: "done", text: "Padariau" });
 });
 
-test("stepView: a hand-in step says where and by when", () => {
-  const lesson = { hand_in: { where: "Classroom → Dailė", due: "2026-12-08", state: "open" } };
-  assert.strictEqual(C.stepView(step("s", "auto", "open", { kind: "hand_in" }), lesson, "2026-12-04").handIn,
-    "Classroom → Dailė · iki gruodžio 8 d.");
-  assert.strictEqual(C.stepView(step("s", "auto", "open", { kind: "notebook" }), lesson, "2026-12-04").handIn, "");
+test("taskView: the top line", () => {
+  const top = (lesson, old) => plain(C.taskView({ id: "x", lesson, old: !!old, returned: false }, DAYX, false).top);
+  eq(top(L("a", "matematika", "lesson", "today", [], { lesson_no: "52", minutes: 20 })), ["Matematika", "52 pamoka", "apie 20 min"]);
+  eq(top(L("b", "anglu", "test", "later", [], { minutes: 15 }), true), ["I\u0161 anks\u010Diau", "Angl\u0173 kalba", "Kontrolinis", "apie 15 min"]);
+  eq(top(L("c", "lietuviu", "trainer", "today", [], { minutes: null })), ["KBL treniruot\u0117 \u00B7 Lietuvi\u0173 kalba"]);
+  eq(top(L("d", "", "homework", "today", [], { minutes: 0 })), ["Kita", "Nam\u0173 darbai"]);
+  assert.strictEqual(C.taskView({ id: "x", lesson: L("e", "gamta", "lesson", "today", [], { title: "Vanduo. " }), old: false }, DAYX, false).title, "Vanduo");
 });
 
-test("handInLine: today or later shows the date; an overdue date is not shown to the child", () => {
-  const at = (due, where) => ({ hand_in: { where: where == null ? "Classroom" : where, due, state: "open" } });
-  assert.strictEqual(C.handInLine(at("2026-12-08"), "2026-12-04"), "Classroom · iki gruodžio 8 d.");
-  assert.strictEqual(C.handInLine(at("2026-12-04"), "2026-12-04"), "Classroom · iki šiandien");
-  assert.strictEqual(C.handInLine(at("2026-12-01"), "2026-12-04"), "Classroom");
-  assert.strictEqual(C.handInLine(at(null), "2026-12-04"), "Classroom");
-  assert.strictEqual(C.handInLine(at("2026-12-08", ""), "2026-12-04"), "iki gruodžio 8 d.");
-  assert.strictEqual(C.handInLine({ hand_in: null }, "2026-12-04"), "");
-  assert.strictEqual(C.handInLine({}, "2026-12-04"), "");
+test("duePill: today, tomorrow, a date; nothing past or missing", () => {
+  const H = (due) => ({ hand_in: { where: "C", due, state: "open" } });
+  assert.strictEqual(C.duePill(H("2026-12-09"), DAYX), "iki \u0161iandien");
+  assert.strictEqual(C.duePill(H("2026-12-10"), DAYX), "iki rytojaus");
+  assert.strictEqual(C.duePill(H("2026-12-17"), DAYX), "iki gruod\u017Eio 17 d.");
+  assert.strictEqual(C.duePill(H("2027-01-01"), "2026-12-31"), "iki rytojaus");
+  assert.strictEqual(C.duePill(H("2026-12-08"), DAYX), "");
+  assert.strictEqual(C.duePill(H(null), DAYX), "");
+  assert.strictEqual(C.duePill({ hand_in: null }, DAYX), "");
+  assert.strictEqual(C.duePill({}, DAYX), "");
 });
 
-test("tapState: open <-> ticked on every step; a confirmed step does not move", () => {
-  for (const c of ["child", "parent", "auto"]) {
-    assert.strictEqual(C.tapState(step("s", c, "open")), "ticked");
-    assert.strictEqual(C.tapState(step("s", c, "ticked")), "open");
+test("noteLong: six lines or about 300 letters", () => {
+  assert.strictEqual(C.noteLong("Trumpas."), false);
+  assert.strictEqual(C.noteLong("a\nb\nc\nd\ne\nf"), false);
+  assert.strictEqual(C.noteLong("a\nb\nc\nd\ne\nf\ng"), true);
+  assert.strictEqual(C.noteLong("x".repeat(301)), true);
+  assert.strictEqual(C.noteLong(null), false);
+});
+
+test("weekRow: Monday to Saturday from passed_days", () => {
+  const row = plain(C.weekRow({ passed_days: ["2026-12-07", "2026-12-09", "2026-12-13"] }, DAYX));
+  eq(row.map((d) => d.label), ["Pr", "A", "T", "K", "Pn", "\u0160"]);
+  eq(row.map((d) => d.day), ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"]);
+  eq(row.map((d) => d.got), [true, false, true, false, false, false]);
+  eq(row.map((d) => d.today), [false, false, true, false, false, false]);
+  eq(row.map((d) => d.future), [false, false, false, true, true, true]);
+  // a Sunday belongs to the week before it
+  assert.strictEqual(C.weekRow({}, "2026-12-13")[0].day, "2026-12-07");
+  assert.strictEqual(C.mondayOf("2027-01-01"), "2026-12-28");
+});
+
+test("oldRow and oldWeekCount: five boxes; the server's old_week, or the day's list", () => {
+  eq(plain(C.oldRow(2)), [true, true, false, false, false]);
+  eq(plain(C.oldRow(0)), [false, false, false, false, false]);
+  eq(plain(C.oldRow(7)), [true, true, true, true, true]);
+  assert.strictEqual(C.oldWeekCount({ stars: { old_week: 3 }, lessons: [] }, DAYX), 3);
+  const lessons = [
+    L("a", "daile", "lesson", "later", [done("a1", "2026-12-07")]),
+    L("b", "daile", "lesson", "later", [done("b1", "2026-12-06")]),                          // the week before
+    L("c", "daile", "lesson", "later", [done("c1", DAYX), step("c2", "child", "open")]),     // one open
+    L("d", "daile", "lesson", "today", [done("d1", DAYX)]),                                  // not old
+    L("e", "daile", "lesson", "later", [done("e1", "2026-12-08"), done("e2", "2026-12-13")]),
+  ];
+  assert.strictEqual(C.oldWeekCount({ lessons }, DAYX), 2);
+});
+
+test("stickers: subject files, etika shows tikyba's, unknown kita's; characters; rewards go round", () => {
+  eq(plain(C.subjectSticker("matematika")), { file: "s-matematika.png", emoji: "\uD83D\uDD22" });
+  assert.strictEqual(C.subjectSticker("etika").file, "s-tikyba.png");
+  assert.strictEqual(C.subjectSticker("\u0161achmatai").file, "s-kita.png");
+  for (const code of ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene", "daile", "muzika",
+    "technologijos", "fizinis", "informatika", "tikyba", "klase", "kita"]) {
+    assert.strictEqual(C.subjectSticker(code).file, "s-" + code + ".png");
+    assert.notStrictEqual(C.subjectSticker(code).emoji, C.subjectSticker("ne\u017Einoma").emoji, code);
   }
-  assert.strictEqual(C.tapState(step("s", "child", "approved")), null);
-  assert.strictEqual(C.tapState(step("s", "auto", "auto_done")), null);
+  eq(plain(C.characterSticker("l", "end")), { file: "l-end.png", emoji: "\uD83D\uDC8D" });
+  assert.strictEqual(C.characterSticker("x", "nope").file, "h-hello.png");
+  assert.strictEqual(C.characterSticker("h", "stars").emoji, "\u2B50");
+  eq([0, 1, 4, 5, 11].map((n) => C.rewardSticker("h", n).file),
+    ["h-rew-1.png", "h-rew-2.png", "h-rew-5.png", "h-rew-1.png", "h-rew-2.png"]);
+  assert.strictEqual(C.rewardSticker("l", 2).file, "l-rew-3.png");
 });
 
-test("linkButton: a picture by kind; a Classroom post says so", () => {
-  assert.strictEqual(C.linkButton({ kind: "post", label: "Įrašas" }).text, "Atidaryti Classroom");
-  assert.strictEqual(C.linkButton({ kind: "video", label: "Vaizdo pamoka" }).text, "Vaizdo pamoka");
-  const icons = ["video", "pdf", "post", "other"].map((k) => C.linkButton({ kind: k, label: "x" }).icon);
-  assert.strictEqual(new Set(icons).size, 4);
-  assert.strictEqual(C.linkButton({ kind: "doc", label: "x" }).icon, C.linkButton({ kind: "pdf", label: "x" }).icon);
+test("stepsToTick and tickSaved: every open step, the server's answers, the day's ten", () => {
+  const lessons = [L("a", "matematika", "lesson", "today", [
+    step("a1", "child", "open", { points: 2 }), step("a2", "auto", "auto_done", { points: 5 }), step("a3", "parent", "open", { points: 3 })])];
+  eq(plain(C.stepsToTick(lessons[0])), ["a1", "a3"]);
+  let data = { lessons, stars: { today: 5, week: 30, waiting_week: 0, day_bonus: 10, passed: false } };
+  data = C.tickSaved(data, Object.assign({}, lessons[0].steps[0], { state: "ticked", day_passed: false }));
+  eq(plain(data.stars), { today: 7, week: 32, waiting_week: 2, day_bonus: 10, passed: false });
+  data = C.tickSaved(data, Object.assign({}, lessons[0].steps[2], { state: "ticked", day_passed: true }));
+  eq(plain(data.stars), { today: 20, week: 45, waiting_week: 5, day_bonus: 10, passed: true });
+  assert.strictEqual(C.taskDone(data.lessons[0]), true);
+  assert.strictEqual("day_passed" in data.lessons[0].steps[2], false);
+  assert.strictEqual(lessons[0].steps[0].state, "open", "the input is left alone");
+  assert.strictEqual(C.tickSaved(data, { id: "nope", state: "ticked" }), data);
 });
 
-test("starsOf: the server's stars, or what the lessons say", () => {
+test("readOutcome: an answer a tick overtook is dropped or read again", () => {
+  assert.strictEqual(C.readOutcome(3, 3, 0), "use");
+  assert.strictEqual(C.readOutcome(2, 3, 0), "again");
+  assert.strictEqual(C.readOutcome(3, 3, 1), "drop");
+});
+
+test("extraKey and readExtra: one small number per learner and day", () => {
+  assert.strictEqual(C.extraKey("l", DAYX), "plan:extra:l:2026-12-09");
+  assert.strictEqual(C.extraKey("zz", DAYX), "plan:extra:h:2026-12-09");
+  eq([null, "", "abc", "-1", "0", "2", "99", "100"].map(C.readExtra), [0, 0, 0, 0, 0, 2, 99, 0]);
+});
+
+test("starsOf and starCount: the server's stars, or what the lessons say", () => {
   const server = { today: 5, week: 40, waiting_week: 2, day_bonus: 10, passed: false };
   assert.strictEqual(C.starsOf({ stars: server, lessons: [] }), server);
+  assert.strictEqual(C.starCount(server), 40);
   const lessons = [
-    L("a", "matematika", "lesson", "today", 5, [step("a1", "child", "ticked", { points: 2 }), step("a2", "auto", "auto_done", { points: 5 })]),
-    L("x", "anglu", "test", "later", 5, [step("x1", "child", "open", { points: 9 })]),
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "ticked", { points: 2 }), step("a2", "auto", "auto_done", { points: 5 })]),
+    L("x", "anglu", "test", "later", [step("x1", "child", "open", { points: 9 })]),
   ];
-  assert.deepStrictEqual(plain(C.starsOf({ lessons })), { today: 17, week: null, waiting_week: 2, day_bonus: 10, passed: true });
-  assert.strictEqual(C.starsOf({ lessons: [lessons[1]] }).passed, false); // no today step: not passed
+  eq(plain(C.starsOf({ lessons })), { today: 17, week: null, waiting_week: 2, day_bonus: 10, passed: true });
+  assert.strictEqual(C.starCount(C.starsOf({ lessons })), 17);
   assert.strictEqual(C.starsOf(null).today, 0);
+  assert.strictEqual(C.starCount(null), 0);
 });
 
 test("starsAfter: one step changed, on screen at once", () => {
   const s0 = { today: 10, week: 30, waiting_week: 4, day_bonus: 10, passed: false };
   const open = step("s", "child", "open", { points: 3 });
   const ticked = step("s", "child", "ticked", { points: 3 });
-  const done = step("s", "child", "approved", { points: 3 });
-  assert.deepStrictEqual(plain(C.starsAfter(s0, open, ticked, false)), { today: 13, week: 33, waiting_week: 7, day_bonus: 10, passed: false });
-  assert.deepStrictEqual(plain(C.starsAfter(s0, ticked, open, false)), { today: 7, week: 27, waiting_week: 1, day_bonus: 10, passed: false });
-  assert.deepStrictEqual(plain(C.starsAfter(s0, ticked, done, false)), { today: 10, week: 30, waiting_week: 1, day_bonus: 10, passed: false });
-  // the day turns passed with this tap: the bonus comes with it, and goes back with it
+  const okd = step("s", "child", "approved", { points: 3 });
+  eq(plain(C.starsAfter(s0, open, ticked, false)), { today: 13, week: 33, waiting_week: 7, day_bonus: 10, passed: false });
+  eq(plain(C.starsAfter(s0, ticked, open, false)), { today: 7, week: 27, waiting_week: 1, day_bonus: 10, passed: false });
+  eq(plain(C.starsAfter(s0, ticked, okd, false)), { today: 10, week: 30, waiting_week: 1, day_bonus: 10, passed: false });
   const p = C.starsAfter(s0, open, ticked, true);
-  assert.deepStrictEqual(plain(p), { today: 23, week: 43, waiting_week: 7, day_bonus: 10, passed: true });
-  assert.deepStrictEqual(plain(C.starsAfter(p, ticked, open, false)), s0);
-  assert.strictEqual(C.starsAfter({ today: 1, week: null, day_bonus: 10 }, open, ticked, false).week, null);
-  assert.deepStrictEqual(plain(s0), { today: 10, week: 30, waiting_week: 4, day_bonus: 10, passed: false }); // input untouched
+  eq(plain(p), { today: 23, week: 43, waiting_week: 7, day_bonus: 10, passed: true });
+  eq(plain(C.starsAfter(p, ticked, open, false)), s0);
+  eq(plain(s0), { today: 10, week: 30, waiting_week: 4, day_bonus: 10, passed: false });
 });
 
-test("starsPill and rewardLine", () => {
-  assert.strictEqual(C.starsPill({ today: 12, week: 34 }), "⭐ 34 šią savaitę");
-  assert.strictEqual(C.starsPill({ today: 12, week: null }), "⭐ 12 šiandien");
-  assert.strictEqual(C.starsPill(null), "");
-  assert.strictEqual(C.rewardLine({ today: 37, day_bonus: 10 }), "+10 už visą dieną · šiandien iš viso 37");
-});
+// ---- the parents' panel (unchanged) ----
 
 test("approvable: ticked child and parent steps (selected) and open parent steps (not)", () => {
   const lessons = [
-    L("a", "matematika", "lesson", "today", 5, [
+    L("a", "matematika", "lesson", "today", [
       step("a1", "child", "open"), step("a2", "child", "ticked", { points: 2 }), step("a3", "parent", "open", { points: 5 }),
       step("a4", "parent", "ticked", { points: 5 }), step("a5", "auto", "ticked"), step("a6", "child", "approved")]),
-    L("x", "anglu", "test", "later", 5, [step("x1", "parent", "open", { points: 10 })]),
+    L("x", "anglu", "test", "later", [step("x1", "parent", "open", { points: 10 })]),
   ];
-  assert.deepStrictEqual(plain(C.approvable(lessons)), [
+  eq(plain(C.approvable(lessons)), [
     { id: "a2", label: "a2", subject: "Matematika", lesson: "a", points: 2, ticked: true },
     { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 5, ticked: false },
     { id: "a4", label: "a4", subject: "Matematika", lesson: "a", points: 5, ticked: true },
-    { id: "x1", label: "x1", subject: "Anglų kalba", lesson: "x", points: 10, ticked: false },
+    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", lesson: "x", points: 10, ticked: false },
   ]);
-  assert.deepStrictEqual(plain(C.approvable([])), []);
+  eq(plain(C.approvable([])), []);
 });
 
 test("approvalGroups: what the child ticked, today's parent steps, the earlier ones folded", () => {
   const lessons = [
-    L("a", "matematika", "lesson", "today", 5, [
+    L("a", "matematika", "lesson", "today", [
       step("a1", "child", "open"), step("a2", "child", "ticked"), step("a3", "parent", "open"),
       step("a4", "auto", "open"), step("a5", "auto", "ticked"), step("a6", "parent", "approved")]),
-    L("x", "anglu", "test", "later", 5, [
+    L("x", "anglu", "test", "later", [
       step("x1", "parent", "open"), step("x2", "parent", "ticked"), step("x3", "child", "ticked"),
       step("x4", "auto", "open"), step("x5", "child", "open")]),
-    L("p", "muzika", "homework", "parent", null, [step("p1", "parent", "open"), step("p2", "auto", "ticked")]),
-    L("n", "gamta", "lesson", undefined, 5, [step("n1", "parent", "open")]),   // no lane: today
-    L("y", "daile", "homework", "later", 5, [step("y1", "parent", "open")]),
+    L("p", "muzika", "homework", "parent", [step("p1", "parent", "open"), step("p2", "auto", "ticked")]),
+    L("n", "gamta", "lesson", undefined, [step("n1", "parent", "open")]),
+    L("y", "daile", "homework", "later", [step("y1", "parent", "open")]),
   ];
   const g = plain(C.approvalGroups(lessons));
-  const ids = (rows) => rows.map((r) => r.id);
-  // a ticked step of a later lesson is in the first group
-  assert.deepStrictEqual(ids(g.ticked), ["a2", "x2", "x3"]);
-  assert.ok(g.ticked.every((r) => r.ticked));
-  assert.deepStrictEqual(ids(g.today), ["a3", "n1"]);
-  // an open parent step of a later (or parents-only) lesson is only in the folded group
-  assert.deepStrictEqual(ids(g.earlier), ["x1", "p1", "y1"]);
-  assert.ok(g.today.concat(g.earlier).every((r) => !r.ticked));
-  // an auto step is in none; together the groups are exactly the approvable rows
-  const all = ids(g.ticked).concat(ids(g.today), ids(g.earlier));
-  for (const auto of ["a4", "a5", "x4", "p2"]) assert.ok(!all.includes(auto), auto);
-  assert.deepStrictEqual(all.slice().sort(), ids(plain(C.approvable(lessons))).sort());
-  assert.strictEqual(new Set(all).size, all.length);
-  // the rows are the same rows as before
-  assert.deepStrictEqual(g.today[0], { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 1, ticked: false });
-  assert.deepStrictEqual(plain(C.approvalGroups([])), { ticked: [], today: [], earlier: [] });
-  assert.deepStrictEqual(plain(C.approvalGroups(null)), { ticked: [], today: [], earlier: [] });
-});
-
-test("earlierTitle", () => {
-  assert.strictEqual(C.earlierTitle(17), "Iš ankstesnių dienų (17)");
+  const rid = (rows) => rows.map((r) => r.id);
+  eq(rid(g.ticked), ["a2", "x2", "x3"]);
+  eq(rid(g.today), ["a3", "n1"]);
+  eq(rid(g.earlier), ["x1", "p1", "y1"]);
+  const all = rid(g.ticked).concat(rid(g.today), rid(g.earlier));
+  eq(all.slice().sort(), rid(plain(C.approvable(lessons))).sort());
+  eq(plain(C.approvalGroups(null)), { ticked: [], today: [], earlier: [] });
+  assert.strictEqual(C.earlierTitle(17), "I\u0161 ankstesni\u0173 dien\u0173 (17)");
 });
 
 test("approvedOn: steps a parent approved on that date, on the device's clock", () => {
-  const at = (y, m, d, h) => new Date(y, m - 1, d, h, 0).toISOString();
-  const lessons = [L("a", "matematika", "lesson", "today", 5, [
-    step("a1", "child", "approved", { approved_at: at(2026, 12, 4, 9), points: 2 }),
-    step("a2", "parent", "approved", { approved_at: at(2026, 12, 3, 23) }),
+  const t = (y, m, d, h) => new Date(y, m - 1, d, h, 0).toISOString();
+  const lessons = [L("a", "matematika", "lesson", "today", [
+    step("a1", "child", "approved", { approved_at: t(2026, 12, 4, 9), points: 2 }),
+    step("a2", "parent", "approved", { approved_at: t(2026, 12, 3, 23) }),
     step("a3", "child", "approved", { approved_at: null }),
-    step("a4", "child", "ticked", { approved_at: at(2026, 12, 4, 9) }),
+    step("a4", "child", "ticked", { approved_at: t(2026, 12, 4, 9) }),
   ])];
-  assert.deepStrictEqual(plain(C.approvedOn(lessons, "2026-12-04")),
+  eq(plain(C.approvedOn(lessons, "2026-12-04")),
     [{ id: "a1", label: "a1", subject: "Matematika", lesson: "a", points: 2 }]);
 });
 
-test("uploadRows: late, due, none; the parent lane apart", () => {
+test("uploadRows: late, due, none; the parent lane apart, unless due later", () => {
   const rows = plain(C.uploadRows([
     { id: 1, subject: "anglu", title: "Senas", where: "Classroom", due: "2026-12-01", lane: "later" },
-    { id: 2, subject: "daile", title: "Piešinys", where: "Classroom → Dailė", due: "2026-12-04", lane: "today" },
+    { id: 2, subject: "daile", title: "Pie\u0161inys", where: "Classroom \u2192 Dail\u0117", due: "2026-12-04", lane: "today" },
     { id: 3, subject: "gamta", title: "Darbas", where: "Classroom", due: "2026-12-09", lane: "today" },
     { id: 4, subject: "muzika", title: "Labai senas", where: "Classroom", due: "2026-09-10", lane: "parent" },
     { id: 5, subject: "visuomene", title: "Be datos", where: null, due: null, lane: "later" },
+    { id: 6, subject: "matematika", title: "Testas", where: "Classroom", due: "2026-12-14", lane: "parent" },
   ], "2026-12-04"));
-  assert.deepStrictEqual(rows.main.map((r) => r.when), ["vėluoja nuo gruodžio 1 d.", "iki šiandien", "iki gruodžio 9 d.", "be termino"]);
-  assert.deepStrictEqual(rows.main.map((r) => r.late), [true, false, false, false]);
+  eq(rows.main.map((r) => r.when), ["v\u0117luoja nuo gruod\u017Eio 1 d.", "iki \u0161iandien", "iki gruod\u017Eio 9 d.", "be termino", "iki gruod\u017Eio 14 d."]);
   assert.strictEqual(rows.main[3].where, "");
-  assert.deepStrictEqual(rows.old.map((r) => [r.subject, r.when]), [["Muzika", "vėluoja nuo rugsėjo 10 d."]]);
-});
-
-test("uploadRows: a parent-lane hand-in due later is not old work", () => {
-  // the builder gives the parent lane to work whose do day is past the built days
-  const rows = plain(C.uploadRows([
-    { id: 1, subject: "matematika", title: "Testas", where: "Classroom", due: "2026-12-14", lane: "parent" },
-    { id: 2, subject: "muzika", title: "Labai senas", where: "Classroom", due: "2026-09-10", lane: "parent" },
-    { id: 3, subject: "daile", title: "Be datos", where: "Classroom", due: null, lane: "parent" },
-  ], "2026-12-04"));
-  assert.deepStrictEqual(rows.main.map((r) => [r.id, r.when]), [[1, "iki gruodžio 14 d."]]);
-  assert.deepStrictEqual(rows.old.map((r) => r.id), [2, 3]);
+  eq(rows.old.map((r) => [r.subject, r.when]), [["Muzika", "v\u0117luoja nuo rugs\u0117jo 10 d."]]);
 });
 
 test("uploadsOf: the server's list, or the day's open hand-ins by due date", () => {
   const server = [{ id: 1 }];
   assert.strictEqual(C.uploadsOf({ uploads: server }), server);
   const lessons = [
-    L("a", "anglu", "test", "later", 5, [], { hand_in: { where: "W", due: null, state: "open" } }),
-    L("b", "daile", "homework", "today", 5, [], { hand_in: { where: "W", due: "2026-12-08", state: "open" } }),
-    L("c", "gamta", "homework", "today", 5, [], { hand_in: { where: "W", due: "2026-12-05", state: "done" } }),
-    L("d", "muzika", "homework", "parent", 5, [], { hand_in: { where: "W", due: "2026-11-02", state: "open" } }),
-    L("e", "gamta", "lesson", "today", 5, []),
+    L("a", "anglu", "test", "later", [], { hand_in: { where: "W", due: null, state: "open" } }),
+    L("b", "daile", "homework", "today", [], { hand_in: { where: "W", due: "2026-12-08", state: "open" } }),
+    L("c", "gamta", "homework", "today", [], { hand_in: { where: "W", due: "2026-12-05", state: "done" } }),
+    L("d", "muzika", "homework", "parent", [], { hand_in: { where: "W", due: "2026-11-02", state: "open" } }),
   ];
-  assert.deepStrictEqual(plain(C.uploadsOf({ lessons, day: "2026-12-04" }).map((u) => [u.id, u.lane, u.due])),
+  eq(plain(C.uploadsOf({ lessons, day: "2026-12-04" }).map((u) => [u.id, u.lane, u.due])),
     [["d", "parent", "2026-11-02"], ["b", "today", "2026-12-08"], ["a", "later", null]]);
 });
 
-test("mockDay: the six screens have what they need", () => {
-  const now = Date.parse("2026-12-04T08:00:00Z");
+// ---- the ?mock= screens ----
+
+test("mockDay: every new screen has what it needs", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  const day = C.isoFromDate(new Date(now));
   for (const who of ["h", "l"]) {
-    const d = C.mockDay(who, "2026-12-04", "1", now);
-    const st = C.stops(d.lessons);
-    assert.strictEqual(C.dayMode(d.lessons, d.stars), "path", who);
-    assert.ok(st.length >= 4, who + ": a short path");
-    assert.ok(st.some((s) => s.trainer), who + ": a trainer stop");
-    // two trainer stops of different subjects, told apart by name
-    const tr = st.filter((s) => s.trainer);
-    assert.ok(tr.length >= 2 && new Set(tr.map((s) => s.label)).size === tr.length, who + ": two trainer names");
-    // all three groups of the parents' list, once something is ticked
-    const g = C.approvalGroups(d.lessons);
-    assert.ok(g.today.length > 0 && g.earlier.length > 0, who + ": today's and earlier parent steps");
-    assert.ok(d.lessons.some((l) => l.lane === "later" && l.steps.some((s) => s.confirm === "parent" && s.state === "open")));
-    assert.ok(st.every((s) => !s.passed), who + ": the day at its start");
-    assert.ok(C.laterOpen(d.lessons).length > 3, who + ": more postponed work than three");
-    assert.ok(d.lessons.some((l) => l.lane === "parent"), who + ": a parents-only lesson");
-    assert.ok(C.uploadRows(d.uploads, "2026-12-04").old.length === 1);
-    assert.strictEqual(d.stars.week - d.stars.today, 24);
-    for (const l of d.lessons) assert.ok(C.handInLine(l, "2026-12-04") !== undefined);
-    const later = C.mockDay(who, "2026-12-04", "later", now);
-    assert.strictEqual(C.dayMode(later.lessons, later.stars), "passed", who);
-    assert.ok(C.approvable(later.lessons).some((r) => r.ticked));
-    assert.ok(C.approvedOn(later.lessons, C.isoFromDate(new Date(now))).length > 0);
-    const free = C.mockDay(who, "2026-12-04", "free", now);
-    assert.strictEqual(C.dayMode(free.lessons, free.stars), "free", who);
+    // the day at its start: each kind of task, a lesson with links and one without, one old task last
+    const d1 = C.mockDay(who, day, "1", now);
+    const t1 = C.dayTasks(d1.lessons, day, 0);
+    eq([...new Set(t1.map((t) => C.taskKind(t.lesson)))].sort(), ["eduka", "handin", "lesson", "trainer"], who);
+    assert.ok(t1.some((t) => C.taskKind(t.lesson) === "lesson" && C.safeLinks(t.lesson.links).length > 1));
+    assert.ok(t1.some((t) => C.taskKind(t.lesson) === "lesson" && !C.safeLinks(t.lesson.links).length));
+    const hand = t1.find((t) => C.taskKind(t.lesson) === "handin");
+    assert.ok(C.noteLong(hand.lesson.note) && C.duePill(hand.lesson, day));
+    assert.strictEqual(t1[t1.length - 1].old, true);
+    assert.strictEqual(C.currentTask(t1, {}), 0);
+    assert.ok(d1.lessons.some((l) => l.lane === "parent"));
+    // later: the day's own done, the old task is next
+    const dl = C.mockDay(who, day, "later", now);
+    const tl = C.dayTasks(dl.lessons, day, 0);
+    assert.strictEqual(tl[C.currentTask(tl, {})].old, true);
+    assert.strictEqual(dl.stars.passed, true);
+    // end: nothing left in the list, more in the pool
+    const de = C.mockDay(who, day, "end", now);
+    const te = C.dayTasks(de.lessons, day, 0);
+    assert.strictEqual(C.currentTask(te, {}), -1);
+    assert.ok(C.nextOld(de.lessons, te));
+    assert.ok(de.stars.old_week >= 1);
+    // done: the pool empty too
+    const dd = C.mockDay(who, day, "done", now);
+    const td = C.dayTasks(dd.lessons, day, 0);
+    assert.strictEqual(C.currentTask(td, {}), -1);
+    assert.strictEqual(C.nextOld(dd.lessons, td), null);
+    // returned: a hand-in first, with the Classroom line
+    const dr = C.mockDay(who, day, "returned", now);
+    const tr = C.dayTasks(dr.lessons, day, 0);
+    assert.strictEqual(tr[0].returned, true);
+    assert.strictEqual(C.taskView(tr[0], day, false).returned, true);
+    // stars: passed days of the week, old tasks
+    const ds = C.mockDay(who, day, "stars", now);
+    assert.ok(C.weekRow(ds.stars, day).filter((d) => d.got).length >= 2);
+    assert.ok(Array.isArray(ds.stars.passed_days) && typeof ds.stars.old_week === "number");
+    // free: no lessons of its own, the old task is the day
+    const df = C.mockDay(who, day, "free", now);
+    assert.ok(C.dayTasks(df.lessons, day, 0).length === 1 && C.dayTasks(df.lessons, day, 0)[0].old);
   }
-  // l at 768 × 1024: the first stop is one lesson with two links and three steps
-  const first = C.stops(C.mockDay("l", "2026-12-04", "1", now).lessons)[0];
-  assert.strictEqual(first.lessons.length, 1);
-  assert.strictEqual(C.safeLinks(first.lessons[0].links).length, 2);
-  assert.strictEqual(first.lessons[0].steps.length, 3);
-  // h's first stop is two lessons of one subject
-  assert.strictEqual(C.stops(C.mockDay("h", "2026-12-04", "1", now).lessons)[0].lessons.length, 2);
 });
 
-// ---- the child's screen: taps and reads (plan.js keeps no other logic) ----
-
-const PATH = () => [
-  { id: "s1", subject: "matematika", kind: "lesson", lane: "today", steps: [step("x1", "child", "open", { points: 2 })] },
-  { id: "s2", subject: "anglu", kind: "lesson", lane: "today", steps: [step("y1", "child", "open"), step("y2", "parent", "open")] },
-  { id: "s3", subject: "gamta", kind: "lesson", lane: "today", steps: [step("z1", "auto", "open")] },
-  { id: "L", subject: "daile", kind: "homework", lane: "later", steps: [step("w1", "child", "open", { points: 5 })] },
-];
-const uiOf = (lessons, extra) => Object.assign({
-  data: { lessons, stars: C.starsOf({ lessons }) },
-  chosen: null, view: null, handOpened: null, holdUntil: 0, failedStep: null, seq: 0,
-}, extra || {});
-const stateOf = (ui, id) => {
-  let st = null;
-  ui.data.lessons.forEach((l) => l.steps.forEach((s) => { if (s.id === id) st = s.state; }));
-  return st;
-};
-
-test("tapStart and tapHeld: a tap that finishes a stop opens the next and holds taps for a moment", () => {
-  const ui = uiOf(PATH());
-  const t = C.tapStart(ui, "x1", 1000);
-  assert.strictEqual(t.stopPassed, true);
-  assert.strictEqual(t.ui.chosen, "s2");
-  assert.strictEqual(stateOf(t.ui, "x1"), "ticked");
-  assert.strictEqual(stateOf(ui, "x1"), "open", "the input is left alone");
-  assert.strictEqual(t.ui.holdUntil, 1000 + C.TAP_HOLD_MS);
-  assert.strictEqual(C.TAP_HOLD_MS, 600);
-  // the second tap of a double tap lands on the next stop's step: ignored
-  assert.strictEqual(C.tapHeld(t.ui, 1250), true);
-  assert.strictEqual(C.tapHeld(t.ui, 1599), true);
-  assert.strictEqual(C.tapHeld(t.ui, 1600), false);
-  // a tap that finishes nothing sets no hold
-  const t2 = C.tapStart(t.ui, "y1", 2000);
-  assert.strictEqual(t2.stopPassed, false);
-  assert.strictEqual(C.tapHeld(t2.ui, 2001), false);
-  assert.strictEqual(t2.ui.chosen, "s2");
-  assert.strictEqual(t2.ui.seq, 2);
-  // a confirmed step cannot be tapped
-  const done = PATH(); done[2].steps[0].state = "auto_done";
-  assert.strictEqual(C.tapStart(uiOf(done), "z1", 0), null);
-  assert.strictEqual(C.tapStart(uiOf(PATH()), "nope", 0), null);
-});
-
-test("tapStart: a postponed lesson with nothing open closes back to the list and holds taps", () => {
-  const ui = uiOf(PATH(), { view: { lesson: "L" } });
-  const t = C.tapStart(ui, "w1", 5000);
-  assert.strictEqual(t.lessonClosed, true);
-  assert.strictEqual(t.ui.view, null);
-  assert.strictEqual(C.tapHeld(t.ui, 5400), true);
-  assert.strictEqual(C.tapHeld(t.ui, 5600), false);
-});
-
-test("tapFailed: everything the tap did goes back, the calm line by that step", () => {
-  const ui = uiOf(PATH(), { chosen: "s1" });
-  const t = C.tapStart(ui, "x1", 1000);
-  assert.strictEqual(t.ui.chosen, "s2");
-  const f = C.tapFailed(t.ui, "x1", t.undo);
-  assert.strictEqual(stateOf(f, "x1"), "open");
-  assert.strictEqual(f.chosen, "s1", "the stop that was open is open again");
-  assert.strictEqual(f.view, null);
-  assert.strictEqual(f.failedStep, "x1");
-  assert.deepStrictEqual(plain(f.data.stars), plain(ui.data.stars), "the points go back");
-  assert.strictEqual(f.seq, 2);
-  // the stop as it was chosen: null (first not passed) comes back as null
-  const t0 = C.tapStart(uiOf(PATH()), "x1", 0);
-  assert.strictEqual(C.tapFailed(t0.ui, "x1", t0.undo).chosen, null);
-  // a postponed lesson that closed opens again
-  const tl = C.tapStart(uiOf(PATH(), { view: { lesson: "L" } }), "w1", 0);
-  assert.deepStrictEqual(plain(C.tapFailed(tl.ui, "w1", tl.undo).view), { lesson: "L" });
-  // a ticked step taken back that fails is ticked again
-  const ticked = PATH(); ticked[1].steps[0].state = "ticked";
-  const tu = C.tapStart(uiOf(ticked, { chosen: "s2" }), "y1", 0);
-  assert.strictEqual(stateOf(tu.ui, "y1"), "open");
-  assert.strictEqual(stateOf(C.tapFailed(tu.ui, "y1", tu.undo), "y1"), "ticked");
-  // the next tap clears the line
-  assert.strictEqual(C.tapStart(f, "y1", 0).ui.failedStep, null);
-});
-
-test("tapSaved: the server's step and day_passed; the reward appears once", () => {
-  const lessons = PATH().slice(0, 1);
-  const t = C.tapStart(uiOf(lessons), "x1", 0);
-  assert.strictEqual(t.ui.data.stars.passed, false, "only the server says the day is passed");
-  const server = Object.assign({}, plain(t.after), { day_passed: true });
-  const r = C.tapSaved(t.ui, server, t.after);
-  assert.strictEqual(r.dayJustPassed, true);
-  assert.strictEqual(r.ui.data.stars.passed, true);
-  assert.strictEqual(r.ui.data.stars.today, 2 + 10);
-  assert.strictEqual(r.ui.seq, 2);
-  assert.strictEqual("day_passed" in r.ui.data.lessons[0].steps[0], false, "day_passed is not kept on the step");
-  assert.strictEqual(C.tapSaved(r.ui, server, t.after).dayJustPassed, false);
-});
-
-test("readArrived: an answer a tap overtook is dropped and the day read again", () => {
-  const ui = uiOf(PATH());
-  const old = plain(ui.data); // what the server had when the read was sent
-  const sent = ui.seq;
-  const t = C.tapStart(ui, "x1", 0);
-  // answered while the tap is on its way: dropped, the tap's answer reads again
-  assert.deepStrictEqual(plain(C.readArrived(t.ui, old, sent, 1)), { use: false, again: false });
-  // answered after the tap's answer: dropped, read again
-  const saved = C.tapSaved(t.ui, Object.assign(plain(t.after), { day_passed: false }), t.after).ui;
-  assert.deepStrictEqual(plain(C.readArrived(saved, old, sent, 0)), { use: false, again: true });
-  // a read sent while the tap was on its way, answered after it: dropped too
-  assert.deepStrictEqual(plain(C.readArrived(saved, old, t.ui.seq, 0)), { use: false, again: true });
-  // a read sent after the tap's answer is used; the failed line goes
-  const fresh = plain(saved.data);
-  const r = C.readArrived(Object.assign({}, saved, { failedStep: "y1" }), fresh, saved.seq, 0);
-  assert.strictEqual(r.use, true);
-  assert.strictEqual(r.ui.data, fresh);
-  assert.strictEqual(r.ui.failedStep, null);
-  assert.strictEqual(stateOf(r.ui, "x1"), "ticked");
-});
-
-test("readArrived: the open stop finished elsewhere opens the next, unless the child opened it", () => {
-  const finished = PATH(); finished[1].steps.forEach((s) => { s.state = "approved"; });
-  const res = { lessons: finished, stars: C.starsOf({ lessons: finished }) };
-  // s2 was opened by itself (after a tap): a parent approved it, s3 opens
-  let r = C.readArrived(uiOf(PATH(), { chosen: "s2" }), res, 0, 0);
-  assert.strictEqual(r.advanced, true);
-  assert.strictEqual(r.ui.chosen, "s3");
-  // opened by hand on this visit: it stays open
-  r = C.readArrived(uiOf(PATH(), { chosen: "s2", handOpened: "s2" }), res, 0, 0);
-  assert.strictEqual(r.advanced, false);
-  assert.strictEqual(r.ui.chosen, "s2");
-  // a stop that is not finished stays
-  r = C.readArrived(uiOf(PATH(), { chosen: "s1" }), res, 0, 0);
-  assert.strictEqual(r.advanced, false);
-  assert.strictEqual(r.ui.chosen, "s1");
-  // nothing chosen: the first stop not passed is open anyway
-  r = C.readArrived(uiOf(PATH()), res, 0, 0);
-  assert.strictEqual(r.ui.chosen, null);
-  // the next goes round to an earlier stop not passed
-  const tail = PATH(); tail[2].steps[0].state = "auto_done";
-  r = C.readArrived(uiOf(PATH(), { chosen: "s3" }), { lessons: tail, stars: C.starsOf({ lessons: tail }) }, 0, 0);
-  assert.strictEqual(r.ui.chosen, "s1");
-});

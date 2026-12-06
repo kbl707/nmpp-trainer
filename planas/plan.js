@@ -1,6 +1,6 @@
-// Plan page (/planas/, SPEC.md §14): one learner's day as a short path of
-// stops. It talks only to the plan_* RPCs (supabase/schema.sql); the pure
-// logic is in plan-core.js.
+// Plan page (/planas/, SPEC.md §14): one learner's day, one task a screen,
+// the day's plan as a path between tasks. It talks only to the plan_* RPCs
+// (supabase/schema.sql); the pure logic is in plan-core.js.
 //
 // Where a code or the device token is held — keep this list true (it is also
 // in SPEC.md §14):
@@ -21,16 +21,17 @@
 //     the page is open (the only copy when storage is unavailable). Removed
 //     when the server refuses it and after a successful plan_setup.
 // Nothing else: no code or token goes into the address, the console, another
-// storage key or the page text. (localStorage["plan:sound"] holds only "on" or
-// "off".)
+// storage key or the page text. (localStorage["plan:extra:<who>:<day>"] holds
+// only a small number: how many more old tasks the child asked for that day.)
 (function () {
   "use strict";
 
   var C = window.PlanCore;
   var TOKEN_KEY = "plan:token";
-  var SOUND_KEY = "plan:sound";
   var MIN_REFRESH_MS = 5000;
   var TIMEOUT_MS = 10000;
+  var BAND_MS = 1300;   // „Puiku!“ stays this long, then the day's plan
+  var HOLD_MS = 600;    // after a screen changes, taps on it wait this long
 
   function $(id) { return document.getElementById(id); }
 
@@ -44,23 +45,29 @@
   function hidden(node) { node.setAttribute("aria-hidden", "true"); return node; }
 
   var today = C.isoFromDate(new Date());
-  var P = C.readParams(location.search, today); // { who, day, mock }
+  var P = C.readParams(location.search, today); // { who, day, mock, sound }
   // /planas/#setup shows the form that sets the codes instead of the plan.
   // Only this one word is read from the address, never a code.
   var SETUP = location.hash === "#setup";
   var S = {
-    data: null,       // the last plan_day answer, with the page's own taps on top
+    data: null,       // the last plan_day answer, with the page's own ticks on top
     offline: false,   // the last read failed
     loading: false,
     lastAt: 0,        // when the last read succeeded
-    failedStep: null, // the step whose tap could not be saved: a calm line next to it
-    pending: {},      // step id -> a tap is on its way
-    chosen: null,     // the key of the open stop
-    view: null,       // {stop: key} or {lesson: id}: opened with „Atgal“
-    handOpened: null, // the key of a stop the child opened by hand on this visit
-    holdUntil: 0,     // taps on the day are ignored until then (a double tap)
-    seq: 0,           // goes up with every tap and every tap's answer
-    enough: false,    // „Šiandien užteks“ was pressed on this visit
+    seq: 0,           // goes up with every saved tick
+    pending: 0,       // ticks on their way
+    screen: P.mock === "stars" ? "stars" : "plan", // plan | task | stars
+    back: "plan",     // where „Atgal“ on the stars screen goes
+    cur: null,        // the id of the task on screen
+    opened: {},       // task id -> its main link was opened on this visit
+    skipped: {},      // task id -> „Ne šiandien“ on this visit
+    noteOpen: {},     // task id -> „Skaityti visą“ pressed
+    extra: 0,         // „Dar vienas senas darbas“ presses, for this learner and day
+    saving: false,    // „Padariau“ is on its way
+    failed: null,     // the task whose „Padariau“ could not be saved
+    band: null,       // {points, n}: „Puiku!“ on screen
+    rewards: 0,       // how many bands this visit (the next sticker)
+    holdUntil: 0,
     sel: {},          // step id -> chosen in the approval list (overrides the default)
     panelOpen: location.hash === "#patvirtinti", // a parent's bookmark opens the panel
     earlierOpen: false, // „Iš ankstesnių dienų“ unfolded; folded each time the panel opens
@@ -87,14 +94,20 @@
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* nothing stored */ }
   }
 
-  // ---- sound (made in code; the switch is kept in plan:sound) ----
+  // ---- the old tasks asked for today (kept on the device) ----
 
-  var soundOn = true;
-  try { soundOn = localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) { /* default on */ }
+  try { S.extra = C.readExtra(localStorage.getItem(C.extraKey(P.who, P.day))); } catch (e) { /* 0 */ }
+
+  function saveExtra() {
+    try { localStorage.setItem(C.extraKey(P.who, P.day), String(S.extra)); } catch (e) { /* this visit only */ }
+  }
+
+  // ---- sound (made in code; ?sound=0 turns it off) ----
+
   var audio = null;
 
   function tone(freqs, gap, len) {
-    if (!soundOn) return;
+    if (!P.sound) return;
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -118,16 +131,9 @@
   }
 
   var SOUNDS = {
-    tick: function () { tone([660, 880], 0.07, 0.16); },
-    untick: function () { tone([520], 0, 0.14); },
-    stop: function () { tone([523, 659, 784], 0.09, 0.22); },
+    done: function () { tone([660, 880], 0.12, 0.22); },
     day: function () { tone([523, 659, 784, 1047], 0.11, 0.3); },
   };
-
-  function renderSound() {
-    $("sound").setAttribute("aria-pressed", String(soundOn));
-    $("sound-mark").textContent = soundOn ? "🔊" : "🔇";
-  }
 
   // ---- the server ----
 
@@ -161,7 +167,9 @@
   // the setup code „uždaryta“ plays a closed setup; any other code is accepted.
   var mock = !P.mock ? null : (function () {
     var day = C.mockDay(P.who, P.day, P.mock);
-    var earlier = day.stars.week - day.stars.today;
+    var base = day.stars;
+    var earlier = base.week - base.today;
+    var earlierOld = base.old_week - C.oldWeekCount({ lessons: day.lessons }, P.day);
     function find(id) {
       var hit = null;
       day.lessons.forEach(function (l) {
@@ -170,7 +178,14 @@
       return hit;
     }
     function copy(o) { return JSON.parse(JSON.stringify(o)); }
-    function passed() { return C.starsOf({ lessons: day.lessons }).passed; }
+    function stars() {
+      var st = C.starsOf({ lessons: day.lessons });
+      st.week = st.today + earlier;
+      st.passed_days = base.passed_days.filter(function (d) { return d !== P.day; });
+      if (st.passed) st.passed_days.push(P.day);
+      st.old_week = earlierOld + C.oldWeekCount({ lessons: day.lessons }, P.day);
+      return st;
+    }
     function codeError(code) {
       code = String(code).trim().toLowerCase();
       if (code === "klaida") return { error: "code" };
@@ -182,18 +197,17 @@
         var p = C.progress(day.lessons);
         day.progress = { done: p.done, total: p.total };
         day.waiting = p.waiting;
-        day.stars = C.starsOf({ lessons: day.lessons });
-        day.stars.week = day.stars.today + earlier;
+        day.stars = stars();
         day.uploads = C.uploadsOf({ lessons: day.lessons, day: day.day });
         return copy(day);
       },
       plan_tick: function (b) {
         var s = find(b.p_step);
         if (!s) return { error: "not_found" };
-        if (b.p_on && s.state === "open") s.state = "ticked";
-        else if (!b.p_on && s.state === "ticked") s.state = "open";
+        if (b.p_on && s.state === "open") { s.state = "ticked"; s.ticked_at = new Date().toISOString(); s.returned = false; }
+        else if (!b.p_on && s.state === "ticked") { s.state = "open"; s.ticked_at = null; }
         var out = copy(s);
-        out.day_passed = passed();
+        out.day_passed = stars().passed;
         return out;
       },
       plan_approve: function (b) {
@@ -236,305 +250,398 @@
     return new Promise(function (resolve) { setTimeout(function () { resolve(mock[fn](body)); }, 120); });
   }
 
-  // ---- header ----
+  // ---- stickers: local files; a missing one falls back to an emoji ----
 
-  function renderHeader() {
-    var links = { h: $("who-h"), l: $("who-l") };
-    ["h", "l"].forEach(function (w) {
-      links[w].href = C.pageUrl({ who: w, day: P.day, mock: P.mock }, today);
-      if (w === P.who) links[w].setAttribute("aria-current", "page");
-      else links[w].removeAttribute("aria-current");
+  var missing = {}; // file -> it failed once on this visit
+
+  function sticker(st, cls) {
+    if (missing[st.file]) return hidden(el("span", "stk stk-emoji " + (cls || ""), st.emoji));
+    var img = el("img", "stk " + (cls || ""));
+    img.alt = "";
+    // no onerror attribute under the page's CSP: a listener does the same
+    img.addEventListener("error", function () {
+      missing[st.file] = true;
+      if (img.parentNode) img.parentNode.replaceChild(hidden(el("span", "stk stk-emoji " + (cls || ""), st.emoji)), img);
     });
-    $("prev").href = C.pageUrl({ who: P.who, day: C.shiftDate(P.day, -1), mock: P.mock }, today);
-    $("next").href = C.pageUrl({ who: P.who, day: C.shiftDate(P.day, 1), mock: P.mock }, today);
-    $("date-label").textContent = (P.day === today ? "Šiandien · " : "") + C.dateLabel(P.day);
-    var back = $("today-link");
-    back.href = C.pageUrl({ who: P.who, day: today, mock: P.mock }, today);
-    back.hidden = P.day === today;
-    document.title = "Dienos planas · " + P.who.toUpperCase() + " · " + C.shortDate(P.day);
-    document.body.classList.add("who-" + P.who);
-    renderSound();
+    img.src = "stickers/" + st.file;
+    return img;
   }
+
+  // ---- the day ----
 
   function stars() { return S.data ? C.starsOf(S.data) : null; }
+  function lessons() { return S.data ? S.data.lessons || [] : []; }
+  function tasks() { return C.dayTasks(lessons(), P.day, S.extra); }
 
-  function renderPill() {
-    var pill = $("stars-pill");
-    var text = S.data ? C.starsPill(stars()) : "";
-    pill.hidden = !text;
-    pill.textContent = text;
-  }
-
-  // ---- the path ----
-
-  function markerLabel(stop, i) {
-    return (i + 1) + ". " + stop.label + (stop.passed ? ", padaryta" : "");
-  }
-
-  function renderPath(list, openIdx, mode) {
-    var path = $("path");
-    path.textContent = "";
-    if (!list.length) { path.hidden = true; return; }
-    path.hidden = false;
-    list.forEach(function (stop, i) {
-      var li = el("li", "path-item" + (stop.passed ? " passed" : "") + (i === openIdx ? " open" : ""));
-      var b = el("button", "marker");
-      b.type = "button";
-      b.setAttribute("aria-label", markerLabel(stop, i));
-      if (i === openIdx) b.setAttribute("aria-current", "step");
-      b.appendChild(hidden(el("span", "marker-face", stop.passed ? "✓" : stop.icon)));
-      b.addEventListener("click", function () { openStop(stop.key, mode); });
-      li.appendChild(b);
-      path.appendChild(li);
+  function findTask(id) {
+    var hit = null;
+    tasks().forEach(function (t) { if (t.id === id) hit = t; });
+    if (hit) return hit;
+    // a task that left the list (a reader moved it): show it as it is
+    lessons().forEach(function (l) {
+      if (String(l.id) === id) hit = { id: id, lesson: l, old: C.laneOf(l) === "later", returned: C.lessonReturned(l) };
     });
-    var end = el("li", "path-item path-end" + (mode === "passed" ? " passed" : ""));
-    var star = el("span", "marker marker-star", "⭐");
-    star.setAttribute("role", "img");
-    star.setAttribute("aria-label", mode === "passed" ? "Diena baigta" : "Dienos pabaiga");
-    end.appendChild(star);
-    path.appendChild(end);
+    return hit;
   }
 
-  function openStop(key, mode) {
-    if (mode === "passed") S.view = { stop: key };
-    else { S.chosen = key; S.handOpened = key; S.view = null; }
+  function hold() { S.holdUntil = Date.now() + HOLD_MS; }
+
+  function go(screen, cur) {
+    S.screen = screen;
+    if (cur !== undefined) S.cur = cur;
+    S.failed = null;
+    hold();
     render();
-    var box = $("day");
-    if (box.firstChild && box.firstChild.scrollIntoView) box.firstChild.scrollIntoView({ block: "nearest" });
+    window.scrollTo(0, 0);
   }
 
-  // ---- a stop, a lesson, a step ----
+  // ---- header: the day's dots and the star counter ----
 
-  function linkRow(links) {
-    var row = el("div", "links");
-    links.forEach(function (k) {
-      var v = C.linkButton(k);
-      var a = el("a", "link-btn");
-      a.href = k.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.appendChild(hidden(el("span", "link-icon", v.icon)));
-      a.appendChild(el("span", null, v.text));
-      row.appendChild(a);
+  function renderTop() {
+    var dots = $("dots");
+    var star = $("star-btn");
+    if (!S.data) { dots.hidden = true; star.hidden = true; return; }
+    star.hidden = false;
+    $("star-count").textContent = String(C.starCount(stars()));
+    var ts = tasks();
+    dots.hidden = S.screen !== "task" || !ts.length;
+    if (dots.hidden) return;
+    dots.textContent = "";
+    var states = C.taskStates(ts, S.skipped);
+    ts.forEach(function (t, i) {
+      var cls = states[i] === "done" ? "done" : t.id === S.cur ? "now" : "";
+      dots.appendChild(hidden(el("i", cls)));
     });
-    return row;
   }
 
-  var MARKS = { empty: "", lock: "🔒", auto: "", tick: "✓", clock: "🕒", done: "✓" };
+  // ---- the day's plan ----
 
-  function stepRow(step, lesson) {
-    var v = C.stepView(step, lesson, today);
-    var row = el(v.tappable ? "button" : "div", "step step-" + v.mark);
-    if (v.tappable) {
-      row.type = "button";
-      row.setAttribute("aria-pressed", String(v.pressed));
-      row.setAttribute("data-step", step.id);
-      row.addEventListener("click", function () { onTap(step.id); });
+  var NS = "http://www.w3.org/2000/svg";
+
+  function pathSvg(n) {
+    // the row and ring sizes of the CSS (--rh, --ring), which change with the
+    // child and the screen's height
+    var cs = window.getComputedStyle(document.body);
+    var RH = parseFloat(cs.getPropertyValue("--rh")) || 86;
+    var R = parseFloat(cs.getPropertyValue("--ring")) || 68;
+    var d = "", px = 0, py = 0;
+    for (var i = 0; i < n; i++) {
+      var x = R / 2 + (i % 2 ? 44 : 0), y = i * RH + RH / 2;
+      d += i ? " C" + px + " " + (py + RH / 2) + "," + x + " " + (y - RH / 2) + "," + x + " " + y : "M" + x + " " + y;
+      px = x; py = y;
     }
-    row.appendChild(hidden(el("span", "mark", MARKS[v.mark])));
-    var text = el("span", "step-text");
-    text.appendChild(el("span", "step-label", step.label));
-    if (v.sub) text.appendChild(el("span", "step-sub", v.sub));
-    if (v.handIn) text.appendChild(el("span", "step-handin", v.handIn));
-    row.appendChild(text);
-    var pts = el("span", "step-pts", v.points);
-    if (v.star) pts.appendChild(hidden(el("span", "pts-star", " ⭐")));
-    row.appendChild(pts);
-    return row;
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", String(R + 50));
+    svg.setAttribute("height", String(n * RH));
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "dline");
+    var p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+    return svg;
   }
 
-  function lessonBlock(lesson) {
-    var box = el("section", "lesson");
-    var head = C.lessonHeading(lesson);
-    var h = el("h3", "lesson-title");
-    if (head.number) h.appendChild(el("span", "lesson-no", head.number + " · "));
-    h.appendChild(document.createTextNode(lesson.title || ""));
-    box.appendChild(h);
-    var chips = el("div", "chips");
-    // a trainer card's stop already says „Treniruotė“
-    if (head.tag && lesson.kind !== "trainer") chips.appendChild(el("span", "chip chip-tag", head.tag));
-    if (lesson.note) chips.appendChild(el("span", "chip", lesson.note));
-    if (chips.childNodes.length) box.appendChild(chips);
-    var links = C.safeLinks(lesson.links);
-    if (links.length) box.appendChild(linkRow(links));
-    if ((lesson.steps || []).length) {
-      var list = el("div", "steps");
-      lesson.steps.forEach(function (s) {
-        list.appendChild(stepRow(s, lesson));
-        if (S.failedStep != null && s.id === S.failedStep) list.appendChild(el("p", "msg calm step-fail", SAVE_FAILED));
-      });
-      box.appendChild(list);
-    }
-    return box;
-  }
+  function planScreen(box, ts) {
+    var states = C.taskStates(ts, S.skipped);
+    var cur = C.currentTask(ts, S.skipped);
+    var head = el("div", "dhead");
+    head.appendChild(sticker(C.characterSticker(P.who, "hello"), "big"));
+    var ht = el("div");
+    ht.appendChild(el("h1", "qtitle", "Šiandienos planas"));
+    if (P.day !== today) ht.appendChild(el("p", "dsub", C.dateLabel(P.day)));
+    head.appendChild(ht);
+    box.appendChild(head);
 
-  function stopHead(icon, label, lessons, minutes, points) {
-    var head = el("div", "stop-head");
-    head.appendChild(hidden(el("span", "stop-icon", icon)));
-    var t = el("div", "stop-title");
-    t.appendChild(el("h2", null, label));
-    var meta = [C.minutesText(minutes), points ? "+" + points + " ⭐" : ""].filter(Boolean).join(" · ");
-    if (meta) t.appendChild(el("p", "stop-meta", meta));
-    head.appendChild(t);
-    return head;
-  }
+    var list = el("ol", "dpath");
+    list.setAttribute("aria-label", "Dienos kelias");
+    list.appendChild(pathSvg(ts.length + 1));
+    ts.forEach(function (t, i) {
+      var st = states[i];
+      var li = el("li", "dstop " + st + (i % 2 ? " odd" : ""));
+      var ring = el("span", "dring");
+      ring.appendChild(sticker(C.subjectSticker(t.lesson.subject), "ring"));
+      if (st === "done") ring.appendChild(hidden(el("b", "dok", "✓")));
+      li.appendChild(ring);
+      var lab = el("span", "dlab");
+      lab.appendChild(el("b", null, C.taskName(t.lesson)));
+      var sub = st === "skip" ? "ne šiandien" : (t.old ? "Iš anksčiau · " : "") + (t.lesson.title || "");
+      lab.appendChild(el("i", null, sub));
+      if (st === "done") lab.appendChild(el("span", "sr-only", ", padaryta"));
+      li.appendChild(lab);
+      list.appendChild(li);
+    });
+    var fin = el("li", "dstop fin" + (ts.length % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
+    fin.appendChild(hidden(el("span", "dring", "⭐")));
+    var fl = el("span", "dlab");
+    fl.appendChild(el("b", null, "+" + ((stars() && stars().day_bonus) || 10) + " ⭐"));
+    fl.appendChild(el("i", null, "už visą dieną"));
+    fin.appendChild(fl);
+    list.appendChild(fin);
+    box.appendChild(list);
 
-  function backButton(onClick) {
-    var b = el("button", "btn back-btn");
+    var first = !states.some(function (s) { return s === "done" || s === "skip"; });
+    var acts = el("div", "dacts");
+    var b = el("button", "dbtn", first ? "Pradėti" : "Toliau");
     b.type = "button";
-    b.appendChild(hidden(el("span", null, "‹ ")));
-    b.appendChild(document.createTextNode("Atgal"));
-    b.addEventListener("click", onClick);
+    b.addEventListener("click", function () { go("task", ts[cur].id); });
+    acts.appendChild(b);
+    box.appendChild(acts);
+  }
+
+  // ---- the end of the day ----
+
+  function oldRowEl() {
+    var row = el("div", "oldrow");
+    row.appendChild(el("span", null, "Seni darbai šią savaitę"));
+    var n = C.oldWeekCount(S.data, P.day);
+    C.oldRow(n).forEach(function (on) { row.appendChild(hidden(el("i", on ? "on" : null, on ? "✓" : ""))); });
+    row.appendChild(el("span", "sr-only", ": " + Math.min(n, 5) + " iš 5"));
+    return row;
+  }
+
+  function endScreen(box, ts) {
+    var skipped = ts.filter(function (t) { return S.skipped[t.id] && !C.taskDone(t.lesson); });
+    var head = el("div", "dhead");
+    if (!skipped.length) head.appendChild(sticker(C.characterSticker(P.who, "end"), "big"));
+    head.appendChild(el("h1", "qtitle", skipped.length ? "Beveik viskas." : "Šiandienos užduotys padarytos!"));
+    box.appendChild(head);
+    var st = stars();
+    if (!skipped.length && st && st.passed) box.appendChild(el("p", "dsub", "Gavai +" + (st.day_bonus || 10) + " ⭐ už dieną."));
+    if (skipped.length) {
+      var rest = el("ul", "qrest");
+      skipped.forEach(function (t) {
+        var li = el("li", "row");
+        li.appendChild(el("b", null, C.taskName(t.lesson)));
+        var due = C.duePill(t.lesson, P.day);
+        if (due) li.appendChild(el("span", "qdue", due));
+        var b = el("button", "dbtn sec", "Daryti dabar");
+        b.type = "button";
+        b.addEventListener("click", function () { delete S.skipped[t.id]; go("task", t.id); });
+        li.appendChild(b);
+        rest.appendChild(li);
+      });
+      box.appendChild(rest);
+    }
+    box.appendChild(oldRowEl());
+    var nx = C.nextOld(lessons(), ts);
+    if (nx) {
+      var acts = el("div", "dacts");
+      var b = el("button", "dbtn");
+      b.type = "button";
+      b.appendChild(document.createTextNode("Dar vienas senas darbas"));
+      var pts = C.openPoints(nx);
+      if (pts) b.appendChild(el("small", null, "+" + pts + " ⭐"));
+      b.addEventListener("click", function () {
+        S.extra++;
+        saveExtra();
+        go("task", String(nx.id));
+      });
+      acts.appendChild(b);
+      box.appendChild(acts);
+    }
+  }
+
+  // ---- a task ----
+
+  var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir paspausk dar kartą.";
+
+  function actButton(task, act) {
+    var b;
+    if (act.act === "open") {
+      b = el("a", "dbtn", act.text);
+      b.href = act.url;
+      b.target = "_blank";
+      b.rel = "noopener";
+      // the next press is „Padariau“ / „Įkėliau“ (after the link has opened)
+      b.addEventListener("click", function () {
+        S.opened[task.id] = true;
+        setTimeout(function () { hold(); render(); }, 0);
+      });
+      return b;
+    }
+    b = el("button", act.act === "skip" ? "dbtn sec" : "dbtn", act.text);
+    b.type = "button";
+    if (act.act === "skip") {
+      b.addEventListener("click", function () { S.skipped[task.id] = true; go("plan", null); });
+    } else {
+      b.disabled = S.saving;
+      b.addEventListener("click", function () { onDone(task); });
+    }
     return b;
   }
 
-  function stopCard(stop, withBack) {
-    var card = el("article", "card stop open-stop" + (stop.trainer ? " trainer" : ""));
-    card.setAttribute("data-subject", stop.subject || "");
-    if (withBack) card.appendChild(backButton(function () { S.view = null; render(); }));
-    card.appendChild(stopHead(stop.icon, stop.label, stop.lessons, stop.minutes, stop.points));
-    stop.lessons.forEach(function (l) { card.appendChild(lessonBlock(l)); });
-    return card;
-  }
-
-  function lessonCard(lesson) {
-    var card = el("article", "card stop open-stop");
-    card.setAttribute("data-subject", lesson.subject || "");
-    card.appendChild(backButton(function () { S.view = null; render(); }));
-    card.appendChild(stopHead(C.subjectIcon(lesson.subject, lesson.kind), C.lessonName(lesson),
-      [lesson], C.roundMinutes([lesson]), C.sumPoints([lesson])));
-    card.appendChild(lessonBlock(lesson));
-    return card;
-  }
-
-  // the other stops: one line each — the stop's name, what is in it (cut
-  // with „…“ by the CSS), „+ n“ for more lessons, the minutes at the right
-  function stopLines(list, openIdx, mode) {
-    var ul = el("ul", "stop-lines");
-    list.forEach(function (stop, i) {
-      if (i === openIdx) return;
-      var li = el("li");
-      var b = el("button", "stop-line" + (stop.passed ? " passed" : ""));
-      b.type = "button";
-      b.setAttribute("data-subject", stop.subject || "");
-      b.appendChild(hidden(el("span", "stop-icon", stop.icon)));
-      var text = el("span", "stop-line-label");
-      text.appendChild(el("span", "stop-line-name", stop.label));
-      if (stop.what) text.appendChild(el("span", "stop-line-what", stop.what));
-      b.appendChild(text);
-      if (stop.more) b.appendChild(el("span", "stop-line-more", stop.more));
-      var meta = C.minutesText(stop.minutes);
-      if (meta) b.appendChild(el("span", "stop-line-meta", meta));
-      b.appendChild(hidden(el("span", "stop-line-mark", stop.passed ? "✓" : "›")));
-      if (stop.passed) {
-        b.setAttribute("aria-label", [stop.label, stop.what, stop.more].filter(Boolean).join(" · ") + ", padaryta");
-      }
-      b.addEventListener("click", function () { openStop(stop.key, mode); });
-      li.appendChild(b);
-      ul.appendChild(li);
-    });
-    return ul.childNodes.length ? ul : null;
-  }
-
-  // ---- postponed work ----
-
-  function laterCards(lessons) {
-    var box = el("div", "later");
-    var pick = C.laterOpen(lessons).slice(0, 3);
-    if (!pick.length) {
-      box.appendChild(el("p", "bye", "Iki rytojaus!"));
-      return box;
+  function taskScreen(box, task) {
+    var v = C.taskView(task, P.day, !!S.opened[task.id]);
+    var stage = el("div", "stage");
+    var meta = el("p", "qmeta", v.top.join(" · "));
+    if (v.due) meta.appendChild(el("span", "qdue", v.due));
+    stage.appendChild(meta);
+    var head = el("div", "dhead");
+    head.appendChild(sticker(v.returned ? C.characterSticker(P.who, "back") : C.subjectSticker(task.lesson.subject), "big"));
+    head.appendChild(el("h1", "qtitle", v.title));
+    stage.appendChild(head);
+    if (v.returned) stage.appendChild(el("p", "qdo", "Classroom dar nemato tavo darbo. Įkelk dar kartą."));
+    if (v.steps.length > 1) {
+      var ol = el("ol", "dlist");
+      v.steps.forEach(function (s) { ol.appendChild(el("li", "qdo", s)); });
+      stage.appendChild(ol);
+    } else if (v.steps.length) {
+      stage.appendChild(el("p", "qdo", v.steps[0] + "."));
     }
-    box.appendChild(el("h2", "later-title", "Liko iš anksčiau. Pasirink vieną."));
-    var ul = el("ul", "later-list");
-    pick.forEach(function (l) {
-      var li = el("li");
-      var b = el("button", "later-card");
-      b.type = "button";
-      b.setAttribute("data-subject", l.subject || "");
-      b.appendChild(hidden(el("span", "stop-icon", C.subjectIcon(l.subject, l.kind))));
-      var t = el("span", "later-text");
-      t.appendChild(el("span", "later-subject", C.lessonName(l)));
-      t.appendChild(el("span", "later-name", l.title || ""));
-      var meta = [C.minutesText(C.roundMinutes([l])), "+" + C.sumPoints([l]) + " ⭐"].filter(Boolean).join(" · ");
-      t.appendChild(el("span", "later-meta", meta));
-      b.appendChild(t);
-      b.addEventListener("click", function () {
-        S.view = { lesson: String(l.id) };
-        render();
-        window.scrollTo(0, 0);
+    if (v.note) {
+      var open = !!S.noteOpen[task.id];
+      var note = el("p", "dnote-text" + (v.kind === "handin" ? " handin" : "") + (v.noteLong && !open ? " clamp" : ""), v.note);
+      stage.appendChild(note);
+      if (v.noteLong && !open) {
+        var more = el("button", "qskip", "Skaityti visą");
+        more.type = "button";
+        more.addEventListener("click", function () { S.noteOpen[task.id] = true; render(); });
+        stage.appendChild(more);
+      }
+    }
+    if (v.links.length) {
+      var row = el("div", "dlinks");
+      v.links.forEach(function (k) {
+        var a = el("a", "dlink", k.label);
+        a.href = k.url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        row.appendChild(a);
       });
-      li.appendChild(b);
-      ul.appendChild(li);
+      stage.appendChild(row);
+    }
+    box.appendChild(stage);
+
+    if (S.band) {
+      var band = el("div", "dfb");
+      band.setAttribute("role", "status");
+      band.appendChild(sticker(C.rewardSticker(P.who, S.band.n), "rew"));
+      band.appendChild(el("b", null, "Puiku!"));
+      if (S.band.points) band.appendChild(el("span", "dfb-pts", "+" + S.band.points + " ⭐"));
+      box.appendChild(band);
+      return;
+    }
+    if (S.failed === task.id) box.appendChild(el("p", "msg calm", SAVE_FAILED));
+    var acts = el("div", "dacts");
+    acts.appendChild(actButton(task, v.main));
+    if (v.second) acts.appendChild(actButton(task, v.second));
+    box.appendChild(acts);
+    if (S.opened[task.id] && v.main.act === "done") {
+      var link = C.safeLinks(task.lesson.links).filter(function (k) { return k.kind === "post"; })[0] ||
+        (v.kind === "handin" ? { url: C.CLASSROOM_TODO } : C.safeLinks(task.lesson.links)[0]);
+      if (link) {
+        var again = el("a", "qskip again", "Atidaryti dar kartą");
+        again.href = link.url;
+        again.target = "_blank";
+        again.rel = "noopener";
+        box.appendChild(again);
+      }
+    }
+  }
+
+  // „Padariau“ / „Įkėliau“: plan_tick on every open step of the task, one by
+  // one; then „Puiku!“ for a moment and the day's plan. A failed save says so
+  // and keeps the task open; the day is read again to show what was saved.
+  function onDone(task) {
+    if (S.saving || !S.data) return;
+    var ids = C.stepsToTick(task.lesson);
+    var points = C.openPoints(task.lesson);
+    var wasPassed = !!(stars() && stars().passed);
+    S.saving = true;
+    S.failed = null;
+    S.pending++;
+    render();
+    var AUTH = {};
+    ids.reduce(function (p, id) {
+      return p.then(function () {
+        return call("plan_tick", { p_token: getToken(), p_step: id, p_on: true }).then(function (res) {
+          if (res && res.error === "auth") throw AUTH;
+          if (!res || res.error || !res.id) throw new Error("tick");
+          if (S.data) S.data = C.tickSaved(S.data, res);
+          S.seq++;
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      S.saving = false;
+      S.pending--;
+      S.band = { points: points, n: S.rewards++ };
+      SOUNDS.done();
+      if (!wasPassed && stars() && stars().passed) setTimeout(SOUNDS.day, 350);
+      render();
+      load(); // the week's stars, the old tasks, the day's ten
+      setTimeout(function () {
+        S.band = null;
+        go("plan", null);
+      }, BAND_MS);
+    }).catch(function (e) {
+      S.saving = false;
+      S.pending--;
+      if (e === AUTH) { toGate(true); return; }
+      S.failed = task.id;
+      render();
+      load();
     });
-    box.appendChild(ul);
-    var enough = el("button", "btn quiet-btn", "Šiandien užteks");
-    enough.type = "button";
-    enough.addEventListener("click", function () { S.enough = true; render(); });
-    box.appendChild(enough);
-    return box;
   }
 
-  function rewardBand() {
-    var band = el("div", "reward");
-    band.appendChild(hidden(el("span", "reward-star", "⭐")));
-    var t = el("div", "reward-text");
-    t.appendChild(el("h2", null, "Šiandienos darbai padaryti"));
-    t.appendChild(el("p", null, C.rewardLine(stars())));
-    band.appendChild(t);
-    return band;
-  }
+  // ---- the stars screen ----
 
-  function findLesson(id) {
-    var hit = null;
-    (S.data ? S.data.lessons : []).forEach(function (l) { if (String(l.id) === id) hit = l; });
-    return hit;
+  function starsScreen(box) {
+    var head = el("div", "dhead");
+    head.appendChild(sticker(C.characterSticker(P.who, "stars"), "big"));
+    head.appendChild(el("h1", "qtitle", "Mano žvaigždutės"));
+    box.appendChild(head);
+    var st = stars();
+    var big = el("p", "dbig", "⭐ " + C.starCount(st) + " ");
+    big.appendChild(el("span", null, st && typeof st.week === "number" ? "šią savaitę" : "šiandien"));
+    box.appendChild(big);
+    var week = el("ol", "week");
+    week.setAttribute("aria-label", "Dienos žvaigždutės šią savaitę");
+    C.weekRow(st, P.day).forEach(function (d) {
+      var li = el("li", "wd" + (d.got ? " got" : "") + (d.today ? " today" : "") + (d.future ? " next" : ""));
+      li.appendChild(hidden(el("i", null, "★")));
+      li.appendChild(el("span", null, d.label));
+      if (d.got) li.appendChild(el("span", "sr-only", ", gauta"));
+      week.appendChild(li);
+    });
+    box.appendChild(week);
+    box.appendChild(oldRowEl());
+    var acts = el("div", "dacts");
+    var b = el("button", "dbtn", "Atgal");
+    b.type = "button";
+    b.addEventListener("click", function () { go(S.back === "task" && S.cur ? "task" : "plan"); });
+    acts.appendChild(b);
+    box.appendChild(acts);
+    var credit = el("p", "credit");
+    credit.appendChild(document.createTextNode("Lipdukai: "));
+    var a = el("a", null, "Flaticon.com");
+    a.href = "https://www.flaticon.com/";
+    a.target = "_blank";
+    a.rel = "noopener";
+    credit.appendChild(a);
+    box.appendChild(credit);
   }
 
   // ---- the child's view ----
 
   function renderDay() {
     var box = $("day");
-    // keep the keyboard on the step that was just used
-    var active = document.activeElement && document.activeElement.getAttribute
-      ? document.activeElement.getAttribute("data-step") : null;
     box.textContent = "";
-    if (!S.data) { renderPath([], -1, "path"); return; }
-
-    var lessons = S.data.lessons;
-    var mode = C.dayMode(lessons, stars());
-    var list = C.stops(lessons);
-    var openIdx = mode === "path" ? C.pickStop(list, S.chosen) : -1;
-    if (S.view && S.view.stop) openIdx = C.pickStop(list, S.view.stop);
-    renderPath(list, openIdx, mode);
-
-    if (mode === "empty") {
+    document.body.classList.toggle("on-task", S.screen === "task");
+    if (!S.data) return;
+    if (S.screen === "stars") { starsScreen(box); return; }
+    var mine = lessons().filter(function (l) { return C.laneOf(l) !== "parent"; });
+    if (!mine.length) {
       box.appendChild(el("p", "empty", "Šios dienos planas dar neparuoštas."));
       return;
     }
-
-    var later = S.view && S.view.lesson ? findLesson(S.view.lesson) : null;
-    if (later) {
-      box.appendChild(lessonCard(later));
-    } else if (S.view && S.view.stop && openIdx >= 0) {
-      box.appendChild(stopCard(list[openIdx], true));
-    } else if (mode === "path") {
-      if (openIdx >= 0) box.appendChild(stopCard(list[openIdx], false));
-      var lines = stopLines(list, openIdx, mode);
-      if (lines) box.appendChild(lines);
-      var n = C.laterOpen(lessons).length;
-      if (n) box.appendChild(el("p", "quiet", C.waitingLine(n)));
-    } else {
-      if (mode === "passed") box.appendChild(rewardBand());
-      else box.appendChild(el("p", "free", "Šiandien naujų pamokų nėra."));
-      if (S.enough) box.appendChild(el("p", "bye", "Iki rytojaus!"));
-      else box.appendChild(laterCards(lessons));
+    var ts = tasks();
+    if (S.screen === "task" && S.cur) {
+      var t = findTask(S.cur);
+      if (t) { taskScreen(box, t); return; }
+      S.screen = "plan";
     }
-
-    if (active) {
-      var again = box.querySelector('[data-step="' + active.replace(/[^\w-]/g, "") + '"]');
-      if (again) again.focus();
-    }
+    if (C.currentTask(ts, S.skipped) < 0) endScreen(box, ts);
+    else planScreen(box, ts);
   }
 
   // ---- notices ----
@@ -565,66 +672,7 @@
     }
   }
 
-  // ---- taps ----
-
-  // The part of S the tap and read functions of plan-core.js work on.
-  function ui() {
-    return { data: S.data, chosen: S.chosen, view: S.view, handOpened: S.handOpened,
-      holdUntil: S.holdUntil, failedStep: S.failedStep, seq: S.seq };
-  }
-  function setUi(u) {
-    S.data = u.data; S.chosen = u.chosen; S.view = u.view; S.handOpened = u.handOpened;
-    S.holdUntil = u.holdUntil; S.failedStep = u.failedStep; S.seq = u.seq;
-  }
-
-  var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir pažymėk dar kartą.";
-
-  // A tap answers at once on screen; the server's answer replaces it. If it
-  // could not be saved, everything the tap did goes back, with a calm line
-  // next to the step.
-  function onTap(id) {
-    if (S.pending[id] || !S.data) return;
-    var t = C.tapStart(ui(), id, Date.now());
-    if (!t) return;
-    S.pending[id] = true;
-    setUi(t.ui);
-    SOUNDS[t.next === "ticked" ? "tick" : "untick"]();
-    if (t.stopPassed || t.lessonClosed) SOUNDS.stop();
-    if (t.lessonClosed) window.scrollTo(0, 0);
-    render();
-
-    call("plan_tick", { p_token: getToken(), p_step: id, p_on: t.next === "ticked" }).then(function (res) {
-      delete S.pending[id];
-      if (res && res.error === "auth") { toGate(true); return; }
-      if (!res || res.error || !res.id) throw new Error("tick");
-      if (!S.data) return;
-      var r = C.tapSaved(ui(), res, t.after);
-      setUi(r.ui);
-      if (r.dayJustPassed) { SOUNDS.day(); window.scrollTo(0, 0); }
-      delete S.sel[id];
-      render();
-      refreshWhenIdle();
-    }).catch(function () {
-      delete S.pending[id];
-      if (!S.data) return;
-      setUi(C.tapFailed(ui(), id, t.undo));
-      render();
-      // the step and its calm line in sight
-      var line = $("day").querySelector(".step-fail");
-      if (line && line.scrollIntoView) line.scrollIntoView({ block: "nearest" });
-    });
-  }
-
-  // After the last tap is saved, read the day again (points of the week).
-  var refreshTimer = null;
-  function refreshWhenIdle() {
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(function () {
-      if (!Object.keys(S.pending).length && !S.busy) load();
-    }, 1500);
-  }
-
-  // ---- the parents' panel ----
+  // ---- the parents' panel (#patvirtinti) ----
 
   function isSelected(row) {
     return S.sel[row.id] == null ? row.ticked : S.sel[row.id];
@@ -639,8 +687,6 @@
 
   function renderParents() {
     var panel = $("parents");
-    var toggle = $("parents-toggle");
-    toggle.setAttribute("aria-expanded", String(S.panelOpen));
     panel.hidden = !S.panelOpen || !S.data;
     if (panel.hidden) return;
     var lessons = S.data.lessons;
@@ -799,6 +845,17 @@
     code = null;
   }
 
+  function closePanel() {
+    S.panelOpen = false;
+    clearParentCode();
+    msg("approve-msg", "");
+    msg("reopen-msg", "");
+    if (location.hash === "#patvirtinti" && window.history && history.replaceState) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    renderParents();
+  }
+
   // ---- views ----
 
   function showState(text, withRetry) {
@@ -814,13 +871,9 @@
     } else {
       showState("");
     }
-    renderPill();
+    renderTop();
     renderNotices();
     renderDay();
-    if (S.data && S.failedStep != null &&
-        !$("day").querySelector('[data-step="' + String(S.failedStep).replace(/[^\w-]/g, "") + '"]')) {
-      $("notices").appendChild(notice(SAVE_FAILED));
-    }
     renderParents();
   }
 
@@ -834,12 +887,11 @@
     S.sel = {};
     S.panelOpen = false;
     showState("");
-    $("stars-pill").hidden = true;
+    $("dots").hidden = true;
+    $("star-btn").hidden = true;
     $("notices").textContent = "";
-    $("path").hidden = true;
     $("day").textContent = "";
     $("parents").hidden = true;
-    $("parents-toggle").hidden = true;
     $("gate").hidden = false;
     $("gate-hint").textContent = again
       ? "Šį įrenginį reikia prijungti iš naujo. Įvesk šeimos kodą."
@@ -863,7 +915,6 @@
       if (out === "token") {
         setToken(res);
         gateMsg("");
-        $("parents-toggle").hidden = false;
         render();
         load();
       } else if (out === "locked") {
@@ -900,11 +951,11 @@
   }
 
   function showSetup() {
-    ["who-switch", "date-row", "stars-pill", "parents-toggle", "sound", "parents", "path", "state", "gate"].forEach(function (id) {
+    ["top", "parents", "state", "gate"].forEach(function (id) {
       $(id).hidden = true;
     });
     $("setup").hidden = false;
-    $("setup-done").href = C.pageUrl({ who: P.who, day: P.day, mock: P.mock }, today);
+    $("setup-done").href = C.pageUrl({ who: P.who, day: P.day, mock: P.mock, sound: P.sound }, today);
     document.title = "Kodų nustatymas · Dienos planas";
   }
 
@@ -963,13 +1014,13 @@
       S.loading = false;
       if (res && res.error === "auth") { toGate(true); return; }
       if (!res || res.error || !Array.isArray(res.lessons)) throw new Error("shape");
-      // an answer a tap overtook would put the old state back: drop it
-      var r = C.readArrived(ui(), res, sent, Object.keys(S.pending).length);
-      if (!r.use) { if (r.again) load(); return; }
-      setUi(r.ui);
+      // an answer a tick overtook would put the old state back: drop it
+      var out = C.readOutcome(sent, S.seq, S.pending);
+      if (out === "again") { load(); return; }
+      if (out === "drop") return; // the tick's own flow reads again
+      S.data = res;
       S.offline = false;
       S.lastAt = Date.now();
-      if (r.advanced) SOUNDS.stop();
       render();
     }).catch(function () {
       S.loading = false;
@@ -988,46 +1039,40 @@
       if (navigator.onLine !== false) location.reload();
       return;
     }
-    if (Object.keys(S.pending).length || S.busy) return;
+    if (S.pending || S.busy || S.band) return;
     if (Date.now() - S.lastAt < MIN_REFRESH_MS) return;
     load();
   }
 
-  renderHeader();
+  document.body.classList.add("who-" + P.who);
+  document.title = "Dienos planas · " + P.who.toUpperCase() + " · " + C.shortDate(P.day);
   $("gate").addEventListener("submit", onLogin);
   $("approve-form").addEventListener("submit", onApprove);
   $("setup").addEventListener("submit", onSetup);
   // the form and the plan are two views of one address: start over on a switch
   window.addEventListener("hashchange", function () {
     if ((location.hash === "#setup") !== SETUP) location.reload();
-    else if (location.hash === "#patvirtinti" && !S.panelOpen) { S.panelOpen = true; S.earlierOpen = false; render(); }
+    else if (location.hash === "#patvirtinti" && !S.panelOpen) { S.panelOpen = true; S.earlierOpen = false; render(); window.scrollTo(0, 0); }
+    else if (location.hash !== "#patvirtinti" && S.panelOpen) closePanel();
   });
+  $("parents-close").addEventListener("click", closePanel);
   $("approve-earlier").addEventListener("toggle", function () { S.earlierOpen = $("approve-earlier").open; });
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
-  $("parents-toggle").addEventListener("click", function () {
-    S.panelOpen = !S.panelOpen;
-    if (!S.panelOpen) clearParentCode();
-    else S.earlierOpen = false; // the earlier steps start folded
-    msg("approve-msg", "");
-    msg("reopen-msg", "");
-    renderParents();
-    if (S.panelOpen) window.scrollTo(0, 0);
-  });
-  $("sound").addEventListener("click", function () {
-    soundOn = !soundOn;
-    try { localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); } catch (e) { /* this visit only */ }
-    renderSound();
-    if (soundOn) SOUNDS.tick();
+  $("dots").addEventListener("click", function () { go("plan", null); });
+  $("star-btn").addEventListener("click", function () {
+    if (S.screen === "stars") { go(S.back === "task" && S.cur ? "task" : "plan"); return; }
+    S.back = S.screen;
+    go("stars");
   });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") clearParentCode();
     onReturn();
   });
   window.addEventListener("pagehide", clearParentCode);
-  // the next stop may appear under the finger: a second tap in that moment
-  // must not land on it (steps, lines, cards, links alike)
+  // a new screen may put a button under the finger: a second tap in that
+  // moment must not land on it
   $("day").addEventListener("click", function (e) {
-    if (C.tapHeld(ui(), Date.now())) { e.preventDefault(); e.stopPropagation(); }
+    if (Date.now() < S.holdUntil) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   window.addEventListener("focus", onReturn);
   window.addEventListener("pageshow", function (e) { if (e.persisted) onReturn(); });

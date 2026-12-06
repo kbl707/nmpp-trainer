@@ -1,8 +1,8 @@
-// Pure logic of the plan page (/planas/, SPEC.md §14): dates, the stops of a
-// day, which stop is open, what a step shows, the postponed work, minutes and
-// points, the parents' lists, and the ?mock= fixtures. No DOM and no network,
-// so node can test it (tests/plan.test.js). plan.js does the rendering and the
-// RPC calls.
+// Pure logic of the plan page (/planas/, SPEC.md §14): dates, what a day
+// holds (one task a screen), the old-work pool, what a task screen shows, the
+// day's plan, the stars screen, the parents' lists, and the ?mock= fixtures.
+// No DOM and no network, so node can test it (tests/plan.test.js). plan.js
+// does the rendering and the RPC calls.
 (function (global) {
   "use strict";
 
@@ -18,20 +18,31 @@
     informatika: "Informatika", tikyba: "Tikyba", etika: "Etika",
     klase: "Klasės valandėlė", kita: "Kita",
   };
-  // One picture per subject code (the builder's codes); a trainer card gets
-  // its own, whatever its subject.
+  // One picture per subject code (the builder's codes): the fallback when a
+  // sticker file is missing.
   var ICONS = {
     matematika: "🔢", lietuviu: "📖", anglu: "🔤", gamta: "🌱", pasaulis: "🌍",
     visuomene: "🏛️", daile: "🎨", muzika: "🎵", technologijos: "🔧", fizinis: "⚽",
     informatika: "💻", tikyba: "🕊️", etika: "🤝", klase: "👥", kita: "📌",
   };
-  var ICON_TRAINER = "🎯";
   var ICON_OTHER = "📘";
+  // Sticker files in planas/stickers/: s-<code>.png per subject (etika shows
+  // tikyba's), and per child <who>-hello, -end, -stars, -back, -rew-1…5.
+  var STICKER_SUBJECTS = ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene",
+    "daile", "muzika", "technologijos", "fizinis", "informatika", "tikyba", "klase", "kita"];
+  var CHARACTER = { h: "👽", l: "💍" }; // the site's own marks for H and L
+  var REWARD_EMOJI = ["🌟", "🎉", "👏", "🚀", "🏅"];
+  var CHARACTER_POSES = ["hello", "end", "stars", "back"];
+  var REWARDS = 5;
   var KIND_TAGS = { test: "Kontrolinis", homework: "Namų darbai", trainer: "Treniruotė", extra: "Papildomai" };
   var LINK_KINDS = ["video", "pdf", "doc", "post", "other"];
   var LANES = ["today", "later", "parent"];
+  var MAIN_SUBJECTS = ["lietuviu", "matematika", "anglu"];
+  var CLASSROOM_TODO = "https://classroom.google.com/a/not-turned-in/all";
   var DAY_BONUS = 10; // only for the mock and for an older server; the server's own is in plan_day
   var STALE_MS = 36 * 60 * 60 * 1000;
+  var WEEK_GOAL = 5; // old tasks a week
+  var NOTE_LINES = 6;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
 
@@ -75,6 +86,18 @@
     return WEEKDAYS[parts(iso).getUTCDay()] + ", " + shortDate(iso);
   }
 
+  // The Monday of the week of `iso`.
+  function mondayOf(iso) {
+    return shiftDate(iso, -((parts(iso).getUTCDay() + 6) % 7));
+  }
+
+  // The device's calendar date of a timestamp, or null.
+  function isoOfStamp(s) {
+    if (!s) return null;
+    var t = new Date(s);
+    return isNaN(t.getTime()) ? null : isoFromDate(t);
+  }
+
   // ---- words ----
 
   // Lithuanian number forms: forms = [1, 2–9, 0 and 10–20] e.g.
@@ -88,9 +111,10 @@
 
   // ---- the address ----
 
-  var MOCKS = ["1", "stale", "empty", "later", "free"];
+  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "end", "done", "stars"];
 
-  // ?who=h|l (default h), ?date=YYYY-MM-DD (default: today), ?mock=…
+  // ?who=h|l (default h), ?date=YYYY-MM-DD (default: today), ?sound=0 (no
+  // sound), ?mock=…
   function readParams(search, todayIso) {
     var q = {};
     String(search || "").replace(/^\?/, "").split("&").forEach(function (kv) {
@@ -104,6 +128,7 @@
       who: q.who === "l" ? "l" : "h",
       day: parseDate(q.date) || todayIso,
       mock: MOCKS.indexOf(q.mock) >= 0 ? q.mock : null,
+      sound: q.sound !== "0",
     };
   }
 
@@ -112,6 +137,7 @@
   function pageUrl(p, todayIso) {
     var out = "?who=" + (p.who === "l" ? "l" : "h");
     if (p.day && p.day !== todayIso) out += "&date=" + p.day;
+    if (p.sound === false) out += "&sound=0";
     if (p.mock) out += "&mock=" + p.mock;
     return out;
   }
@@ -124,8 +150,8 @@
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
   }
 
-  function subjectIcon(subject, kind) {
-    if (kind === "trainer") return ICON_TRAINER;
+  // The subject's emoji: what a missing sticker falls back to.
+  function subjectIcon(subject) {
     return ICONS[subject] || ICON_OTHER;
   }
 
@@ -134,7 +160,7 @@
     return lesson && LANES.indexOf(lesson.lane) >= 0 ? lesson.lane : "today";
   }
 
-  // {number, tag}: "52 pamoka" or the text as given, and the kind's tag.
+  // {subject, number, tag}: "52 pamoka" or the text as given, and the kind's tag.
   function lessonHeading(lesson) {
     var no = lesson.lesson_no == null ? "" : String(lesson.lesson_no).trim();
     return {
@@ -161,16 +187,12 @@
     return out;
   }
 
-  // The large link button: a picture by kind; a Classroom post says what it is.
-  var LINK_ICONS = { video: "🎬", pdf: "📄", doc: "📄", post: "🏫", other: "🔗" };
-  function linkButton(link) {
-    return { icon: LINK_ICONS[link.kind] || LINK_ICONS.other,
-      text: link.kind === "post" ? "Atidaryti Classroom" : link.label };
-  }
-
   function isOpen(step) { return !!step && step.state === "open"; }
   function isConfirmed(step) { return !!step && (step.state === "approved" || step.state === "auto_done"); }
   function openSteps(lesson) { return (lesson.steps || []).filter(isOpen).length; }
+  // A reader did not find the work: open again. A missing key reads as false.
+  function isReturned(step) { return isOpen(step) && step.returned === true; }
+  function lessonReturned(lesson) { return (lesson && lesson.steps || []).some(isReturned); }
 
   function sumPoints(lessons) {
     var n = 0;
@@ -180,151 +202,215 @@
     return n;
   }
 
-  // The sum of the lessons' minutes, rounded up to 5; null when none is known.
-  function roundMinutes(lessons) {
-    var sum = 0, known = false;
-    (lessons || []).forEach(function (l) {
-      var m = l && l.minutes;
-      if (typeof m === "number" && isFinite(m) && m >= 0) { sum += m; known = true; }
-    });
-    return known ? Math.ceil(sum / 5) * 5 : null;
+  // The points of the steps a „Padariau“ would tick now.
+  function openPoints(lesson) {
+    var n = 0;
+    (lesson && lesson.steps || []).forEach(function (s) { if (isOpen(s)) n += +s.points || 0; });
+    return n;
   }
 
-  function minutesText(m) { return m == null ? "" : "apie " + m + " min"; }
+  // ---- what kind of task a lesson is ----
 
-  // ---- the stops of a day ----
-
-  // A stop's (or a postponed card's) name: the subject's name; a trainer
-  // card „Treniruotė · Matematika“, so two trainer stops can be told apart.
-  function lessonName(lesson) {
-    var subject = subjectLabel(lesson && lesson.subject);
-    if (!lesson || lesson.kind !== "trainer") return subject;
-    return subject ? KIND_TAGS.trainer + " · " + subject : KIND_TAGS.trainer;
+  // trainer — the trainer's set; handin — a hand-in (a hand_in card or a
+  // hand-in step); eduka — an Eduka task; lesson — everything else.
+  function taskKind(lesson) {
+    if (!lesson) return "lesson";
+    if (lesson.kind === "trainer") return "trainer";
+    var h = lesson.hand_in;
+    if ((h && typeof h === "object") || (lesson.steps || []).some(function (s) { return s.kind === "hand_in"; })) {
+      return "handin";
+    }
+    if (lesson.source === "eduka") return "eduka";
+    return "lesson";
   }
 
-  // What a closed stop's line says after its name: the first lesson's number
-  // and title („12 pamoka · Nykštuko kepurė“; the title alone for a card
-  // without a number) and „+ n“ when the stop holds more lessons.
-  function stopWhat(stop) {
-    var ls = stop && stop.lessons || [];
-    if (!ls.length) return { what: "", more: "" };
-    var first = ls[0];
-    var title = first.title == null ? "" : String(first.title).trim();
-    return {
-      what: [lessonHeading(first).number, title].filter(Boolean).join(" · "),
-      more: ls.length > 1 ? "+ " + (ls.length - 1) : "",
-    };
+  // The latest ticked_at of a lesson's steps, as the device's date, or null.
+  function latestTickDay(lesson) {
+    var best = null, bestT = -Infinity;
+    (lesson && lesson.steps || []).forEach(function (s) {
+      var t = s && s.ticked_at ? Date.parse(s.ticked_at) : NaN;
+      if (!isNaN(t) && t > bestT) { bestT = t; best = s.ticked_at; }
+    });
+    return isoOfStamp(best);
   }
 
-  // The `today` lessons, in server order, as stops: neighbouring lessons of
-  // one subject are one stop; every trainer lesson is a stop of its own.
-  // The page never re-sorts.
-  function stops(lessons) {
-    var out = [];
-    (lessons || []).forEach(function (l) {
-      if (laneOf(l) !== "today") return;
-      var last = out[out.length - 1];
-      if (last && !last.trainer && l.kind !== "trainer" && last.subject === l.subject) {
-        last.lessons.push(l);
-      } else {
-        out.push({ key: String(l.id), subject: l.subject, trainer: l.kind === "trainer", lessons: [l] });
-      }
+  // A lesson the child has nothing left to do in.
+  function taskDone(lesson) { return openSteps(lesson) === 0; }
+
+  // ---- the old-work pool ----
+
+  // 0: a hand-in with a date; 1: a hand-in without one, or an Eduka task;
+  // 2: Lithuanian, maths, English; 3: the rest.
+  function oldRank(lesson) {
+    var hand = taskKind(lesson) === "handin";
+    var h = lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
+    if (hand && h && parseDate(h.due)) return 0;
+    if (hand || lesson.source === "eduka") return 1;
+    if (MAIN_SUBJECTS.indexOf(lesson.subject) >= 0) return 2;
+    return 3;
+  }
+
+  // The `later` lessons with an open step, ranked: hand-ins with a date, the
+  // most recent date first; then ranks 1–3, each in the server's order.
+  function oldPool(lessons) {
+    var list = [];
+    (lessons || []).forEach(function (l, i) {
+      if (laneOf(l) !== "later" || openSteps(l) === 0) return;
+      list.push({ l: l, i: i, r: oldRank(l), due: l.hand_in && parseDate(l.hand_in.due) });
     });
-    out.forEach(function (s) {
-      s.icon = subjectIcon(s.subject, s.trainer ? "trainer" : "");
-      s.label = lessonName(s.lessons[0]);
-      var w = stopWhat(s);
-      s.what = w.what === s.label ? "" : w.what; // „Klasės valandėlė“ once, not twice
-      s.more = w.more;
-      s.minutes = roundMinutes(s.lessons);
-      s.points = sumPoints(s.lessons);
-      s.passed = s.lessons.every(function (l) { return openSteps(l) === 0; });
+    list.sort(function (a, b) {
+      if (a.r !== b.r) return a.r - b.r;
+      if (a.r === 0 && a.due !== b.due) return a.due < b.due ? 1 : -1;
+      return a.i - b.i;
     });
+    return list.map(function (x) { return x.l; });
+  }
+
+  // ---- what a day holds ----
+
+  // In order: returned tasks (any lane but parent); the day's own (`today`,
+  // server order); old tasks done on this day (`later`, nothing open, latest
+  // ticked_at on `dayIso` by the device's date); then one open old task from
+  // the pool while fewer than 1 + extra old tasks are in the list. `parent`
+  // lessons never. Each item: {id, lesson, old, returned}.
+  function dayTasks(lessons, dayIso, extra) {
+    var out = [], seen = {};
+    function add(l, old, returned) {
+      var id = String(l.id);
+      if (seen[id]) return;
+      seen[id] = true;
+      out.push({ id: id, lesson: l, old: old, returned: returned });
+    }
+    var mine = (lessons || []).filter(function (l) { return laneOf(l) !== "parent"; });
+    mine.forEach(function (l) { if (lessonReturned(l)) add(l, laneOf(l) === "later", true); });
+    mine.forEach(function (l) { if (laneOf(l) === "today") add(l, false, false); });
+    mine.forEach(function (l) {
+      if (laneOf(l) === "later" && (l.steps || []).length && taskDone(l) && latestTickDay(l) === dayIso) add(l, true, false);
+    });
+    var olds = out.filter(function (t) { return t.old; }).length;
+    if (olds < 1 + Math.max(0, +extra || 0)) {
+      var next = oldPool(mine).filter(function (l) { return !seen[String(l.id)]; })[0];
+      if (next) add(next, true, false);
+    }
     return out;
   }
 
-  // Which stop is open: the chosen one if it is still there, else the first
-  // that is not passed; -1 when every stop is passed (or there is none).
-  function pickStop(list, chosenKey) {
-    var i;
-    if (chosenKey != null) {
-      for (i = 0; i < list.length; i++) if (list[i].key === chosenKey) return i;
-    }
-    for (i = 0; i < list.length; i++) if (!list[i].passed) return i;
-    return -1;
+  // The old task the end screen's button would add, or null.
+  function nextOld(lessons, tasks) {
+    var seen = {};
+    (tasks || []).forEach(function (t) { seen[t.id] = true; });
+    return oldPool((lessons || []).filter(function (l) { return laneOf(l) !== "parent"; }))
+      .filter(function (l) { return !seen[String(l.id)]; })[0] || null;
   }
 
-  // The next stop that is not passed after `from`, going round; -1 if none.
-  function nextStop(list, from) {
-    for (var k = 1; k <= list.length; k++) {
-      var i = (from + k) % list.length;
-      if (!list[i].passed) return i;
+  // The first task not done and not skipped on this visit; -1 when none.
+  function currentTask(tasks, skipped) {
+    for (var i = 0; i < (tasks || []).length; i++) {
+      var t = tasks[i];
+      if (!taskDone(t.lesson) && !(skipped && skipped[t.id])) return i;
     }
     return -1;
   }
 
-  // ---- postponed work ----
-
-  // The `later` lessons that still have an open step, in server order.
-  function laterOpen(lessons) {
-    return (lessons || []).filter(function (l) { return laneOf(l) === "later" && openSteps(l) > 0; });
+  // One state per task, for the path and the dots: done | skip | now | next.
+  function taskStates(tasks, skipped) {
+    var cur = currentTask(tasks, skipped);
+    return (tasks || []).map(function (t, i) {
+      if (taskDone(t.lesson)) return "done";
+      if (skipped && skipped[t.id]) return "skip";
+      return i === cur ? "now" : "next";
+    });
   }
 
-  // "3 darbai iš anksčiau palauks, kol baigsi šiandienos."
-  function waitingLine(n) {
-    return n + " " + plural(n, ["darbas", "darbai", "darbų"]) + " iš anksčiau palauks, kol baigsi šiandienos.";
+  // ---- a task screen ----
+
+  // A task's name: the subject; a trainer task „KBL treniruotė · Matematika“.
+  function taskName(lesson) {
+    var subject = subjectLabel(lesson && lesson.subject) || "Kita";
+    return lesson && lesson.kind === "trainer" ? "KBL treniruotė · " + subject : subject;
   }
 
-  // What the child's view of a day is:
-  //   empty  — nothing for the child (no today and no later lesson)
-  //   free   — no today lesson: straight to the postponed list
-  //   path   — the stops
-  //   passed — the day's own work is finished: reward, then postponed work
-  function dayMode(lessons, stars) {
-    var mine = (lessons || []).filter(function (l) { return laneOf(l) !== "parent"; });
-    if (!mine.length) return "empty";
-    if (!mine.some(function (l) { return laneOf(l) === "today"; })) return "free";
-    return stars && stars.passed ? "passed" : "path";
-  }
-
-  // ---- what a step shows ----
-
-  // mark: empty | lock | auto (open), tick (the child's tap on a child step),
-  // clock (the child's tap on a parent or auto step), done (confirmed).
-  function stepView(step, lesson, todayIso) {
-    var c = step.confirm, st = step.state, v;
-    if (isConfirmed(step)) v = { mark: "done", sub: "", star: true };
-    else if (st === "ticked") {
-      v = c === "child" ? { mark: "tick", sub: "" }
-        : { mark: "clock", sub: c === "parent" ? "Laukia tėvų" : "Laukia patikrinimo" };
-    } else if (c === "parent") v = { mark: "lock", sub: "Parodyk tėvams" };
-    else if (c === "auto") v = { mark: "auto", sub: "Pasižymės savaime" };
-    else v = { mark: "empty", sub: "" };
-    v.star = !!v.star;
-    v.tappable = st === "open" || st === "ticked";
-    v.pressed = st !== "open";
-    v.points = "+" + (+step.points || 0);
-    v.handIn = step.kind === "hand_in" ? handInLine(lesson, todayIso) : "";
-    return v;
-  }
-
-  // The state a tap asks for (open <-> ticked), or null for a confirmed step.
-  function tapState(step) {
-    if (step.state === "open") return "ticked";
-    if (step.state === "ticked") return "open";
-    return null;
-  }
-
-  // "Classroom → Dailė · iki gruodžio 8 d." for the child: where, and the
-  // date only while it is today or later (no overdue numbers for the child).
-  function handInLine(lesson, todayIso) {
+  // The due date as a pill: „iki šiandien“, „iki rytojaus“, „iki gruodžio 7
+  // d.“; nothing without a date or once it is past (no overdue dates for the
+  // child).
+  function duePill(lesson, dayIso) {
     var h = lesson && lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
-    if (!h) return "";
-    var where = typeof h.where === "string" ? h.where : "";
-    var due = parseDate(h.due);
-    var when = !due || !todayIso || due < todayIso ? ""
-      : (due === todayIso ? "iki šiandien" : "iki " + shortDate(due));
-    return [where, when].filter(Boolean).join(" · ");
+    var due = h && parseDate(h.due);
+    if (!due || !dayIso || due < dayIso) return "";
+    if (due === dayIso) return "iki šiandien";
+    if (due === shiftDate(dayIso, 1)) return "iki rytojaus";
+    return "iki " + shortDate(due);
+  }
+
+  function noDot(s) { return String(s == null ? "" : s).trim().replace(/\.\s*$/, ""); }
+
+  // A note longer than about six lines gets „Skaityti visą“.
+  function noteLong(note) {
+    var s = String(note == null ? "" : note);
+    return s.length > 300 || s.split("\n").length > NOTE_LINES;
+  }
+
+  // What a task screen shows. `opened`: its main link was opened on this
+  // visit. main/second: {act: open | done | skip, text, url}.
+  function taskView(task, dayIso, opened) {
+    var l = task.lesson;
+    var kind = taskKind(l);
+    var head = lessonHeading(l);
+    var links = safeLinks(l.links);
+    var post = links.filter(function (k) { return k.kind === "post"; })[0] || null;
+    var top = [];
+    if (task.old) top.push("Iš anksčiau");
+    top.push(taskName(l));
+    if (head.tag && l.kind !== "trainer") top.push(head.tag);
+    else if (head.number && l.kind !== "trainer") top.push(head.number);
+    var mins = typeof l.minutes === "number" && isFinite(l.minutes) && l.minutes > 0 ? l.minutes : null;
+    if (mins != null) top.push("apie " + mins + " min");
+
+    var main = null, second = null, mainLink = null;
+    if (kind === "handin") {
+      mainLink = post ? post.url : CLASSROOM_TODO;
+      main = opened ? { act: "done", text: "Įkėliau" } : { act: "open", text: "Atidaryti Classroom", url: mainLink };
+      second = { act: "skip", text: "Ne šiandien" };
+    } else {
+      var first = post || links[0] || null;
+      mainLink = first ? first.url : null;
+      var openText = kind === "lesson" ? "Atidaryti pamoką" : "Pradėti";
+      main = first && !opened ? { act: "open", text: openText, url: first.url } : { act: "done", text: "Padariau" };
+    }
+    var rest = links.filter(function (k) { return k.url !== mainLink; });
+    var steps = kind === "lesson" || kind === "eduka"
+      ? (l.steps || []).map(function (s) { return noDot(s.label); }).filter(Boolean) : [];
+    var note = typeof l.note === "string" ? l.note.trim() : "";
+    return {
+      kind: kind, top: top, due: duePill(l, dayIso), title: noDot(l.title),
+      steps: steps, note: note, noteLong: noteLong(note), links: rest,
+      main: main, second: second, points: openPoints(l),
+      returned: task.returned && kind === "handin",
+    };
+  }
+
+  // ---- stickers ----
+
+  // "s-matematika" for a subject (etika shows tikyba's; unknown codes kita's),
+  // with the subject's emoji for a missing file. A trainer task shows its
+  // subject's sticker.
+  function subjectSticker(subject) {
+    var s = subject === "etika" ? "tikyba" : subject;
+    return { file: "s-" + (STICKER_SUBJECTS.indexOf(s) >= 0 ? s : "kita") + ".png", emoji: subjectIcon(subject) };
+  }
+
+  // "h-hello", "l-end", …; the child's mark for a missing file.
+  function characterSticker(who, pose) {
+    var w = who === "l" ? "l" : "h";
+    var p = CHARACTER_POSES.indexOf(pose) >= 0 ? pose : "hello";
+    return { file: w + "-" + p + ".png", emoji: p === "stars" ? "⭐" : CHARACTER[w] };
+  }
+
+  // The „Puiku!“ band's sticker: the n-th (0, 1, 2, …) goes round 1…5.
+  function rewardSticker(who, n) {
+    var w = who === "l" ? "l" : "h";
+    var k = ((Math.floor(+n || 0) % REWARDS) + REWARDS) % REWARDS;
+    return { file: w + "-rew-" + (k + 1) + ".png", emoji: REWARD_EMOJI[k] };
   }
 
   // ---- points ----
@@ -364,16 +450,98 @@
     return s;
   }
 
-  // "⭐ 34 šią savaitę"; "⭐ 12 šiandien" when the week is not known.
-  function starsPill(stars) {
-    if (!stars) return "";
-    if (typeof stars.week === "number") return "⭐ " + stars.week + " šią savaitę";
-    return typeof stars.today === "number" ? "⭐ " + stars.today + " šiandien" : "";
+  // The star counter: the week's stars, or today's when the week is not known.
+  function starCount(stars) {
+    if (!stars) return 0;
+    if (typeof stars.week === "number") return stars.week;
+    return typeof stars.today === "number" ? stars.today : 0;
   }
 
-  // "+10 už visą dieną · šiandien iš viso 37"
-  function rewardLine(stars) {
-    return "+" + (stars && stars.day_bonus || 0) + " už visą dieną · šiandien iš viso " + (stars && stars.today || 0);
+  // The six day-stars Monday to Saturday of the week of `dayIso`: got when
+  // the server lists the day in passed_days (from an older server: only the
+  // viewed day, from `passed`).
+  function weekRow(stars, dayIso) {
+    var mon = mondayOf(dayIso);
+    var got = {};
+    if (stars && Array.isArray(stars.passed_days)) {
+      stars.passed_days.forEach(function (d) { got[String(d)] = true; });
+    } else if (stars && stars.passed) {
+      got[dayIso] = true;
+    }
+    return ["Pr", "A", "T", "K", "Pn", "Š"].map(function (label, i) {
+      var d = shiftDate(mon, i);
+      return { label: label, day: d, got: !!got[d], today: d === dayIso, future: d > dayIso };
+    });
+  }
+
+  // How many old tasks were finished this week: the server's old_week, or
+  // (older server) the old tasks of the day's list finished this week.
+  function oldWeekCount(data, dayIso) {
+    var st = data && data.stars;
+    if (st && typeof st.old_week === "number") return st.old_week;
+    var mon = mondayOf(dayIso), sun = shiftDate(mon, 6), n = 0;
+    (data && data.lessons || []).forEach(function (l) {
+      if (laneOf(l) !== "later" || !(l.steps || []).length || !taskDone(l)) return;
+      var d = latestTickDay(l);
+      if (d && d >= mon && d <= sun) n++;
+    });
+    return n;
+  }
+
+  // The five boxes of „Seni darbai šią savaitę“.
+  function oldRow(n) {
+    var out = [];
+    for (var i = 0; i < WEEK_GOAL; i++) out.push(i < (+n || 0));
+    return out;
+  }
+
+  // ---- „Padariau“: the open steps of a task, ticked one by one ----
+
+  // The step ids a „Padariau“ ticks.
+  function stepsToTick(lesson) {
+    return (lesson && lesson.steps || []).filter(isOpen).map(function (s) { return s.id; });
+  }
+
+  // A lesson list with one step swapped for another copy of it.
+  function replaceStep(lessons, step) {
+    return (lessons || []).map(function (l) {
+      if (!(l.steps || []).some(function (s) { return s.id === step.id; })) return l;
+      var copy = {};
+      Object.keys(l).forEach(function (k) { copy[k] = l[k]; });
+      copy.steps = l.steps.map(function (s) { return s.id === step.id ? step : s; });
+      return copy;
+    });
+  }
+
+  function findStep(lessons, id) {
+    var hit = null;
+    (lessons || []).forEach(function (l) {
+      (l.steps || []).forEach(function (s) { if (s.id === id) hit = { step: s, lesson: l }; });
+    });
+    return hit;
+  }
+
+  // The day after the server answered one plan_tick: its step replaces the
+  // page's, its day_passed decides the day's ten. Returns a new day object.
+  function tickSaved(data, res) {
+    var server = {};
+    Object.keys(res || {}).forEach(function (k) { if (k !== "day_passed") server[k] = res[k]; });
+    var hit = findStep(data.lessons, server.id);
+    if (!hit) return data;
+    var st = starsOf(data);
+    var d = {};
+    Object.keys(data).forEach(function (k) { d[k] = data[k]; });
+    d.lessons = replaceStep(data.lessons, server);
+    d.stars = starsAfter(st, hit.step, server, typeof res.day_passed === "boolean" ? res.day_passed : st.passed);
+    return d;
+  }
+
+  // A plan_day answer: use it, drop it, or drop it and read again. An answer
+  // sent before a tick (or while one was on its way) would put the old
+  // state back.
+  function readOutcome(sentSeq, seq, pending) {
+    if (pending > 0) return "drop";
+    return sentSeq === seq ? "use" : "again";
   }
 
   // ---- the parents' panel ----
@@ -425,8 +593,7 @@
     (lessons || []).forEach(function (l) {
       (l.steps || []).forEach(function (s) {
         if (s.state !== "approved" || !s.approved_at) return;
-        var t = new Date(s.approved_at);
-        if (isNaN(t.getTime()) || isoFromDate(t) !== iso) return;
+        if (isoOfStamp(s.approved_at) !== iso) return;
         out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), lesson: l.title,
           points: +s.points || 0 });
       });
@@ -471,17 +638,6 @@
     return { main: main, old: old };
   }
 
-  // A lesson list with one step swapped for another copy of it.
-  function replaceStep(lessons, step) {
-    return (lessons || []).map(function (l) {
-      if (!(l.steps || []).some(function (s) { return s.id === step.id; })) return l;
-      var copy = {};
-      Object.keys(l).forEach(function (k) { copy[k] = l[k]; });
-      copy.steps = l.steps.map(function (s) { return s.id === step.id ? step : s; });
-      return copy;
-    });
-  }
-
   // done = approved or auto_done; a ticked step is not done yet, it waits.
   function progress(lessons) {
     var done = 0, waiting = 0, total = 0;
@@ -493,150 +649,6 @@
       });
     });
     return { done: done, total: total, waiting: waiting, pct: total ? Math.round(100 * done / total) : 0 };
-  }
-
-  // ---- the child's screen: what a tap and a read do ----
-  //
-  // `ui` is the part of the page's state these functions need:
-  //   data        the plan_day answer with the page's own taps on top
-  //   chosen      the key of the open stop (null: the first not passed)
-  //   view        {stop: key} or {lesson: id}, opened with „Atgal“
-  //   handOpened  the key of a stop the child opened by hand on this visit
-  //   holdUntil   taps on the day are ignored until this time (ms)
-  //   failedStep  the step whose tap could not be saved (its calm line)
-  //   seq         goes up with every tap and every tap's answer
-  // None of them changes its input; each returns a new `ui`.
-
-  var TAP_HOLD_MS = 600;
-
-  function copyOf(o) {
-    var c = {};
-    Object.keys(o || {}).forEach(function (k) { c[k] = o[k]; });
-    return c;
-  }
-
-  function findStep(lessons, id) {
-    var hit = null;
-    (lessons || []).forEach(function (l) {
-      (l.steps || []).forEach(function (s) { if (s.id === id) hit = { step: s, lesson: l }; });
-    });
-    return hit;
-  }
-
-  // A second tap that lands on what has just appeared under the finger.
-  function tapHeld(ui, nowMs) { return nowMs < (+ui.holdUntil || 0); }
-
-  // A tap, on screen at once. Null when the step cannot be tapped.
-  // `undo` is what a failed save puts back.
-  function tapStart(ui, id, nowMs) {
-    var data = ui.data;
-    var hit = data && findStep(data.lessons, id);
-    var next = hit && tapState(hit.step);
-    if (!next) return null;
-    var before = hit.step;
-    var after = copyOf(before);
-    after.state = next;
-
-    var listBefore = stops(data.lessons);
-    var st = starsOf(data);
-    var d = copyOf(data);
-    d.lessons = replaceStep(data.lessons, after);
-    d.stars = starsAfter(st, before, after, st.passed);
-    var out = copyOf(ui);
-    out.data = d;
-    out.failedStep = null;
-    out.seq = (+ui.seq || 0) + 1;
-
-    // a stop that has just been passed opens the next one by itself
-    var stopPassed = false, lessonClosed = false;
-    var listAfter = stops(d.lessons);
-    for (var i = 0; i < listAfter.length; i++) {
-      var was = listBefore[i];
-      if (was && was.key === listAfter[i].key && !was.passed && listAfter[i].passed) {
-        stopPassed = true;
-        var nx = nextStop(listAfter, i);
-        out.chosen = nx >= 0 ? listAfter[nx].key : null;
-        if (out.view && out.view.stop === listAfter[i].key) out.view = null;
-        break;
-      }
-    }
-    // a postponed lesson with nothing open left goes back to the list
-    if (out.view && out.view.lesson === String(hit.lesson.id) && laneOf(hit.lesson) !== "today") {
-      var now = findStep(d.lessons, id);
-      if (now && openSteps(now.lesson) === 0) { lessonClosed = true; out.view = null; }
-    }
-    if (stopPassed || lessonClosed) out.holdUntil = nowMs + TAP_HOLD_MS;
-
-    return { ui: out, before: before, after: after, next: next,
-      stopPassed: stopPassed, lessonClosed: lessonClosed,
-      undo: { before: before, chosen: ui.chosen, view: ui.view } };
-  }
-
-  // The server's answer to a tap: its step replaces the page's, its
-  // day_passed decides the reward. dayJustPassed: the reward appears now.
-  function tapSaved(ui, res, sent) {
-    var server = {};
-    Object.keys(res).forEach(function (k) { if (k !== "day_passed") server[k] = res[k]; });
-    var data = ui.data;
-    var st = starsOf(data);
-    var hit = findStep(data.lessons, server.id);
-    var cur = hit ? hit.step : sent;
-    var d = copyOf(data);
-    d.lessons = replaceStep(data.lessons, server);
-    d.stars = starsAfter(st, cur, server, typeof res.day_passed === "boolean" ? res.day_passed : st.passed);
-    var out = copyOf(ui);
-    out.data = d;
-    out.seq = (+ui.seq || 0) + 1;
-    var dayJustPassed = !st.passed && d.stars.passed;
-    if (dayJustPassed) out.view = null;
-    return { ui: out, dayJustPassed: dayJustPassed };
-  }
-
-  // A tap that could not be saved: everything it did on screen goes back
-  // (the mark, the points, the stop or lesson that was open), and the
-  // calm line stands next to that step.
-  function tapFailed(ui, id, undo) {
-    var out = copyOf(ui);
-    var hit = ui.data && findStep(ui.data.lessons, id);
-    if (hit) {
-      var st = starsOf(ui.data);
-      var d = copyOf(ui.data);
-      d.lessons = replaceStep(ui.data.lessons, undo.before);
-      d.stars = starsAfter(st, hit.step, undo.before, st.passed);
-      out.data = d;
-    }
-    out.chosen = undo.chosen;
-    out.view = undo.view;
-    out.failedStep = id;
-    out.seq = (+ui.seq || 0) + 1;
-    return out;
-  }
-
-  // A plan_day answer. `sentSeq` is ui.seq when the read was sent; `pending`
-  // the number of taps still on their way. An answer that a tap overtook
-  // is dropped (again: read once more; with a tap pending, its own answer
-  // reads again). A fresh answer replaces the day; if the open stop turns
-  // out finished and the child did not open it by hand, the next opens.
-  function readArrived(ui, res, sentSeq, pending) {
-    if (pending > 0) return { use: false, again: false };
-    if (sentSeq !== (+ui.seq || 0)) return { use: false, again: true };
-    var out = copyOf(ui);
-    out.data = res;
-    out.failedStep = null;
-    var advanced = false;
-    var list = stops(res.lessons);
-    if (out.chosen != null && out.chosen !== out.handOpened && dayMode(res.lessons, starsOf(res)) === "path") {
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].key !== out.chosen) continue;
-        if (list[i].passed) {
-          var nx = nextStop(list, i);
-          out.chosen = nx >= 0 ? list[nx].key : null;
-          advanced = true;
-        }
-        break;
-      }
-    }
-    return { use: true, ui: out, advanced: advanced };
   }
 
   // ---- answers from the server ----
@@ -685,11 +697,20 @@
     return MONTHS_GEN[d.getMonth()] + " " + d.getDate() + " d. " + pad(d.getHours()) + ":" + pad(d.getMinutes());
   }
 
+  // localStorage key of the end screen's „Dar vienas senas darbas“ count for
+  // one learner and day (it holds only a small number).
+  function extraKey(who, dayIso) { return "plan:extra:" + (who === "l" ? "l" : "h") + ":" + dayIso; }
+
+  function readExtra(v) {
+    var n = parseInt(v, 10);
+    return isFinite(n) && n > 0 && n < 100 ? n : 0;
+  }
+
   // ---- the ?mock= fixtures (made-up lessons, example.org links) ----
 
   function mockStep(key, kind, label, confirm, points, state) {
     return { id: key, step_key: key, kind: kind, label: label, confirm: confirm, points: points,
-      state: state || "open", ticked_at: null, approved_at: null, sort: 0 };
+      state: state || "open", ticked_at: null, approved_at: null, sort: 0, returned: false };
   }
 
   function mockLesson(id, subject, kind, lane, minutes, no, title, extra, steps) {
@@ -701,146 +722,142 @@
 
   function handInAt(where, due) { return { where: where, due: due, state: "open" }; }
 
+  var MOCK_NOTE = "Parašyk trumpą tekstą apie savo mėgstamą metų laiką. Tekste turi būti bent penki sakiniai.\n" +
+    "Pirmame sakinyje pasakyk, kuris metų laikas tau patinka labiausiai.\n" +
+    "Toliau papasakok, ką tuo metu veiki lauke ir namuose.\n" +
+    "Paminėk, kokie būna orai ir kaip atrodo gamta.\n" +
+    "Pabaigoje parašyk, kodėl šis metų laikas tau toks mielas.\n" +
+    "Nepamiršk didžiųjų raidžių ir taškų sakinių pabaigoje.\n" +
+    "Darbą nufotografuok ir įkelk čia.";
+
   function mockLessons(who, day) {
     var V = function (u) { return "https://example.org/" + u; };
-    if (who === "l") {
-      return [
-        mockLesson("l1", "matematika", "lesson", "today", 15, "38", "Daugyba iš 2",
-          { note: "Skaičiuok garsiai.", links: [
-            { label: "Vaizdo pamoka", url: V("l/daugyba-2"), kind: "video" },
-            { label: "Užduočių lapas", url: V("l/daugyba-2.pdf"), kind: "pdf" }] },
-          [mockStep("l1-a", "video", "Peržiūrėk vaizdo pamoką", "child", 2),
-           mockStep("l1-b", "workbook", "Pratybos, p. 22: 1–3 užduotys", "parent", 5),
-           mockStep("l1-c", "eduka", "Eduka: „Daugyba iš 2“", "auto", 5)]),
-        mockLesson("l2", "lietuviu", "lesson", "today", 15, "41", "Gyvūno aprašymas",
-          { links: [{ label: "Pavyzdys: „Ežys“", url: V("l/ezys"), kind: "doc" }] },
-          [mockStep("l2-a", "read", "Perskaityk pavyzdį „Ežys“", "child", 2),
-           mockStep("l2-b", "notebook", "Parašyk tris sakinius apie voverę", "parent", 5)]),
-        mockLesson("l3", "lietuviu", "trainer", "today", 10, "", "Skiemenų treniruotė", {},
-          [mockStep("l3-a", "trainer", "Atlik šios dienos rinkinį", "auto", 5)]),
-        mockLesson("l11", "matematika", "trainer", "today", 5, "", "Daugybos lentelė", {},
-          [mockStep("l11-a", "trainer", "Atlik šios dienos rinkinį", "auto", 3)]),
-        mockLesson("l4", "pasaulis", "lesson", "today", 10, "19", "Žiemos paukščiai",
-          { links: [{ label: "Classroom įrašas", url: V("classroom/l-pasaulis-19"), kind: "post" }] },
-          [mockStep("l4-a", "video", "Peržiūrėk filmuką", "child", 2)]),
-        mockLesson("l5", "klase", "lesson", "today", 5, "", "Klasės valandėlė", {},
-          [mockStep("l5-a", "other", "Pasakyk mokytojai, kaip sekasi", "child", 1)]),
-        mockLesson("l6", "pasaulis", "homework", "later", 20, "", "Kur aš gyvenu?",
-          { hand_in: handInAt("Classroom → Pasaulio pažinimas", shiftDate(day, -6)) },
-          [mockStep("l6-a", "notebook", "Nupiešk savo gatvę", "parent", 5),
-           mockStep("l6-b", "hand_in", "Piešinys įkeltas į Classroom", "auto", 3)]),
-        mockLesson("l7", "anglu", "test", "later", 15, "", "Unit 3: žodžių testas",
-          { hand_in: handInAt("Classroom → Anglų kalba", shiftDate(day, -1)) },
-          [mockStep("l7-a", "notebook", "Atlik testą ant lapo", "parent", 10),
-           mockStep("l7-b", "hand_in", "Testo nuotrauka įkelta", "auto", 3)]),
-        mockLesson("l8", "matematika", "homework", "later", 10, "", "Uždaviniai apie gyvūnus",
-          { hand_in: handInAt("Classroom → Matematika", shiftDate(day, 2)) },
-          [mockStep("l8-a", "workbook", "Pratybos, p. 18", "parent", 5)]),
-        mockLesson("l9", "lietuviu", "homework", "later", 15, "", "Bailusis Liūtas", {},
-          [mockStep("l9-a", "read", "Perskaityk pasaką", "child", 3)]),
-        mockLesson("l10", "anglu", "test", "parent", null, "", "Unit 2 testas",
-          { hand_in: handInAt("Classroom → Anglų kalba", shiftDate(day, -45)) },
-          [mockStep("l10-a", "hand_in", "Įkelta į Classroom", "auto", 3)]),
-      ];
-    }
+    var tag = who === "l" ? "l" : "h";
     return [
-      mockLesson("m1", "matematika", "lesson", "today", 20, "52", "Dalyba kampu iš dviženklio skaičiaus",
-        { note: "Pirma peržiūrėk vaizdo pamoką.", links: [
-          { label: "Vaizdo pamoka", url: V("video/52"), kind: "video" },
-          { label: "Užduočių lapas", url: V("lapas-52.pdf"), kind: "pdf" }] },
-        [mockStep("m1-a", "textbook", "Vadovėlis, p. 46–47: perskaityk taisyklę ir pavyzdžius", "child", 2),
-         mockStep("m1-b", "workbook", "Pratybos, p. 31: 1–4 užduotys", "parent", 5),
-         mockStep("m1-c", "eduka", "Eduka: „Dalyba kampu“", "auto", 5)]),
-      mockLesson("m2", "matematika", "lesson", "today", 10, "53", "Dalybos patikrinimas", {},
-        [mockStep("m2-a", "notebook", "Sąsiuvinyje išspręsk 3 dalybos pavyzdžius", "child", 2)]),
-      mockLesson("m3", "matematika", "trainer", "today", 15, "", "Laikas ir lygtys", {},
-        [mockStep("m3-a", "trainer", "Atlik šios dienos rinkinį", "auto", 5)]),
-      mockLesson("m4", "anglu", "lesson", "today", 15, "", "Unit 7: My day",
-        { links: [{ label: "Classroom įrašas", url: V("classroom/unit-7"), kind: "post" }] },
-        [mockStep("m4-a", "video", "Peržiūrėk vaizdo įrašą", "child", 2),
-         mockStep("m4-b", "workbook", "Pratybos, p. 60: 1–2 užduotys", "parent", 3)]),
-      mockLesson("m11", "lietuviu", "trainer", "today", 10, "", "Skaitymas ir supratimas", {},
-        [mockStep("m11-a", "trainer", "Atlik šios dienos rinkinį", "auto", 5)]),
-      mockLesson("m5", "gamta", "lesson", "today", 15, "27", "Vandens apytakos ratas",
-        { links: [{ label: "Filmukas", url: V("vandens-ratas"), kind: "video" }] },
-        [mockStep("m5-a", "video", "Peržiūrėk filmuką", "child", 2),
-         mockStep("m5-b", "textbook", "Vadovėlis, p. 40–41", "child", 2)]),
-      mockLesson("m6", "visuomene", "homework", "later", 25, "", "Verslo planas",
-        { hand_in: handInAt("Classroom → Visuomeninis ugdymas", shiftDate(day, -3)) },
-        [mockStep("m6-a", "notebook", "Užrašyk savo verslo idėją", "child", 3),
-         mockStep("m6-b", "hand_in", "Planas įkeltas į Classroom", "auto", 3)]),
-      mockLesson("m7", "anglu", "test", "later", 20, "", "Unit 6 testas",
-        { hand_in: handInAt("Classroom → Anglų kalba → „Unit 6 Test“", shiftDate(day, -1)) },
-        [mockStep("m7-a", "notebook", "Atlik testą ant lapo", "parent", 10),
-         mockStep("m7-b", "hand_in", "Testo nuotrauka įkelta į Classroom", "auto", 3)]),
-      mockLesson("m8", "daile", "homework", "later", 30, "", "Žiemos peizažas",
-        { hand_in: handInAt("Classroom → Dailė", shiftDate(day, 4)) },
-        [mockStep("m8-a", "notebook", "Nupiešk žiemos peizažą", "parent", 5),
-         mockStep("m8-b", "hand_in", "Darbo nuotrauka įkelta į Classroom", "auto", 3)]),
-      mockLesson("m9", "technologijos", "homework", "later", 20, "", "Kalėdinis žaisliukas", {},
-        [mockStep("m9-a", "other", "Pagamink žaisliuką iš popieriaus", "parent", 5)]),
-      mockLesson("m10", "muzika", "homework", "parent", null, "", "Rugsėjo darbai",
+      mockLesson(tag + "1", "matematika", "lesson", "today", 20, "52", "Dalyba iš vienaženklio skaičiaus",
+        { links: [
+          { label: "Classroom įrašas", url: V(tag + "/post-52"), kind: "post" },
+          { label: "Vaizdo pamoka", url: V(tag + "/video-52"), kind: "video" },
+          { label: "Užduočių lapas", url: V(tag + "/lapas-52.pdf"), kind: "pdf" }] },
+        [mockStep(tag + "1-a", "textbook", "Vadovėlis, p. 46–47", "child", 2),
+         mockStep(tag + "1-b", "workbook", "Pratybos, p. 31: 1–4 užduotys", "parent", 5),
+         mockStep(tag + "1-c", "eduka", "Eduka: „Dalyba“", "auto", 5)]),
+      mockLesson(tag + "2", "matematika", "trainer", "today", 10, "", "Laikas ir lygtys",
+        { source: "trainer", links: [{ label: "Treniruotė", url: V(tag + "/treniruote"), kind: "other" }] },
+        [mockStep(tag + "2-a", "trainer", "Atlik šios dienos rinkinį", "auto", 5)]),
+      mockLesson(tag + "3", "gamta", "lesson", "today", 15, "27", "Vandens apytakos ratas", {},
+        [mockStep(tag + "3-a", "textbook", "Vadovėlis, p. 40–41", "child", 2),
+         mockStep(tag + "3-b", "notebook", "Sąsiuvinyje nupiešk vandens ratą", "parent", 3)]),
+      mockLesson(tag + "4", "lietuviu", "lesson", "today", 10, "", "Žodžių šeimos",
+        { source: "eduka", links: [{ label: "Eduka", url: V(tag + "/eduka-1"), kind: "other" }] },
+        [mockStep(tag + "4-a", "eduka", "Eduka: „Žodžių šeimos“", "auto", 5)]),
+      mockLesson(tag + "5", "lietuviu", "homework", "today", 25, "", "Mano mėgstamas metų laikas",
+        { note: MOCK_NOTE, hand_in: handInAt("Classroom → Lietuvių kalba", shiftDate(day, 2)),
+          links: [{ label: "Pavyzdys", url: V(tag + "/pavyzdys.pdf"), kind: "pdf" },
+            { label: "Užduotis Classroom", url: V(tag + "/post-hand-in"), kind: "post" }] },
+        [mockStep(tag + "5-a", "notebook", "Parašyk tekstą", "parent", 5),
+         mockStep(tag + "5-b", "hand_in", "Nuotrauka įkelta į Classroom", "auto", 3)]),
+      // the old-work pool, in the server's order (the page ranks it)
+      mockLesson(tag + "6", "daile", "lesson", "later", 20, "12", "Žiemos peizažas", {},
+        [mockStep(tag + "6-a", "notebook", "Nupiešk žiemos peizažą", "child", 3)]),
+      mockLesson(tag + "7", "anglu", "lesson", "later", 15, "", "Unit 6: Food", {},
+        [mockStep(tag + "7-a", "workbook", "Workbook, p. 50", "child", 3)]),
+      mockLesson(tag + "8", "visuomene", "homework", "later", 20, "", "Mano gatvės žemėlapis",
+        { note: "Nupiešk savo gatvės žemėlapį ir pažymėk tris svarbias vietas.",
+          hand_in: handInAt("Classroom → Visuomeninis ugdymas", shiftDate(day, -3)) },
+        [mockStep(tag + "8-a", "hand_in", "Darbas įkeltas į Classroom", "auto", 4)]),
+      mockLesson(tag + "9", "anglu", "test", "later", 15, "", "Unit 5 testas",
+        { hand_in: handInAt("Classroom → Anglų kalba", shiftDate(day, -1)) },
+        [mockStep(tag + "9-a", "hand_in", "Testas įkeltas į Classroom", "auto", 5)]),
+      mockLesson(tag + "10", "matematika", "lesson", "later", 10, "", "Uždaviniai apie laiką",
+        { source: "eduka", links: [{ label: "Eduka", url: V(tag + "/eduka-2"), kind: "other" }] },
+        [mockStep(tag + "10-a", "eduka", "Eduka: „Laikas“", "auto", 4)]),
+      mockLesson(tag + "11", "muzika", "homework", "parent", null, "", "Rugsėjo darbai",
         { hand_in: handInAt("Classroom → Muzika", shiftDate(day, -60)) },
-        [mockStep("m10-a", "hand_in", "Įkelta į Classroom", "auto", 3)]),
+        [mockStep(tag + "11-a", "hand_in", "Įkelta į Classroom", "auto", 3)]),
     ];
   }
 
-  // variant: "1" a day at its start, "later" the same day with its own work
-  // done, "free" a day with no lessons of its own, "stale" a day last written
-  // long ago, "empty" a day with no plan. Sundays have no plan either.
-  // The week's earlier days count MOCK_EARLIER points.
+  function tickAll(lesson, nowIso) {
+    lesson.steps.forEach(function (s) {
+      if (s.state === "open") { s.state = "ticked"; s.ticked_at = nowIso; s.returned = false; }
+    });
+  }
+
+  // The stars the server would give for the mock (the week's earlier days
+  // count MOCK_EARLIER points and two passed days, Monday and the day before).
   var MOCK_EARLIER = 24;
+  function mockStars(lessons, day, nowMs) {
+    var st = starsOf({ lessons: lessons });
+    var mon = mondayOf(day);
+    var passed = [];
+    if (mon < day) passed.push(mon);
+    var prev = shiftDate(day, -1);
+    if (prev > mon) passed.push(prev);
+    if (st.passed) passed.push(day);
+    st.week = st.today + MOCK_EARLIER + 10 * (passed.length - (st.passed ? 1 : 0));
+    st.passed_days = passed;
+    st.old_week = oldWeekCount({ lessons: lessons }, day) + (mon < day ? 1 : 0);
+    return st;
+  }
+
+  // variant: "1" a day at its start; "later" its own work done (one old task
+  // left in the day); "end" the day's list done, more old work in the pool;
+  // "done" the pool empty too; "returned" a hand-in the evening check did not
+  // find, first; "stars" the stars screen; "free" no lessons of its own;
+  // "stale" last written long ago; "empty" no plan. Sundays have no plan.
   function mockDay(who, day, variant, nowMs) {
     var now = nowMs == null ? Date.now() : nowMs;
+    var nowIso = new Date(now).toISOString();
     var lessons = [];
     if (variant !== "empty" && parts(day).getUTCDay() !== 0) {
       lessons = mockLessons(who, day);
+      var own = lessons.filter(function (l) { return l.lane === "today"; });
       if (variant === "free") {
         lessons = lessons.filter(function (l) { return l.lane !== "today"; });
-      } else if (variant === "later") {
-        lessons.forEach(function (l) {
-          if (l.lane !== "today") return;
-          l.steps.forEach(function (s) {
-            s.state = s.confirm === "auto" ? "auto_done" : (s.confirm === "parent" ? "approved" : "ticked");
-            if (s.state === "approved") s.approved_at = new Date(now - 30 * 60 * 1000).toISOString();
-          });
-        });
+      } else if (variant === "later" || variant === "end" || variant === "done" || variant === "stars") {
+        own.forEach(function (l) { tickAll(l, nowIso); });
+      }
+      var pool = oldPool(lessons);
+      if (variant === "end" || variant === "stars") tickAll(pool[0], nowIso);
+      if (variant === "done") pool.forEach(function (l) { tickAll(l, nowIso); });
+      if (variant === "returned") {
+        var back = pool.filter(function (l) { return taskKind(l) === "handin"; })[0];
+        back.steps.forEach(function (s) { s.returned = true; });
       }
     }
     var p = progress(lessons);
-    var stars = starsOf({ lessons: lessons });
-    stars.week = stars.today + MOCK_EARLIER;
     return {
       learner: who, day: day, lessons: lessons,
       progress: { done: p.done, total: p.total }, waiting: p.waiting,
       updated_at: !lessons.length ? null
         : new Date(now - (variant === "stale" ? 60 : 2) * 60 * 60 * 1000).toISOString(),
-      stars: stars,
+      stars: mockStars(lessons, day, now),
       uploads: uploadsOf({ lessons: lessons, day: day }),
     };
   }
 
   global.PlanCore = {
     isoFromDate: isoFromDate, parseDate: parseDate, shiftDate: shiftDate,
-    shortDate: shortDate, dateLabel: dateLabel, plural: plural,
+    shortDate: shortDate, dateLabel: dateLabel, mondayOf: mondayOf, plural: plural,
     readParams: readParams, pageUrl: pageUrl,
     subjectLabel: subjectLabel, subjectIcon: subjectIcon, laneOf: laneOf,
-    lessonHeading: lessonHeading, safeLinks: safeLinks, linkButton: linkButton,
-    isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, sumPoints: sumPoints,
-    roundMinutes: roundMinutes, minutesText: minutesText,
-    lessonName: lessonName, stopWhat: stopWhat,
-    stops: stops, pickStop: pickStop, nextStop: nextStop,
-    laterOpen: laterOpen, waitingLine: waitingLine, dayMode: dayMode,
-    stepView: stepView, tapState: tapState, handInLine: handInLine,
-    starsOf: starsOf, starsAfter: starsAfter, starsPill: starsPill, rewardLine: rewardLine,
+    lessonHeading: lessonHeading, safeLinks: safeLinks,
+    isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, isReturned: isReturned,
+    lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
+    taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
+    oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
+    currentTask: currentTask, taskStates: taskStates, taskName: taskName,
+    duePill: duePill, noteLong: noteLong, taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
+    subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
+    starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
+    oldWeekCount: oldWeekCount, oldRow: oldRow,
+    stepsToTick: stepsToTick, replaceStep: replaceStep, tickSaved: tickSaved, readOutcome: readOutcome,
     approvable: approvable, approvalGroups: approvalGroups, earlierTitle: earlierTitle,
-    approvedOn: approvedOn, uploadsOf: uploadsOf, uploadRows: uploadRows,
-    replaceStep: replaceStep, progress: progress,
-    TAP_HOLD_MS: TAP_HOLD_MS, tapHeld: tapHeld, tapStart: tapStart, tapSaved: tapSaved,
-    tapFailed: tapFailed, readArrived: readArrived,
+    approvedOn: approvedOn, uploadsOf: uploadsOf, uploadRows: uploadRows, progress: progress,
     loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
     cleanSetupCode: cleanSetupCode,
-    isStale: isStale, refreshedLabel: refreshedLabel,
+    isStale: isStale, refreshedLabel: refreshedLabel, extraKey: extraKey, readExtra: readExtra,
     mockDay: mockDay,
   };
 })(typeof window !== "undefined" ? window : this);
