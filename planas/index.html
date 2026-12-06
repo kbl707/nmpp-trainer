@@ -17,35 +17,23 @@
 </head>
 <body>
 <div class="wrap">
-  <!-- Everything a child could press by mistake is up here: nothing is fixed
-       to the bottom edge. -->
-  <header class="head">
+  <!-- The child's header: the day's dots (back to the day's plan) and the
+       star counter. Nothing is fixed to the bottom edge. The other child,
+       another day, the sound and the parents' panel are in the address:
+       ?who=, ?date=, ?sound=0, #patvirtinti. -->
+  <header id="top" class="top">
     <h1 class="sr-only">Dienos planas</h1>
-    <div class="head-row">
-      <nav id="who-switch" class="switch" aria-label="Kieno planas">
-        <a id="who-h" href="?who=h"><span aria-hidden="true">👽 </span>H</a>
-        <a id="who-l" href="?who=l"><span aria-hidden="true">💍 </span>L</a>
-      </nav>
-      <span id="stars-pill" class="pill" hidden></span>
-      <span class="head-tools">
-        <button type="button" id="sound" class="icon-btn" aria-pressed="true" aria-label="Garsas"><span id="sound-mark" aria-hidden="true">🔊</span></button>
-        <button type="button" id="parents-toggle" class="lock-btn" aria-expanded="false" aria-controls="parents"><span aria-hidden="true">🔒 </span>Tėvams</button>
-      </span>
-    </div>
-    <div id="date-row" class="date-row">
-      <a id="prev" class="nav-btn" href="#" aria-label="Ankstesnė diena"><span aria-hidden="true">‹</span></a>
-      <div class="date">
-        <div id="date-label" class="date-label"></div>
-        <a id="today-link" class="today-link" href="#" hidden>Grįžti į šiandieną</a>
-      </div>
-      <a id="next" class="nav-btn" href="#" aria-label="Kita diena"><span aria-hidden="true">›</span></a>
-    </div>
+    <button type="button" id="dots" class="dots" aria-label="Dienos planas" hidden></button>
+    <button type="button" id="star-btn" class="star-btn" aria-label="Mano žvaigždutės" hidden><span aria-hidden="true">⭐ </span><span id="star-count"></span></button>
   </header>
 
-  <!-- „Tėvams“: approvals, uploads, points, undo. Opened by the lock button
-       or by #patvirtinti in the address. -->
+  <!-- „Tėvams“: approvals, uploads, points, undo. Opened by #patvirtinti in
+       the address; nothing on the child's screens leads here. -->
   <section id="parents" class="card parents" hidden aria-labelledby="parents-title">
-    <h2 id="parents-title">Tėvams</h2>
+    <div class="p-head">
+      <h2 id="parents-title">Tėvams</h2>
+      <button type="button" id="parents-close" class="btn small">Uždaryti</button>
+    </div>
 
     <div class="p-sec">
       <h3>Laukia patvirtinimo</h3>
@@ -128,7 +116,6 @@
     </form>
 
     <div id="notices"></div>
-    <ol id="path" class="path" aria-label="Dienos kelias" hidden></ol>
     <div id="day"></div>
   </main>
 </div>
