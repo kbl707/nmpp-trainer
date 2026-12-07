@@ -1194,7 +1194,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
 - **The day's plan** (at the start and after every task): the child's
   character sticker, „Šiandienos planas“ (and the date on another day), the
   tasks as a winding path of stops (subject sticker, subject — a trainer
-  „KBL treniruotė · subject“ — and title; „Iš anksčiau“ before an old one's
+  „KBL treniruotė · subject“ — with the lesson number when the lesson has
+  one, „Matematika · 61 pamoka“ (`PlanCore.pathName`), and title; „Iš
+  anksčiau“ before an old one's
   title; a done stop ticked, a skipped one „ne šiandien“), the last stop the
   day's star („+10 ⭐ už visą dieną“, lit when the day is passed), and one
   button: „Pradėti“ before the first task, „Toliau“ after.
