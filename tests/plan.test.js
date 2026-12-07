@@ -926,3 +926,74 @@ test("mockDay: the parents' view has a late row, one due today and a later one; 
   }
 });
 
+// ---- missed maths lessons lead the old work (brief ORDER-2-page) ----
+
+const HI = (due) => ({ hand_in: { where: "Classroom", due, state: "open" } });
+// a pool with a dated hand-in, an undated hand-in, an Eduka card, two `later`
+// maths lessons (server order 62 then 72) and a lesson of another main subject
+const orderPool = () => [
+  L("lt", "lietuviu", "lesson", "later", [step("o1", "child", "open")]),
+  L("hDue", "anglu", "test", "later", [step("o2", "auto", "open", { kind: "hand_in" })], HI("2026-12-05")),
+  L("m62", "matematika", "lesson", "later", [step("o3", "child", "open")]),
+  L("hNone", "gamta", "homework", "later", [step("o4", "auto", "open")], HI(null)),
+  L("edu", "anglu", "lesson", "later", [step("o5", "auto", "open")], { source: "eduka" }),
+  L("m72", "matematika", "lesson", "later", [step("o6", "child", "open")]),
+  L("own", "gamta", "lesson", "today", [step("o7", "child", "open")]),
+];
+
+test("order: the in-order list is maths", () => {
+  eq(C.IN_ORDER_SUBJECTS, ["matematika"]);
+});
+
+test("order: later maths lessons lead the pool in server order, the rest as before", () => {
+  const ls = orderPool();
+  eq(C.oldPool(ls).map((l) => l.id), ["m62", "m72", "hDue", "hNone", "edu", "lt"]);
+  eq(ls.map(C.oldRank), [2, 0, -1, 1, 1, -1, 3]);
+  // the server's order holds inside the rank: 72 sent first leads
+  const swapped = [ls[5], ls[0], ls[1], ls[2], ls[3], ls[4]];
+  eq(C.oldPool(swapped).map((l) => l.id), ["m72", "m62", "hDue", "hNone", "edu", "lt"]);
+});
+
+test("order: a maths hand-in and a maths Eduka card keep their ranks", () => {
+  const ls = [
+    L("mEdu", "matematika", "lesson", "later", [step("e1", "auto", "open")], { source: "eduka" }),
+    L("mHandDue", "matematika", "homework", "later", [step("e2", "auto", "open", { kind: "hand_in" })], HI("2026-12-04")),
+    L("mHandStep", "matematika", "test", "later", [step("e3", "auto", "open", { kind: "hand_in" })]),
+    L("m62", "matematika", "lesson", "later", [step("e4", "child", "open")]),
+  ];
+  eq(ls.map(C.oldRank), [1, 0, 1, -1]);
+  eq(C.oldPool(ls).map((l) => l.id), ["m62", "mHandDue", "mEdu", "mHandStep"]);
+  // a maths lesson that is not `later` is not ranked first
+  assert.strictEqual(C.oldRank(L("mt", "matematika", "lesson", "today", [])), 2);
+});
+
+test("order: the day's old task is the first maths lesson, one press gives the second", () => {
+  const ls = orderPool();
+  const ts = C.dayTasks(ls, DAYX, 0);
+  eq(ids(ts), ["own", "m62"]);
+  assert.strictEqual(C.nextOld(ls, ts).id, "m72");
+  const ts1 = C.dayTasks(ls, DAYX, 1);
+  eq(ids(ts1), ["own", "m62", "m72"]);
+  assert.strictEqual(C.nextOld(ls, ts1).id, "hDue");
+});
+
+test("order: a put-off maths lesson keeps its place, the button gives the next", () => {
+  const ls = orderPool();
+  const S = { extra: 0, putOff: { m62: true } };
+  const tasks = () => C.dayTasks(ls, DAYX, S.extra, S.putOff);
+  eq(ids(tasks()), ["own", "m62"]);
+  const ts = tasks();
+  assert.strictEqual(C.nextOld(ls, ts).id, "m72");
+  S.extra = Math.min(99, Math.max(S.extra + 1, ts.filter((t) => t.old).length));
+  eq(ids(tasks()), ["own", "m62", "m72"]);
+  eq(plain(C.taskStates(tasks(), { m62: true })), ["now", "skip", "next"]);
+  assert.strictEqual(C.nextOld(ls, tasks()).id, "hDue");
+});
+
+test("order: a pool with no later maths lesson is ordered exactly as before", () => {
+  const ls = orderPool().filter((l) => l.id !== "m62" && l.id !== "m72");
+  eq(C.oldPool(ls).map((l) => l.id), ["hDue", "hNone", "edu", "lt"]);
+  eq(ls.map(C.oldRank), [2, 0, 1, 1, 3]);
+  eq(C.oldPool(pday()).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
+});
+

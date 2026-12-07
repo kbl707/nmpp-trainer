@@ -38,6 +38,8 @@
   var LINK_KINDS = ["video", "pdf", "doc", "post", "other"];
   var LANES = ["today", "later", "parent"];
   var MAIN_SUBJECTS = ["lietuviu", "matematika", "anglu"];
+  // Subjects taught in lesson order: their missed lessons lead the old work.
+  var IN_ORDER_SUBJECTS = ["matematika"];
   var CLASSROOM_TODO = "https://classroom.google.com/a/not-turned-in/all";
   var DAY_BONUS = 10; // only for the mock and for an older server; the server's own is in plan_day
   var STALE_MS = 36 * 60 * 60 * 1000;
@@ -268,10 +270,13 @@
 
   // ---- the old-work pool ----
 
-  // 0: a hand-in with a date; 1: a hand-in without one, or an Eduka task;
-  // 2: Lithuanian, maths, English; 3: the rest.
+  // -1: a `later` lesson (not a hand-in, not an Eduka task) of an in-order
+  // subject; 0: a hand-in with a date; 1: a hand-in without one, or an Eduka
+  // task; 2: Lithuanian, maths, English; 3: the rest.
   function oldRank(lesson) {
-    var hand = taskKind(lesson) === "handin";
+    var kind = taskKind(lesson);
+    if (kind === "lesson" && laneOf(lesson) === "later" && IN_ORDER_SUBJECTS.indexOf(lesson.subject) >= 0) return -1;
+    var hand = kind === "handin";
     var h = lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
     if (hand && h && parseDate(h.due)) return 0;
     if (hand || lesson.source === "eduka") return 1;
@@ -279,8 +284,10 @@
     return 3;
   }
 
-  // The `later` lessons with an open step, ranked: hand-ins with a date, the
-  // most recent date first; then ranks 1–3, each in the server's order.
+  // The `later` lessons with an open step, ranked: missed lessons of an
+  // in-order subject (rank -1, the server's order, which is lesson order);
+  // hand-ins with a date, the most recent date first; then ranks 1–3, each in
+  // the server's order.
   function oldPool(lessons) {
     var list = [];
     (lessons || []).forEach(function (l, i) {
@@ -951,7 +958,7 @@
     isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, isReturned: isReturned,
     lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
-    oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
+    IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
     currentTask: currentTask, taskStates: taskStates, taskName: taskName,
     duePill: duePill, noteLong: noteLong, taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
