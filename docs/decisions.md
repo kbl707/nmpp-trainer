@@ -408,3 +408,13 @@ it"), for maths only:
 Known limit: the builder reads lesson posts of last week, this week and next
 week only; a maths lesson left unfinished for longer drops out of the queue.
 
+
+**Amendment 2026-12-07 (operator, eighth) — the lesson number in the day's
+path.** After the seventh amendment went live the operator could not see the
+change: the day's path names a stop by subject and lesson title only, so
+lesson 61 in place of lesson 72 looked the same. Proposed by the advisor,
+accepted ("add the lesson number to the path"):
+- A stop of the day's path that has a lesson number shows it next to the
+  subject, the way the task screen does: „Matematika · 61 pamoka“. All
+  subjects, the day's own work and the old work alike.
+- A stop without a number stays as it is. Nothing else on the path changes.
