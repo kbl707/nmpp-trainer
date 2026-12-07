@@ -1183,9 +1183,13 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   press is one more place, and a place taken by a put-off task is not handed
   out again. `parent` lessons are never shown to the child.
 - **The old pool** (`PlanCore.oldPool`): the `later` lessons with an open
-  step, ranked: a hand-in with a date, the most recent first; a hand-in with
-  no date or an Eduka task; `lietuviu`, `matematika`, `anglu`; the rest.
-  Inside the last three ranks the server's order stays. The child never sees
+  step, ranked: first a missed lesson of an in-order subject
+  (`IN_ORDER_SUBJECTS`, today `matematika`: a `later` card that is not a
+  hand-in and not an Eduka task), in the server's order, which the builder
+  sends in lesson order; then a hand-in with a date, the most recent first; a
+  hand-in with no date or an Eduka task (a maths one too); `lietuviu`,
+  `matematika`, `anglu`; the rest. Inside every rank but the hand-ins with a
+  date the server's order stays. The child never sees
   the pool or its size.
 - **The day's plan** (at the start and after every task): the child's
   character sticker, „Šiandienos planas“ (and the date on another day), the
