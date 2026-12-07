@@ -162,6 +162,36 @@ test("lessonHeading: subject name, lesson number, kind tag", () => {
   assert.strictEqual(C.lessonHeading({ kind: "homework" }).tag, "Namų darbai");
 });
 
+test("pathName: a lesson with a number shows it next to the subject", () => {
+  assert.strictEqual(C.pathName({ subject: "matematika", kind: "lesson", lesson_no: "61" }), "Matematika · 61 pamoka");
+  assert.strictEqual(C.pathName({ subject: "matematika", kind: "lesson", lesson_no: 72 }), "Matematika · 72 pamoka");
+  assert.strictEqual(C.pathName({ subject: "visuomene", kind: "lesson", lesson_no: " 123 " }),
+    "Visuomeninis ugdymas · 123 pamoka");
+});
+
+test("pathName: a lesson without a number is the task's name", () => {
+  assert.strictEqual(C.pathName({ subject: "gamta", kind: "lesson", lesson_no: "" }), "Gamtos mokslai");
+  assert.strictEqual(C.pathName({ subject: "anglu", kind: "test", lesson_no: null }), "Anglų kalba");
+  assert.strictEqual(C.pathName({ subject: "lietuviu", kind: "homework" }), "Lietuvių kalba");
+});
+
+test("pathName: a number given as text stays as given", () => {
+  assert.strictEqual(C.pathName({ subject: "šachmatai", kind: "extra", lesson_no: "3 skyrius" }), "Šachmatai · 3 skyrius");
+  assert.strictEqual(C.pathName({ subject: "matematika", kind: "lesson", lesson_no: "58–59" }), "Matematika · 58–59");
+});
+
+test("pathName: a trainer card is „KBL treniruotė · subject“", () => {
+  assert.strictEqual(C.pathName({ subject: "matematika", kind: "trainer", lesson_no: "" }), "KBL treniruotė · Matematika");
+});
+
+test("pathName: an unknown or missing subject is „Kita“; a missing lesson too", () => {
+  assert.strictEqual(C.pathName({ subject: "kita", kind: "lesson", lesson_no: "4" }), "Kita · 4 pamoka");
+  assert.strictEqual(C.pathName({ kind: "lesson", lesson_no: null }), "Kita");
+  assert.strictEqual(C.pathName({ subject: "", kind: "lesson" }), "Kita");
+  assert.strictEqual(C.pathName(null), "Kita");
+  assert.strictEqual(C.pathName(undefined), "Kita");
+});
+
 // ---- answers from the server ----
 
 test("loginOutcome: token, locked, anything else is a wrong code", () => {

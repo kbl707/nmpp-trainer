@@ -385,7 +385,7 @@
       if (st === "done") ring.appendChild(hidden(el("b", "dok", "✓")));
       li.appendChild(ring);
       var lab = el("span", "dlab");
-      lab.appendChild(el("b", null, C.taskName(t.lesson)));
+      lab.appendChild(el("b", null, C.pathName(t.lesson)));
       var sub = st === "skip" ? "ne šiandien" : (t.old ? "Iš anksčiau · " : "") + (t.lesson.title || "");
       lab.appendChild(el("i", null, sub));
       if (st === "done") lab.appendChild(el("span", "sr-only", ", padaryta"));

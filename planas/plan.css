@@ -570,7 +570,11 @@ details.old[open] > summary::before { content: "▾"; }
   .wrap { padding: 12px 14px 40px; }
   .dbtn, body.who-l .dbtn { min-width: 0; width: 100%; }
   .dbtn.sec { width: auto; }
-  .dlab i { white-space: normal; }
+  /* a stop's bold line with its lesson number may take two lines here: the
+     label is set tighter, L's bold line a step smaller, and the title keeps
+     to one line, so the stop stays inside its row (--rh) */
+  .dlab { line-height: 1.2; }
+  body.who-l .dlab b { font-size: 20px; }
 }
 
 /* 1280 × 800 and other short screens: a little less air */

@@ -371,6 +371,13 @@
     return lesson && lesson.kind === "trainer" ? "KBL treniruotė · " + subject : subject;
   }
 
+  // A stop's name on the day's path: the task's name and, when the lesson has
+  // one, its number („Matematika · 61 pamoka“).
+  function pathName(lesson) {
+    var number = lesson ? lessonHeading(lesson).number : "";
+    return number ? taskName(lesson) + " · " + number : taskName(lesson);
+  }
+
   // The due date as a pill: „iki šiandien“, „iki rytojaus“, „iki gruodžio 7
   // d.“; nothing without a date or once it is past (no overdue dates for the
   // child).
@@ -959,7 +966,7 @@
     lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
     IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
-    currentTask: currentTask, taskStates: taskStates, taskName: taskName,
+    currentTask: currentTask, taskStates: taskStates, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
