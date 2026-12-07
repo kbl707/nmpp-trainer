@@ -386,3 +386,25 @@ saw it while the children used the page: H got an old task, pressed „Ne
   order.
 - For the day's own tasks „Ne šiandien“ stays as it was: for the visit only
   (fourth amendment).
+
+**Amendment 2026-12-07 (operator, seventh) — maths in lesson order.** On the
+first school day with the page the operator saw that H's plan gave him maths
+lesson 72 while lessons 61 and 62 were still not done: "he does not know how
+to do exercises in 72 because he lack some theoretical knowledge". The plan
+put every day's newest lesson first and kept the missed ones in the old work,
+one a day behind every hand-in. Proposed by the advisor, accepted ("Yes, build
+it"), for maths only:
+- A day's maths stop is the oldest maths lesson not finished, never a newer
+  one while an older one is open. The day's own lesson waits in the old work.
+- Once a maths lesson is begun on a day, it stays that day's stop; later runs
+  of the builder the same day do not put another one in its place.
+- In the old work, missed maths lessons come first, in lesson order, before
+  the hand-ins; so the day's one old task and „Dar vienas senas darbas“ give
+  the next maths lesson while a child is behind.
+- Lithuanian stays as it is: it is attended live, the day's lesson is the
+  live one. Other subjects stay as they are.
+- H's revision lesson 58–59 for a test already handed in is taken out of the
+  queue (hide list), so he starts at 61.
+Known limit: the builder reads lesson posts of last week, this week and next
+week only; a maths lesson left unfinished for longer drops out of the queue.
+

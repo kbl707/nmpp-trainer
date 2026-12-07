@@ -108,7 +108,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   and a coloured label for late work, and confirmed work leaves the upload
   list (2026-12-06, fifth amendment); old work put off with „Ne šiandien“ is
   not offered again that day and the button opens the next one (2026-12-06,
-  sixth amendment)
+  sixth amendment); maths goes in lesson order: the day's maths stop is the
+  oldest unfinished lesson and missed maths lessons lead the old work
+  (2026-12-07, seventh amendment)
 
 ## Open items
 | Item | Owner | Due | Where |
