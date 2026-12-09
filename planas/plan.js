@@ -7,9 +7,9 @@
 //   * family code: the #family-code field until „Atidaryti planą“ is pressed;
 //     then one local variable for the plan_login call. The field is emptied
 //     before the call is sent.
-//   * parent code: the #parent-code field until „Patvirtinti pažymėtus“ or an
-//     „Atšaukti“ is pressed; then one local variable for the plan_approve or
-//     plan_reopen call. The field is emptied before the call is sent, whatever
+//   * parent code: the #parent-code field until „Patvirtinti pažymėtus“, an
+//     „Atšaukti“ or a „Grąžinti“ is pressed; then one local variable for the
+//     plan_approve, plan_reopen or plan_return call. The field is emptied before the call is sent, whatever
 //     the answer. A code typed and not sent is emptied too when the panel
 //     closes, the tab is hidden or left, and on the way back to the
 //     family-code form.
@@ -224,7 +224,7 @@
       plan_tick: function (b) {
         var s = find(b.p_step);
         if (!s) return { error: "not_found" };
-        if (b.p_on && s.state === "open") { s.state = "ticked"; s.ticked_at = new Date().toISOString(); s.returned = false; }
+        if (b.p_on && s.state === "open") { s.state = "ticked"; s.ticked_at = new Date().toISOString(); s.returned = false; s.returned_by = null; }
         else if (!b.p_on && s.state === "ticked") { s.state = "open"; s.ticked_at = null; }
         var out = copy(s);
         out.day_passed = stars().passed;
@@ -252,6 +252,17 @@
         s.state = "open";
         s.approved_at = null;
         return { ok: true, reopened: 1 };
+      },
+      plan_return: function (b) {
+        var err = codeError(b.p_parent);
+        if (err) return err;
+        var s = find(b.p_step);
+        if (!s || s.state !== "ticked" || (s.confirm !== "child" && s.confirm !== "parent")) return { ok: true, returned: 0 };
+        s.state = "open";
+        s.ticked_at = null;
+        s.returned = true;
+        s.returned_by = "parent";
+        return { ok: true, returned: 1 };
       },
       plan_setup: function (b) {
         var code = String(b.p_setup).trim().toLowerCase();
@@ -379,17 +390,30 @@
     list.appendChild(pathSvg(ts.length + 1));
     ts.forEach(function (t, i) {
       var st = states[i];
+      var info = C.stopInfo(t, st);
       var li = el("li", "dstop " + st + (i % 2 ? " odd" : ""));
+      // a stop whose task is not done is one button (ring and label) that
+      // opens that task: any order, the path's order is only the suggestion
+      var hit = li;
+      if (info.opens) {
+        hit = el("button", "dgo");
+        hit.type = "button";
+        hit.setAttribute("aria-label", info.label);
+        hit.addEventListener("click", function () {
+          if (st === "skip") takeBack(t.id); // put off on this visit: taken back first
+          go("task", t.id);
+        });
+        li.appendChild(hit);
+      }
       var ring = el("span", "dring");
       ring.appendChild(sticker(C.subjectSticker(t.lesson.subject), "ring"));
       if (st === "done") ring.appendChild(hidden(el("b", "dok", "✓")));
-      li.appendChild(ring);
+      hit.appendChild(ring);
       var lab = el("span", "dlab");
-      lab.appendChild(el("b", null, C.pathName(t.lesson)));
-      var sub = st === "skip" ? "ne šiandien" : (t.old ? "Iš anksčiau · " : "") + (t.lesson.title || "");
-      lab.appendChild(el("i", null, sub));
+      lab.appendChild(el("b", null, info.name));
+      lab.appendChild(el("i", null, info.sub));
       if (st === "done") lab.appendChild(el("span", "sr-only", ", padaryta"));
-      li.appendChild(lab);
+      hit.appendChild(lab);
       list.appendChild(li);
     });
     var fin = el("li", "dstop fin" + (ts.length % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
@@ -470,6 +494,13 @@
 
   var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir paspausk dar kartą.";
 
+  // The task's main link was opened (the main button or the title): the next
+  // press is „Padariau“ / „Įkėliau“ (after the link has opened).
+  function markOpened(task) {
+    S.opened[task.id] = true;
+    setTimeout(function () { hold(); render(); }, 0);
+  }
+
   function actButton(task, act) {
     var b;
     if (act.act === "open") {
@@ -477,11 +508,7 @@
       b.href = act.url;
       b.target = "_blank";
       b.rel = "noopener";
-      // the next press is „Padariau“ / „Įkėliau“ (after the link has opened)
-      b.addEventListener("click", function () {
-        S.opened[task.id] = true;
-        setTimeout(function () { hold(); render(); }, 0);
-      });
+      b.addEventListener("click", function () { markOpened(task); });
       return b;
     }
     b = el("button", act.act === "skip" ? "dbtn sec" : "dbtn", act.text);
@@ -503,9 +530,21 @@
     stage.appendChild(meta);
     var head = el("div", "dhead");
     head.appendChild(sticker(v.returned ? C.characterSticker(P.who, "back") : C.subjectSticker(task.lesson.subject), "big"));
-    head.appendChild(el("h1", "qtitle", v.title));
+    var h1 = el("h1", "qtitle");
+    if (v.titleUrl) {
+      // the title opens the main link too, and counts as opened the same way
+      var tl = el("a", "qtitle-link", v.title);
+      tl.href = v.titleUrl;
+      tl.target = "_blank";
+      tl.rel = "noopener";
+      tl.addEventListener("click", function () { markOpened(task); });
+      h1.appendChild(tl);
+    } else {
+      h1.textContent = v.title;
+    }
+    head.appendChild(h1);
     stage.appendChild(head);
-    if (v.returned) stage.appendChild(el("p", "qdo", "Classroom dar nemato tavo darbo. Įkelk dar kartą."));
+    if (v.back) stage.appendChild(el("p", "qdo", v.back));
     if (v.steps.length > 1) {
       var ol = el("ol", "dlist");
       v.steps.forEach(function (s) { ol.appendChild(el("li", "qdo", s)); });
@@ -718,6 +757,18 @@
     return span;
   }
 
+  // A row's link to its lesson („Atidaryti Classroom“ for a post link,
+  // „Atidaryti pamoką“ otherwise), or null. It always stands outside the
+  // row's <label>, so opening it never changes a checkbox.
+  function rowLinkEl(link) {
+    if (!link) return null;
+    var a = el("a", "plink", C.rowLinkText(link));
+    a.href = link.url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
+
   // „H“ / „L“ at the top of the panel: the other child's panel for the same
   // day. Only `who` in the address changes; the page loads again, so nothing
   // typed into the parent-code field survives.
@@ -750,17 +801,28 @@
     function checkRows(ul, list) {
       ul.textContent = "";
       list.forEach(function (row) {
-        var li = el("li");
+        var li = el("li", "crow");
         var label = el("label");
         var box = el("input");
         box.type = "checkbox";
         box.checked = isSelected(row);
         box.addEventListener("change", function () { S.sel[row.id] = box.checked; });
         label.appendChild(box);
-        label.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points +
-          " · " + (row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai"),
-          row.due ? C.dueLabel(row.due, today) : null));
+        label.appendChild(line(row.label, C.rowSmall(row), row.due ? C.dueLabel(row.due, today) : null));
         li.appendChild(label);
+        var acts = el("span", "row-acts");
+        var a = rowLinkEl(row.link);
+        if (a) acts.appendChild(a);
+        if (row.ticked) {
+          // „Grąžinti“: give a step the child marked back to the child
+          var back = el("button", "btn small", "Grąžinti");
+          back.type = "button";
+          back.disabled = S.busy;
+          back.setAttribute("aria-label", "Grąžinti vaikui: " + row.label);
+          back.addEventListener("click", function () { onGiveBack(row.id); });
+          acts.appendChild(back);
+        }
+        if (acts.firstChild) li.appendChild(acts);
         ul.appendChild(li);
       });
     }
@@ -775,10 +837,12 @@
     $("approve-go").disabled = S.busy;
 
     // Įkelti į Classroom
-    var up = C.uploadRows(C.uploadsOf(S.data), today);
+    var up = C.uploadRows(C.uploadsOf(S.data), today, lessons);
     function uploadLine(u) {
-      var li = el("li", u.late ? "late" : null);
+      var li = el("li", "with-btn" + (u.late ? " late" : ""));
       li.appendChild(line(u.subject + " · " + u.title, u.where, { text: u.when, tone: u.tone }));
+      var a = rowLinkEl(u.link);
+      if (a) li.appendChild(a);
       return li;
     }
     var ul = $("uploads-list");
@@ -805,7 +869,9 @@
     if (!approved.length) al.appendChild(el("li", "none", "Šiandien dar nieko nepatvirtinta."));
     approved.forEach(function (row) {
       var li = el("li", "with-btn");
-      li.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points));
+      li.appendChild(line(row.label, C.rowSmall(row)));
+      var a = rowLinkEl(row.link);
+      if (a) li.appendChild(a);
       var b = el("button", "btn small", "Atšaukti");
       b.type = "button";
       b.disabled = S.busy;
@@ -845,6 +911,7 @@
     if (S.busy) return;
     var code = takeCode(); // the field never keeps the code past this press
     msg("reopen-msg", "");
+    msg("return-msg", "");
     var ids = C.approvable(S.data ? S.data.lessons : []).filter(isSelected)
       .map(function (r) { return r.id; });
     if (!ids.length) { msg("approve-msg", "Pažymėkite bent vieną žingsnį.", "calm"); return; }
@@ -873,6 +940,7 @@
     if (S.busy) return;
     var code = takeCode(); // the field never keeps the code past this press
     msg("approve-msg", "");
+    msg("return-msg", "");
     if (!code.trim()) { msg("reopen-msg", "Įveskite tėvų kodą laukelyje viršuje.", "calm"); $("parent-code").focus(); return; }
 
     S.busy = true;
@@ -893,11 +961,42 @@
     code = null;
   }
 
+  // „Grąžinti“: plan_return with the code from the field (emptied at once).
+  // The step is open again and the child sees it first with the parents'
+  // line; the message stands under the list it belongs to.
+  function onGiveBack(id) {
+    if (S.busy) return;
+    var code = takeCode(); // the field never keeps the code past this press
+    msg("approve-msg", "");
+    msg("reopen-msg", "");
+    if (!code.trim()) { msg("return-msg", "Įveskite tėvų kodą laukelyje žemiau.", "calm"); $("parent-code").focus(); return; }
+
+    S.busy = true;
+    msg("return-msg", "Grąžinama…");
+    renderParents();
+    call("plan_return", { p_token: getToken(), p_parent: code, p_step: id }).then(function (res) {
+      S.busy = false;
+      if (codeAnswer(res, function (r) { return r.returned ? "Grąžinta vaikui." : "Šis žingsnis jau nebuvo pažymėtas."; },
+        "Nepavyko grąžinti. Pabandykite dar kartą.", "return-msg")) {
+        delete S.sel[id];
+        load();
+      }
+      renderParents();
+    }).catch(function () {
+      // also a database without plan_return yet: the same calm line
+      S.busy = false;
+      msg("return-msg", "Nepavyko grąžinti. Patikrinkite internetą ir pabandykite dar kartą.", "calm");
+      renderParents();
+    });
+    code = null;
+  }
+
   function closePanel() {
     S.panelOpen = false;
     clearParentCode();
     msg("approve-msg", "");
     msg("reopen-msg", "");
+    msg("return-msg", "");
     if (location.hash === "#patvirtinti" && window.history && history.replaceState) {
       history.replaceState(null, "", location.pathname + location.search);
     }

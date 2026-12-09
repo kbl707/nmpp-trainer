@@ -131,6 +131,16 @@ body.who-l .stage { min-height: 380px; }
 .dhead .qtitle { padding-top: 6px; }
 
 .qtitle { font-size: var(--title); line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; }
+/* a title that opens the task's main link: tappable, without shouting */
+.qtitle-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+  border-radius: 6px;
+}
+.qtitle-link:active { text-decoration-color: var(--accent); }
 .qmeta { color: var(--soft); font-size: 16px; margin: 0 0 12px; }
 body.who-l .qmeta { font-size: 18px; }
 .qdue {
@@ -306,6 +316,26 @@ body.who-l .dbtn { font-size: 21px; min-width: 300px; }
   height: var(--rh);
 }
 .dstop.odd { padding-left: 44px; }
+/* a stop that opens its task: the whole stop (ring and label) is one button,
+   as high as the row (--rh, never under --ctl) */
+.dgo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  min-height: var(--ctl);
+  margin: 0;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dgo:focus-visible { outline-offset: 4px; }
 .dring {
   position: relative;
   flex: none;
@@ -322,7 +352,8 @@ body.who-l .dbtn { font-size: 21px; min-width: 300px; }
 .dring .stk { width: 76%; height: 76%; }
 .dring .stk-emoji { font-size: calc(var(--ring) * 0.46); }
 .dstop.now .dring { border-color: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
-.dstop.next .dring .stk,
+/* the other open stops in full colour (they open too); „ne šiandien“ quieter */
+.dstop.next .dring { border-color: var(--line); }
 .dstop.skip .dring .stk { opacity: 0.5; filter: grayscale(0.7); }
 .dstop.done .dring { border-color: var(--success); }
 .dok {
@@ -343,6 +374,7 @@ body.who-l .dbtn { font-size: 21px; min-width: 300px; }
 .dlab b { font-size: 19px; }
 .dlab i { font-style: normal; color: var(--soft); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dstop:not(.now) .dlab b { font-weight: 400; color: var(--muted); }
+.dstop.next .dlab b { color: var(--ink); }
 .dstop.fin .dring { border-style: dashed; border-color: var(--star); }
 .dstop.fin.got .dring { border-style: solid; background: #fff6cf; }
 body.who-l .dlab b { font-size: 22px; }
@@ -481,6 +513,8 @@ a.btn {
 .msg { margin-top: 10px; font-weight: 700; min-height: 1.5em; }
 .msg.ok { color: var(--success); }
 .msg.calm { color: var(--wait); }
+/* „Grąžinti“'s message under its list: no room taken while it is empty */
+#return-msg:empty { min-height: 0; margin: 0; }
 
 .gate { padding-bottom: 16px; }
 .gate h2 { font-size: 1.15em; }
@@ -547,8 +581,27 @@ a.btn {
 
 .line-list { margin-top: 6px; }
 .line-list li { padding: 8px 0; }
-.line-list li.with-btn { display: flex; align-items: center; gap: 12px; }
-.line-text { flex: 1; min-width: 0; }
+.line-list li.with-btn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.line-text { flex: 1 1 200px; min-width: 0; }
+
+/* a row of „Laukia patvirtinimo“: the label (checkbox and text), then its
+   link and „Grąžinti“ outside the label; on a narrow screen they go under
+   the text */
+.check-list li.crow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.check-list li.crow > label { flex: 1 1 240px; min-width: 0; }
+.row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-bottom: 4px; }
+
+/* a parents' row's link to its lesson: small, beside the text */
+.plink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-underline-offset: 3px;
+}
 .line-text small { display: block; font-size: 15px; color: var(--muted); }
 .line-list .none { color: var(--muted); }
 
@@ -575,6 +628,8 @@ details.old[open] > summary::before { content: "▾"; }
      to one line, so the stop stays inside its row (--rh) */
   .dlab { line-height: 1.2; }
   body.who-l .dlab b { font-size: 20px; }
+  /* under the row's text, in line with it (past the checkbox) */
+  .row-acts { margin-left: 40px; }
 }
 
 /* 1280 × 800 and other short screens: a little less air */

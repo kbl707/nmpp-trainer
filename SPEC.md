@@ -940,8 +940,10 @@ Lithuanian at home, from one page per day. This section covers the database,
 the server functions with the two codes, and the page: the first piece (brief
 `PLAN-1-tracer`), the redesign for the children (third amendment of decision
 #14, brief `PLAN-3-page`), the page of one task a screen with returned work
-and the held day bonus (fourth amendment, brief `PLAN-6-page`) and the
-parents' view of its own (fifth amendment, brief `PLAN-9-parents-view`). The builder
+and the held day bonus (fourth amendment, brief `PLAN-6-page`), the
+parents' view of its own (fifth amendment, brief `PLAN-9-parents-view`) and
+„Grąžinti“, the parents' rows with the lesson number and link, and stops and
+titles that open (ninth amendment, brief `USE-1-give-back-any-order`). The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 `PLAN-8`).
 
@@ -963,7 +965,9 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   one old task; for the parents' view also two `parent`-lane hand-ins, one
   due on the viewed day and one whose steps are all confirmed). Other variants: `mock=later` the day's own work done, the old
   task next; `mock=free` no lessons of its own; `mock=returned` a returned
-  hand-in first; `mock=end` the end of the day with more old work in the pool;
+  hand-in first; `mock=back` the day's maths lesson marked done with its
+  workbook step given back by a parent, first (and its other step still to
+  approve or give back in the parents' view); `mock=end` the end of the day with more old work in the pool;
   `mock=done` the end with the pool empty; `mock=stars` passed days and old
   work for the stars screen; `mock=empty` and `mock=stale` those states. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out;
@@ -992,7 +996,7 @@ is readable or writable with the anon key (§6 does not apply to them).
 | `plan_devices` | sha256 of each device token, a label, last seen, `revoked` |
 | `plan_attempts` | one row per code check: `kind` (`setup`/`family`/`parent`), `ok` (true, false, or null = refused while locked); rows older than 7 days are deleted by the next check |
 | `plan_lessons` | a card of one learner's day: `subject`, `kind` (`lesson`/`test`/`homework`/`trainer`/`extra`), `ext_key` (the reader's key, unique per learner), `lesson_no`, `title`, `note`, `hand_in`, `sort`, `source`, `lane` (`today`/`later`/`parent`, default `today`), `minutes` (0–240 or null), `updated_at` |
-| `plan_steps` | a step of a lesson: `step_key`, `kind`, `label`, `confirm` (`auto`/`child`/`parent`), `points` (0–50), `state` (`open`/`ticked`/`approved`/`auto_done`), `ticked_at`, `approved_at`, `returned_at` (set when a reader sent the step back), `bonus_day` (the day whose ten it holds, below) |
+| `plan_steps` | a step of a lesson: `step_key`, `kind`, `label`, `confirm` (`auto`/`child`/`parent`), `points` (0–50), `state` (`open`/`ticked`/`approved`/`auto_done`), `ticked_at`, `approved_at`, `returned_at` (set when a reader or a parent sent the step back), `parent_returned_at` (set when a parent gave it back, `plan_return`), `bonus_day` (the day whose ten it holds, below) |
 | `plan_links` | a material link of a lesson: `label`, `url` (https only), `kind` (`video`/`pdf`/`doc`/`post`/`other`) |
 | `plan_points` | the ledger for version two: one row per approved step |
 | `plan_days` | `(learner, day, passed_at)`: the days whose own work was finished |
@@ -1038,6 +1042,16 @@ by then. A return of a `later` or `parent` step, or on a day that was not
 passed, holds no day's ten. A held day is not passed (`stars.passed` false, no
 ten in `today` or `week`, not in `passed_days`).
 
+**Given back by a parent** (ninth amendment): `plan_return` (14.4) does the
+same to a `ticked` `child` or `parent` step — back to `open`, `ticked_at`
+null, `returned_at` now, `bonus_day` set once to the lesson's stored day when
+its stored lane is `today` — and also sets `parent_returned_at` = now; the
+day is synced. So the stars follow the same rule: the step's points go back
+to waiting, never more, and a passed day's ten are held until the step is
+ticked again (and so on, as above). A step reads `returned_by: "parent"` while
+it is open and `parent_returned_at >= returned_at`; a later return by a reader
+moves `returned_at` forward, and it reads `"reader"` again.
+
 **Points (stars)**: a step's points count once it is not `open`. The day bonus
 is 10, set in one place (`plan_day`). `today` = those points over the lessons of
 the day, plus the bonus if the day has a `plan_days` row and is not held;
@@ -1055,8 +1069,9 @@ points.
   `plan_login` answers with a random token (48 hex characters), stored in the
   database only as its sha256. A device is cut off by setting
   `plan_devices.revoked`.
-- **Parent code**: approves steps and undoes an approval. Sent with every
-  `plan_approve` / `plan_reopen` call, together with the device token.
+- **Parent code**: approves steps, undoes an approval and gives a marked step
+  back. Sent with every `plan_approve` / `plan_reopen` / `plan_return` call,
+  together with the device token.
 - Both are stored only as `crypt(code, gen_salt('bf'))`. Codes are compared
   without leading and trailing spaces. At least 6 characters each, and the two
   must differ.
@@ -1088,8 +1103,8 @@ Where a code or the token is held by the page (the same list is at the top of
 |---|---|---|
 | family code | the `#family-code` field | „Atidaryti planą“ is pressed: the field is emptied before the call is sent |
 | family code | one local variable in the submit handler | the `plan_login` call is sent |
-| parent code | the `#parent-code` field in the parents' panel | „Patvirtinti pažymėtus“ or an „Atšaukti“ is pressed: the field is emptied before the call is sent, whatever the answer; a code typed and not sent is emptied when the panel closes, the tab is hidden or left, and on the way back to the family-code form |
-| parent code | one local variable in the approve or undo handler | the `plan_approve` or `plan_reopen` call is sent |
+| parent code | the `#parent-code` field in the parents' panel | „Patvirtinti pažymėtus“, an „Atšaukti“ or a „Grąžinti“ is pressed: the field is emptied before the call is sent, whatever the answer; a code typed and not sent is emptied when the panel closes, the tab is hidden or left, and on the way back to the family-code form |
+| parent code | one local variable in the approve, undo or give-back handler | the `plan_approve`, `plan_reopen` or `plan_return` call is sent |
 | setup code, new family code, new parent code | the five `#setup-…` fields (only at `#setup`) | „Nustatyti kodus“ is pressed: every field is emptied before the call is sent, whatever the answer |
 | the same three | one local array in the submit handler | the `plan_setup` call is sent |
 | device token | `localStorage["plan:token"]` | the server answers `{"error":"auth"}`, or `plan_setup` answers `ok` on this device (then it is removed) |
@@ -1110,7 +1125,7 @@ earlier `plan:sound` key is no longer read or written.)
 All `security definer` with an explicit `search_path`; execute is revoked from
 `public`, then granted as listed. Migrations: `supabase/migrations/2026-12-04-plan.sql`,
 then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
-`2026-12-06-plan-4-uploads.sql`.
+`2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1120,8 +1135,9 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 | `plan_tick(p_token, p_step, p_on) → jsonb` | yes | Every step, whatever its `confirm`: `open` ↔ `ticked`. An `approved` or `auto_done` step is returned unchanged. Syncs the day; returns the step with `day_passed`. |
 | `plan_approve(p_token, p_parent, p_steps uuid[]) → jsonb` | yes | The listed `child` and `parent` steps that are `open` or `ticked` become `approved`, each with one `plan_points` row; their days are synced. `{"ok":true,"approved":n}` or `{"error":"auth" \| "code" \| "locked"}`. |
 | `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted, its day synced. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
+| `plan_return(p_token, p_parent, p_step) → jsonb` | yes | „Grąžinti“: a `ticked` step whose `confirm` is `child` or `parent` back to `open` (`ticked_at` null, `returned_at` and `parent_returned_at` now, `bonus_day` as `plan_put_day`'s returned work sets it, 14.2), its day synced. Any other state (`open`, `approved`, `auto_done`, an `auto` step, no such step): nothing changes. `{"ok":true,"returned":0 \| 1}` or the same errors. |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
-| `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set. |
+| `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
 
 `plan_put_day` takes an array of lessons:
 
@@ -1200,6 +1216,18 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   title; a done stop ticked, a skipped one „ne šiandien“), the last stop the
   day's star („+10 ⭐ už visą dieną“, lit when the day is passed), and one
   button: „Pradėti“ before the first task, „Toliau“ after.
+  **Any order** (ninth amendment): every stop whose task is not done is one
+  button, ring and label, that opens that task (`PlanCore.stopInfo`); a stop
+  put off on this visit („ne šiandien“) is taken back first, as „Daryti
+  dabar“ does. A done stop and the day's star are not buttons. The path's
+  order is only the suggestion: „Pradėti“ / „Toliau“ still open the first
+  task not done, after any task the child lands on the day's plan, and
+  `dayTasks`, the stars and the day's ten do not depend on the order. The
+  suggested stop (`now`) keeps its ring highlight, the other open stops are
+  in full colour, „ne šiandien“ stays quieter. A stop is as high as its row
+  (never under 64 px for `h`, 76 px for `l`), has a visible focus ring, and
+  its accessible name says the stop's name, its second line and „atidaryti
+  užduotį“.
 - **A task**: the top line (subject, number, kind, „apie N min“; „Iš
   anksčiau“ first on an old task), the due date of a hand-in as a pill („iki
   šiandien“, „iki rytojaus“, „iki gruodžio 7 d.“; a past date is not shown),
@@ -1210,11 +1238,21 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   - a hand-in: the note (six lines; „Skaityti visą“ opens the rest in place)
     and its links; main button „Atidaryti Classroom“ (the `post` link, else
     the Classroom to-do list), then „Įkėliau“, with „Ne šiandien“ beside it;
-    a returned one shows the character and „Classroom dar nemato tavo darbo.
-    Įkelk dar kartą.“;
-  - a trainer or Eduka task: „Pradėti“ opens its link, then „Padariau“.
+    a hand-in a reader returned shows the character and „Classroom dar nemato
+    tavo darbo. Įkelk dar kartą.“;
+  - a trainer or Eduka task: „Pradėti“ opens its link, then „Padariau“;
+  - any task with a step a parent gave back (`returned_by: "parent"`) shows
+    the character `back` and „Tėvai grąžino šį darbą. Pabaik jį ir pažymėk
+    dar kartą.“ (`taskView(…).back`); on a hand-in a reader also returned,
+    this line wins. Like any returned task it comes first in the day. No red,
+    no word about checking.
   Every link opens in a new tab (`rel="noopener"`, https only); after the main
-  link was opened, „Atidaryti dar kartą“ stays as a small link. „Padariau“ /
+  link was opened, „Atidaryti dar kartą“ stays as a small link. When the task
+  has a main link (the address its main button opens: a lesson's `post` link
+  or first link, a hand-in's `post` link or the Classroom to-do list, a
+  trainer or Eduka task's link; `taskView(…).titleUrl`), the title (still
+  the `h1`, underlined) is a link to it in a new tab and counts as opened
+  exactly like the main button; with no link the title is plain text. „Padariau“ /
   „Įkėliau“ calls `plan_tick` for every open step of the lesson, whatever its
   `confirm`; then the band „Puiku!“ with the next reward sticker and „+N ⭐“
   (the points just ticked) for 1.3 s and a short sound made in code, then the
@@ -1271,6 +1309,17 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     „be termino“ plain. The words always carry it (contrast at least 4.5:1).
     In every list the late rows come first, the oldest date first; the other
     rows keep their order (`PlanCore.lateFirst`).
+  - **A row names its lesson and links to it** (ninth amendment): the small
+    line of a row of „Laukia patvirtinimo“ reads subject, the lesson number
+    when there is one, title, points and who marks it („Matematika · 61
+    pamoka · title · +2 · vaikas pažymėjo“; `PlanCore.rowSmall`), and of
+    „Patvirtinta šiandien“ the same without who. A row whose lesson has a link
+    (`PlanCore.rowLink`: its `post` link, else its first safe link) shows it
+    as a small link beside the text: „Atidaryti Classroom“ for a `post` link,
+    „Atidaryti pamoką“ otherwise; new tab, `rel="noopener"`, outside the
+    row's `<label>`, so opening it never changes the checkbox. In „Įkelti į
+    Classroom“ a row whose lesson is among the day's lessons gets the same
+    link; the others stay as they are.
   - „Laukia patvirtinimo“, in three groups, in this order (a group with no row
     is left out), each row with its subject, lesson and points: every `ticked`
     step whose `confirm` is `child` or `parent`, from any lesson of the day
@@ -1283,6 +1332,15 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     „Patvirtinti pažymėtus“. The field is emptied on every press. Wrong code:
     „Kodas netiko. Pabandykite dar kartą.“; lock-out: „Per daug bandymų.
     Pabandykite dar kartą po 15 minučių.“
+  - **„Grąžinti“** (ninth amendment): every row the child marked (`ticked`)
+    has a small button „Grąžinti“, outside the row's label; rows the child did
+    not mark have none. It works like „Atšaukti“: it takes the parent code
+    from the field (emptied at once), asks for it when the field is empty,
+    shows „Grąžinama…“, then „Grąžinta vaikui.“, or „Šis žingsnis jau nebuvo
+    pažymėtas.“ when nothing changed (`plan_return`); a wrong code, a lock-out
+    and a failed request answer as for „Atšaukti“ („Nepavyko grąžinti. …“).
+    The message stands under the list. Every button of the panel is off
+    while a request runs.
   - „Įkelti į Classroom“: the `uploads` list, one line each with subject and
     title, then the date label and where; the `parent` lane ones folded under
     „Seni darbai (n)“. A hand-in whose steps are all confirmed is not in it
@@ -1307,6 +1365,11 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   points), and again each time the page comes back into view (not within 5
   seconds of the last read, and not while a tick or a parent's call is on its
   way). A page left open overnight reloads itself on return.
+- The page works against the database before and after
+  `2026-12-09-plan-5-give-back.sql`: without it no step says `returned_by`
+  (a returned hand-in reads as a reader's return), and „Grąžinti“ answers
+  with the calm failure line („Nepavyko grąžinti. Patikrinkite internetą ir
+  pabandykite dar kartą.“) because `plan_return` is not there.
 - The page works against the database before and after
   `2026-12-06-plan-3-stars.sql`: without it no step is `returned`, the week
   row is lit only for the viewed day when `stars.passed`, and the old row is

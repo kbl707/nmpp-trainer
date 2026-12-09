@@ -249,7 +249,7 @@ test("refreshedLabel: day and time on the device's clock", () => {
 // ---- the fixtures ----
 
 test("mockDay: fixture rules the server would also hold", () => {
-  for (const who of ["h", "l"]) for (const variant of ["1", "later", "free", "returned", "end", "done", "stars", "stale"]) {
+  for (const who of ["h", "l"]) for (const variant of ["1", "later", "free", "returned", "back", "end", "done", "stars", "stale"]) {
     const d = C.mockDay(who, "2026-12-04", variant, 0);
     const ids = new Set();
     for (const l of d.lessons) {
@@ -738,10 +738,10 @@ test("approvable: ticked child and parent steps (selected) and open parent steps
     L("x", "anglu", "test", "later", [step("x1", "parent", "open", { points: 10 })]),
   ];
   eq(plain(C.approvable(lessons)), [
-    { id: "a2", label: "a2", subject: "Matematika", lesson: "a", points: 2, ticked: true, due: null },
-    { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 5, ticked: false, due: null },
-    { id: "a4", label: "a4", subject: "Matematika", lesson: "a", points: 5, ticked: true, due: null },
-    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", lesson: "x", points: 10, ticked: false, due: null },
+    { id: "a2", label: "a2", subject: "Matematika", number: "", lesson: "a", points: 2, ticked: true, due: null, link: null },
+    { id: "a3", label: "a3", subject: "Matematika", number: "", lesson: "a", points: 5, ticked: false, due: null, link: null },
+    { id: "a4", label: "a4", subject: "Matematika", number: "", lesson: "a", points: 5, ticked: true, due: null, link: null },
+    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", number: "", lesson: "x", points: 10, ticked: false, due: null, link: null },
   ]);
   eq(plain(C.approvable([])), []);
 });
@@ -778,7 +778,7 @@ test("approvedOn: steps a parent approved on that date, on the device's clock", 
     step("a4", "child", "ticked", { approved_at: t(2026, 12, 4, 9) }),
   ])];
   eq(plain(C.approvedOn(lessons, "2026-12-04")),
-    [{ id: "a1", label: "a1", subject: "Matematika", lesson: "a", points: 2 }]);
+    [{ id: "a1", label: "a1", subject: "Matematika", number: "", lesson: "a", points: 2, link: null }]);
 });
 
 test("uploadRows: late, due, none; the parent lane apart, unless due later", () => {
@@ -1027,3 +1027,219 @@ test("order: a pool with no later maths lesson is ordered exactly as before", ()
   eq(C.oldPool(pday()).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
 });
 
+
+// ---- USE-1: stops that open, any order, titles that link ----
+
+test("stopInfo: every stop not done opens its task, with a name that says so", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [done("a1", DAYX)], { lesson_no: "61", title: "Trupmenos" }),
+    L("b", "anglu", "lesson", "today", [step("b1", "child", "open")], { title: "Unit 6" }),
+    L("c", "gamta", "lesson", "today", [step("c1", "child", "open")], { lesson_no: "27", title: "Vanduo" }),
+    L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")], { title: "Žodžiai" }),
+  ];
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  const states = C.taskStates(ts, { c: true });
+  eq(plain(states), ["done", "now", "skip", "next"]);
+  const info = ts.map((t, i) => plain(C.stopInfo(t, states[i])));
+  eq(info.map((x) => x.opens), [false, true, true, true]);
+  eq(info[0], { opens: false, name: "Matematika · 61 pamoka", sub: "Trupmenos", label: "" });
+  eq(info[1].label, "Anglų kalba, Unit 6, atidaryti užduotį");
+  eq(info[2], { opens: true, name: "Gamtos mokslai · 27 pamoka", sub: "ne šiandien",
+    label: "Gamtos mokslai · 27 pamoka, ne šiandien, atidaryti užduotį" });
+  eq(info[3].sub, "Iš anksčiau · Žodžiai");
+  eq(info[3].label, "Lietuvių kalba, Iš anksčiau · Žodžiai, atidaryti užduotį");
+  // no title: the name alone and the verb
+  eq(C.stopInfo({ id: "z", lesson: L("z", "daile", "lesson", "today", [step("z1", "child", "open")], { title: "" }), old: false }, "next").label,
+    "Dailė, atidaryti užduotį");
+});
+
+test("any order: opening a later stop first changes nothing in the day's list or the suggestion", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "open")]),
+    L("b", "anglu", "lesson", "today", [step("b1", "child", "open")]),
+    L("c", "gamta", "lesson", "today", [step("c1", "child", "open")]),
+    L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")]),
+  ];
+  const before = plain(ids(C.dayTasks(lessons, DAYX, 0)));
+  // the child opens the third stop and does it
+  lessons[2].steps[0] = done("c1", DAYX);
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  eq(ids(ts), before);
+  eq(plain(C.taskStates(ts, {})), ["now", "next", "done", "next"]);
+  assert.strictEqual(C.currentTask(ts, {}), 0); // „Toliau“ still opens the first not done
+});
+
+test("taskView: titleUrl is the main button's address, or null", () => {
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const vid = { label: "Vaizdo pamoka", url: "https://example.org/v", kind: "video" };
+  const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
+  const S1 = [step("s1", "child", "open")];
+  // a lesson: its post link, else its first link; the same after it was opened
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid, post] }), false).titleUrl, post.url);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid, post] }), true).titleUrl, post.url);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid] }), false).titleUrl, vid.url);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1), false).titleUrl, null);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [{ url: "http://example.org/a", kind: "post" }] }), false).titleUrl, null);
+  // a hand-in: its post link, else the Classroom to-do list
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  assert.strictEqual(v(L("h", "lietuviu", "homework", "today", [], Object.assign({ links: [vid, post] }, H)), false).titleUrl, post.url);
+  assert.strictEqual(v(L("h", "lietuviu", "homework", "today", [], H), false).titleUrl, C.CLASSROOM_TODO);
+  // a trainer or Eduka task: its link
+  const tr = L("t", "matematika", "trainer", "today", [step("t1", "auto", "open")], { links: [{ label: "x", url: "https://example.org/t", kind: "other" }] });
+  assert.strictEqual(v(tr, false).titleUrl, "https://example.org/t");
+  // whenever the main button opens a link, it is the title's
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+    for (const t of C.dayTasks(d.lessons, DAYX, 0)) {
+      const x = C.taskView(t, DAYX, false);
+      if (x.main.act === "open") assert.strictEqual(x.titleUrl, x.main.url, t.id);
+      else assert.strictEqual(x.titleUrl, null, t.id);
+    }
+  }
+});
+
+// ---- USE-1: the parents' rows name the lesson and link to it ----
+
+test("rowLink: the post link, else the first safe link, else none", () => {
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const vid = { label: "Vaizdo pamoka", url: "https://example.org/v", kind: "video" };
+  eq(C.rowLink({ links: [vid, post] }), { url: post.url, post: true });
+  eq(C.rowLink({ links: [vid] }), { url: vid.url, post: false });
+  assert.strictEqual(C.rowLink({ links: [] }), null);
+  assert.strictEqual(C.rowLink({}), null);
+  assert.strictEqual(C.rowLink(null), null);
+  // an unsafe link is never one: not https, or a script
+  assert.strictEqual(C.rowLink({ links: [{ url: "http://example.org/p", kind: "post" }, { url: "javascript:alert(1)", kind: "other" }] }), null);
+  eq(C.rowLink({ links: [{ url: "http://example.org/p", kind: "post" }, vid] }), { url: vid.url, post: false });
+  assert.strictEqual(C.rowLinkText({ url: post.url, post: true }), "Atidaryti Classroom");
+  assert.strictEqual(C.rowLinkText({ url: vid.url, post: false }), "Atidaryti pamoką");
+});
+
+test("approvable and approvedOn: each row carries the lesson's number and link", () => {
+  const post = { label: "Įrašas", url: "https://example.org/post-61", kind: "post" };
+  const pdf = { label: "Lapas", url: "https://example.org/l.pdf", kind: "pdf" };
+  const t = new Date(2026, 11, 9, 9, 0).toISOString();
+  const lessons = [
+    L("m", "matematika", "lesson", "today", [step("m1", "child", "ticked", { points: 2 }), step("m2", "child", "approved", { approved_at: t })],
+      { lesson_no: "61", title: "Trupmenos", links: [pdf, post] }),
+    L("g", "gamta", "lesson", "today", [step("g1", "parent", "open")], { lesson_no: "Kartojimas", links: [pdf] }),
+    L("d", "daile", "lesson", "later", [step("d1", "child", "ticked")], { lesson_no: null, links: [{ url: "http://example.org/x", kind: "post" }] }),
+  ];
+  const rows = plain(C.approvable(lessons));
+  eq(rows.map((r) => [r.id, r.number, r.link]), [
+    ["m1", "61 pamoka", { url: post.url, post: true }],
+    ["g1", "Kartojimas", { url: pdf.url, post: false }],
+    ["d1", "", null],
+  ]);
+  const g = plain(C.approvalGroups(lessons, DAYX));
+  eq(g.ticked.map((r) => [r.id, r.number, r.link && r.link.url]), [["m1", "61 pamoka", post.url], ["d1", "", null]]);
+  eq(g.today.map((r) => r.number), ["Kartojimas"]);
+  eq(plain(C.approvedOn(lessons, "2026-12-09")).map((r) => [r.id, r.number, r.link]), [["m2", "61 pamoka", { url: post.url, post: true }]]);
+});
+
+test("rowSmall: subject, number, title, points, who marks it; empty parts left out", () => {
+  assert.strictEqual(C.rowSmall({ subject: "Matematika", number: "61 pamoka", lesson: "Trupmenos", points: 2, ticked: true }),
+    "Matematika · 61 pamoka · Trupmenos · +2 · vaikas pažymėjo");
+  assert.strictEqual(C.rowSmall({ subject: "Gamtos mokslai", number: "", lesson: "Vanduo", points: 3, ticked: false }),
+    "Gamtos mokslai · Vanduo · +3 · tvirtina tėvai");
+  // „Patvirtinta šiandien“: no `ticked`, so no who
+  assert.strictEqual(C.rowSmall({ subject: "Matematika", number: "61 pamoka", lesson: "Trupmenos", points: 2 }),
+    "Matematika · 61 pamoka · Trupmenos · +2");
+  assert.strictEqual(C.rowSmall({ subject: "Dailė", number: "", lesson: null, points: 0, ticked: true }), "Dailė · +0 · vaikas pažymėjo");
+});
+
+test("uploadRows: a row whose lesson is among the day's lessons gets its link", () => {
+  const post = { label: "Užduotis", url: "https://example.org/hand-in", kind: "post" };
+  const lessons = [
+    L("a", "lietuviu", "homework", "today", [], { links: [post] }),
+    L("b", "daile", "homework", "later", [], { links: [] }),
+  ];
+  const uploads = [
+    { id: "a", subject: "lietuviu", title: "Tekstas", due: "2026-12-10", lane: "today" },
+    { id: "b", subject: "daile", title: "Piešinys", due: null, lane: "later" },
+    { id: "z", subject: "muzika", title: "Kitos dienos", due: "2026-12-11", lane: "today" },
+  ];
+  const rows = plain(C.uploadRows(uploads, DAYX, lessons));
+  eq(rows.main.map((r) => [r.id, r.link]), [["a", { url: post.url, post: true }], ["b", null], ["z", null]]);
+  // without the lessons (as before): no links
+  eq(plain(C.uploadRows(uploads, DAYX)).main.map((r) => r.link), [null, null, null]);
+  // the mock: the day's hand-in links to its Classroom post
+  const d = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+  const mine = plain(C.uploadRows(d.uploads, DAYX, d.lessons)).main.find((r) => r.id === "h5");
+  eq(mine.link, { url: "https://example.org/h/post-hand-in", post: true });
+});
+
+// ---- USE-1: „Grąžinti“, the child's side ----
+
+test("taskView: the returned line — parent, reader, both, neither, and an older server", () => {
+  const PARENT = "Tėvai grąžino šį darbą. Pabaik jį ir pažymėk dar kartą.";
+  const READER = "Classroom dar nemato tavo darbo. Įkelk dar kartą.";
+  const back = (by) => (by === undefined ? { returned: true } : { returned: true, returned_by: by });
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  const view = (lesson) => {
+    const t = C.dayTasks([lesson], DAYX, 0)[0];
+    return C.taskView(t, DAYX, false);
+  };
+  const pick = (v) => [v.returned, v.back];
+  // a parent gave a step back: any kind of task
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "parent", "open", back("parent")), step("b", "child", "ticked")]))), [true, PARENT]);
+  eq(pick(view(L("e", "lietuviu", "lesson", "today", [step("a", "child", "open", back("parent"))], { source: "eduka" }))), [true, PARENT]);
+  eq(pick(view(L("t", "matematika", "trainer", "today", [step("a", "child", "open", back("parent"))]))), [true, PARENT]);
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "parent", "open", back("parent"))], H))), [true, PARENT]);
+  // a hand-in a reader did not find keeps its line
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "auto", "open", Object.assign({ kind: "hand_in" }, back("reader")))], H))), [true, READER]);
+  // both: the parents' line wins
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [
+    step("a", "parent", "open", back("parent")),
+    step("b", "auto", "open", Object.assign({ kind: "hand_in" }, back("reader")))], H))), [true, PARENT]);
+  // neither
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "child", "open")]))), [false, ""]);
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "auto", "open", { kind: "hand_in" })], H))), [false, ""]);
+  // a lesson a reader returned is first in the day, but has no line (no Classroom line for a lesson)
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "child", "open", back("reader"))]))), [false, ""]);
+  // an older server: no returned_by — a returned hand-in reads as before, never as the parents'
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "parent", "open", back())], H))), [true, READER]);
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "parent", "open", back())]))), [false, ""]);
+  // "parent" on a step that is not open again says nothing
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "parent", "ticked", { returned: false, returned_by: "parent" }), step("b", "child", "open")]))), [false, ""]);
+  assert.strictEqual(C.parentReturned({ state: "open", returned: true, returned_by: "parent" }), true);
+  assert.strictEqual(C.parentReturned({ state: "open", returned: true }), false);
+  assert.strictEqual(C.parentReturned(null), false);
+});
+
+test("dayTasks: a task a parent gave back comes first; Grąžinti rows are the ticked ones", () => {
+  const lessons = [
+    L("a", "anglu", "lesson", "today", [step("a1", "child", "open")]),
+    L("b", "matematika", "lesson", "today", [step("b1", "child", "ticked"), step("b2", "parent", "open", { returned: true, returned_by: "parent" })]),
+  ];
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  eq(ids(ts), ["b", "a"]);
+  assert.strictEqual(ts[0].returned, true);
+  // in the parents' view the child's ticked step can be given back, the returned one waits for a parent's approval again
+  const g = plain(C.approvalGroups(lessons, DAYX));
+  eq(g.ticked.map((r) => r.id), ["b1"]);
+  eq(g.today.map((r) => r.id), ["b2"]);
+});
+
+test("mockDay back: a parent-returned step first, with the parents' line; the parents' view has a row to give back", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  assert.strictEqual(C.readParams("?mock=back", DAYX).mock, "back");
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "back", now);
+    const ts = C.dayTasks(d.lessons, DAYX, 0);
+    assert.strictEqual(ts[0].returned, true, who);
+    const v = C.taskView(ts[0], DAYX, false);
+    assert.strictEqual(v.back, "Tėvai grąžino šį darbą. Pabaik jį ir pažymėk dar kartą.");
+    assert.strictEqual(v.kind, "lesson");
+    const given = ts[0].lesson.steps.filter((s) => s.returned_by === "parent");
+    assert.strictEqual(given.length, 1);
+    assert.strictEqual(given[0].confirm, "parent");
+    assert.ok(C.approvalGroups(d.lessons, DAYX).ticked.length >= 1);
+    assert.strictEqual(d.stars.passed, false);
+  }
+  // the other variants never say "parent"
+  for (const variant of ["1", "later", "returned", "end", "done", "stars"]) {
+    const d = C.mockDay("h", DAYX, variant, now);
+    assert.ok(d.lessons.every((l) => l.steps.every((s) => s.returned_by !== "parent")), variant);
+  }
+});
