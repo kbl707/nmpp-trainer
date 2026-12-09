@@ -379,17 +379,30 @@
     list.appendChild(pathSvg(ts.length + 1));
     ts.forEach(function (t, i) {
       var st = states[i];
+      var info = C.stopInfo(t, st);
       var li = el("li", "dstop " + st + (i % 2 ? " odd" : ""));
+      // a stop whose task is not done is one button (ring and label) that
+      // opens that task: any order, the path's order is only the suggestion
+      var box = li;
+      if (info.opens) {
+        box = el("button", "dgo");
+        box.type = "button";
+        box.setAttribute("aria-label", info.label);
+        box.addEventListener("click", function () {
+          if (st === "skip") takeBack(t.id); // put off on this visit: taken back first
+          go("task", t.id);
+        });
+        li.appendChild(box);
+      }
       var ring = el("span", "dring");
       ring.appendChild(sticker(C.subjectSticker(t.lesson.subject), "ring"));
       if (st === "done") ring.appendChild(hidden(el("b", "dok", "✓")));
-      li.appendChild(ring);
+      box.appendChild(ring);
       var lab = el("span", "dlab");
-      lab.appendChild(el("b", null, C.pathName(t.lesson)));
-      var sub = st === "skip" ? "ne šiandien" : (t.old ? "Iš anksčiau · " : "") + (t.lesson.title || "");
-      lab.appendChild(el("i", null, sub));
+      lab.appendChild(el("b", null, info.name));
+      lab.appendChild(el("i", null, info.sub));
       if (st === "done") lab.appendChild(el("span", "sr-only", ", padaryta"));
-      li.appendChild(lab);
+      box.appendChild(lab);
       list.appendChild(li);
     });
     var fin = el("li", "dstop fin" + (ts.length % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
@@ -470,6 +483,13 @@
 
   var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir paspausk dar kartą.";
 
+  // The task's main link was opened (the main button or the title): the next
+  // press is „Padariau“ / „Įkėliau“ (after the link has opened).
+  function markOpened(task) {
+    S.opened[task.id] = true;
+    setTimeout(function () { hold(); render(); }, 0);
+  }
+
   function actButton(task, act) {
     var b;
     if (act.act === "open") {
@@ -477,11 +497,7 @@
       b.href = act.url;
       b.target = "_blank";
       b.rel = "noopener";
-      // the next press is „Padariau“ / „Įkėliau“ (after the link has opened)
-      b.addEventListener("click", function () {
-        S.opened[task.id] = true;
-        setTimeout(function () { hold(); render(); }, 0);
-      });
+      b.addEventListener("click", function () { markOpened(task); });
       return b;
     }
     b = el("button", act.act === "skip" ? "dbtn sec" : "dbtn", act.text);
@@ -503,7 +519,19 @@
     stage.appendChild(meta);
     var head = el("div", "dhead");
     head.appendChild(sticker(v.returned ? C.characterSticker(P.who, "back") : C.subjectSticker(task.lesson.subject), "big"));
-    head.appendChild(el("h1", "qtitle", v.title));
+    var h1 = el("h1", "qtitle");
+    if (v.titleUrl) {
+      // the title opens the main link too, and counts as opened the same way
+      var tl = el("a", "qtitle-link", v.title);
+      tl.href = v.titleUrl;
+      tl.target = "_blank";
+      tl.rel = "noopener";
+      tl.addEventListener("click", function () { markOpened(task); });
+      h1.appendChild(tl);
+    } else {
+      h1.textContent = v.title;
+    }
+    head.appendChild(h1);
     stage.appendChild(head);
     if (v.returned) stage.appendChild(el("p", "qdo", "Classroom dar nemato tavo darbo. Įkelk dar kartą."));
     if (v.steps.length > 1) {

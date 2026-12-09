@@ -363,6 +363,19 @@
     });
   }
 
+  // A stop of the day's path: {opens, name, sub, label}. Every stop whose
+  // task is not done opens that task (any order; the path's order is only the
+  // suggestion); a done stop does not. `label` is the button's accessible
+  // name: the stop's name, its second line, and that it opens the task.
+  function stopInfo(task, state) {
+    var l = task && task.lesson;
+    var name = pathName(l);
+    var sub = state === "skip" ? "ne šiandien" : (task && task.old ? "Iš anksčiau · " : "") + ((l && l.title) || "");
+    var opens = state !== "done";
+    return { opens: opens, name: name, sub: sub,
+      label: opens ? [name, sub, "atidaryti užduotį"].filter(Boolean).join(", ") : "" };
+  }
+
   // ---- a task screen ----
 
   // A task's name: the subject; a trainer task „KBL treniruotė · Matematika“.
@@ -399,7 +412,9 @@
   }
 
   // What a task screen shows. `opened`: its main link was opened on this
-  // visit. main/second: {act: open | done | skip, text, url}.
+  // visit. main/second: {act: open | done | skip, text, url}. titleUrl: the
+  // main link (the same address the main button opens), or null; the title
+  // links to it.
   function taskView(task, dayIso, opened) {
     var l = task.lesson;
     var kind = taskKind(l);
@@ -431,7 +446,7 @@
     var note = typeof l.note === "string" ? l.note.trim() : "";
     return {
       kind: kind, top: top, due: duePill(l, dayIso), title: noDot(l.title),
-      steps: steps, note: note, noteLong: noteLong(note), links: rest,
+      titleUrl: mainLink, steps: steps, note: note, noteLong: noteLong(note), links: rest,
       main: main, second: second, points: openPoints(l),
       returned: task.returned && kind === "handin",
     };
@@ -966,7 +981,7 @@
     lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
     IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
-    currentTask: currentTask, taskStates: taskStates, taskName: taskName, pathName: pathName,
+    currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,

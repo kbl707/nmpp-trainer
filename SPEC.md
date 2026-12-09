@@ -1200,6 +1200,18 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   title; a done stop ticked, a skipped one „ne šiandien“), the last stop the
   day's star („+10 ⭐ už visą dieną“, lit when the day is passed), and one
   button: „Pradėti“ before the first task, „Toliau“ after.
+  **Any order** (ninth amendment): every stop whose task is not done is one
+  button, ring and label, that opens that task (`PlanCore.stopInfo`); a stop
+  put off on this visit („ne šiandien“) is taken back first, as „Daryti
+  dabar“ does. A done stop and the day's star are not buttons. The path's
+  order is only the suggestion: „Pradėti“ / „Toliau“ still open the first
+  task not done, after any task the child lands on the day's plan, and
+  `dayTasks`, the stars and the day's ten do not depend on the order. The
+  suggested stop (`now`) keeps its ring highlight, the other open stops are
+  in full colour, „ne šiandien“ stays quieter. A stop is as high as its row
+  (never under 64 px for `h`, 76 px for `l`), has a visible focus ring, and
+  its accessible name says the stop's name, its second line and „atidaryti
+  užduotį“.
 - **A task**: the top line (subject, number, kind, „apie N min“; „Iš
   anksčiau“ first on an old task), the due date of a hand-in as a pill („iki
   šiandien“, „iki rytojaus“, „iki gruodžio 7 d.“; a past date is not shown),
@@ -1214,7 +1226,12 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     Įkelk dar kartą.“;
   - a trainer or Eduka task: „Pradėti“ opens its link, then „Padariau“.
   Every link opens in a new tab (`rel="noopener"`, https only); after the main
-  link was opened, „Atidaryti dar kartą“ stays as a small link. „Padariau“ /
+  link was opened, „Atidaryti dar kartą“ stays as a small link. When the task
+  has a main link (the address its main button opens: a lesson's `post` link
+  or first link, a hand-in's `post` link or the Classroom to-do list, a
+  trainer or Eduka task's link; `taskView(…).titleUrl`), the title (still
+  the `h1`, underlined) is a link to it in a new tab and counts as opened
+  exactly like the main button; with no link the title is plain text. „Padariau“ /
   „Įkėliau“ calls `plan_tick` for every open step of the lesson, whatever its
   `confirm`; then the band „Puiku!“ with the next reward sticker and „+N ⭐“
   (the points just ticked) for 1.3 s and a short sound made in code, then the

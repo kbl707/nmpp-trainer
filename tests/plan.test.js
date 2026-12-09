@@ -1027,3 +1027,73 @@ test("order: a pool with no later maths lesson is ordered exactly as before", ()
   eq(C.oldPool(pday()).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
 });
 
+
+// ---- USE-1: stops that open, any order, titles that link ----
+
+test("stopInfo: every stop not done opens its task, with a name that says so", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [done("a1", DAYX)], { lesson_no: "61", title: "Trupmenos" }),
+    L("b", "anglu", "lesson", "today", [step("b1", "child", "open")], { title: "Unit 6" }),
+    L("c", "gamta", "lesson", "today", [step("c1", "child", "open")], { lesson_no: "27", title: "Vanduo" }),
+    L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")], { title: "Žodžiai" }),
+  ];
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  const states = C.taskStates(ts, { c: true });
+  eq(plain(states), ["done", "now", "skip", "next"]);
+  const info = ts.map((t, i) => plain(C.stopInfo(t, states[i])));
+  eq(info.map((x) => x.opens), [false, true, true, true]);
+  eq(info[0], { opens: false, name: "Matematika · 61 pamoka", sub: "Trupmenos", label: "" });
+  eq(info[1].label, "Anglų kalba, Unit 6, atidaryti užduotį");
+  eq(info[2], { opens: true, name: "Gamtos mokslai · 27 pamoka", sub: "ne šiandien",
+    label: "Gamtos mokslai · 27 pamoka, ne šiandien, atidaryti užduotį" });
+  eq(info[3].sub, "Iš anksčiau · Žodžiai");
+  eq(info[3].label, "Lietuvių kalba, Iš anksčiau · Žodžiai, atidaryti užduotį");
+  // no title: the name alone and the verb
+  eq(C.stopInfo({ id: "z", lesson: L("z", "daile", "lesson", "today", [step("z1", "child", "open")], { title: "" }), old: false }, "next").label,
+    "Dailė, atidaryti užduotį");
+});
+
+test("any order: opening a later stop first changes nothing in the day's list or the suggestion", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "open")]),
+    L("b", "anglu", "lesson", "today", [step("b1", "child", "open")]),
+    L("c", "gamta", "lesson", "today", [step("c1", "child", "open")]),
+    L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")]),
+  ];
+  const before = plain(ids(C.dayTasks(lessons, DAYX, 0)));
+  // the child opens the third stop and does it
+  lessons[2].steps[0] = done("c1", DAYX);
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  eq(ids(ts), before);
+  eq(plain(C.taskStates(ts, {})), ["now", "next", "done", "next"]);
+  assert.strictEqual(C.currentTask(ts, {}), 0); // „Toliau“ still opens the first not done
+});
+
+test("taskView: titleUrl is the main button's address, or null", () => {
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const vid = { label: "Vaizdo pamoka", url: "https://example.org/v", kind: "video" };
+  const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
+  const S1 = [step("s1", "child", "open")];
+  // a lesson: its post link, else its first link; the same after it was opened
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid, post] }), false).titleUrl, post.url);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid, post] }), true).titleUrl, post.url);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid] }), false).titleUrl, vid.url);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1), false).titleUrl, null);
+  assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [{ url: "http://example.org/a", kind: "post" }] }), false).titleUrl, null);
+  // a hand-in: its post link, else the Classroom to-do list
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  assert.strictEqual(v(L("h", "lietuviu", "homework", "today", [], Object.assign({ links: [vid, post] }, H)), false).titleUrl, post.url);
+  assert.strictEqual(v(L("h", "lietuviu", "homework", "today", [], H), false).titleUrl, C.CLASSROOM_TODO);
+  // a trainer or Eduka task: its link
+  const tr = L("t", "matematika", "trainer", "today", [step("t1", "auto", "open")], { links: [{ label: "x", url: "https://example.org/t", kind: "other" }] });
+  assert.strictEqual(v(tr, false).titleUrl, "https://example.org/t");
+  // whenever the main button opens a link, it is the title's
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+    for (const t of C.dayTasks(d.lessons, DAYX, 0)) {
+      const x = C.taskView(t, DAYX, false);
+      if (x.main.act === "open") assert.strictEqual(x.titleUrl, x.main.url, t.id);
+      else assert.strictEqual(x.titleUrl, null, t.id);
+    }
+  }
+});
