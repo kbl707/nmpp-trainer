@@ -513,6 +513,8 @@ a.btn {
 .msg { margin-top: 10px; font-weight: 700; min-height: 1.5em; }
 .msg.ok { color: var(--success); }
 .msg.calm { color: var(--wait); }
+/* „Grąžinti“'s message under its list: no room taken while it is empty */
+#return-msg:empty { min-height: 0; margin: 0; }
 
 .gate { padding-bottom: 16px; }
 .gate h2 { font-size: 1.15em; }

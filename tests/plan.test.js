@@ -249,7 +249,7 @@ test("refreshedLabel: day and time on the device's clock", () => {
 // ---- the fixtures ----
 
 test("mockDay: fixture rules the server would also hold", () => {
-  for (const who of ["h", "l"]) for (const variant of ["1", "later", "free", "returned", "end", "done", "stars", "stale"]) {
+  for (const who of ["h", "l"]) for (const variant of ["1", "later", "free", "returned", "back", "end", "done", "stars", "stale"]) {
     const d = C.mockDay(who, "2026-12-04", variant, 0);
     const ids = new Set();
     for (const l of d.lessons) {
@@ -1167,4 +1167,79 @@ test("uploadRows: a row whose lesson is among the day's lessons gets its link", 
   const d = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
   const mine = plain(C.uploadRows(d.uploads, DAYX, d.lessons)).main.find((r) => r.id === "h5");
   eq(mine.link, { url: "https://example.org/h/post-hand-in", post: true });
+});
+
+// ---- USE-1: „Grąžinti“, the child's side ----
+
+test("taskView: the returned line — parent, reader, both, neither, and an older server", () => {
+  const PARENT = "Tėvai grąžino šį darbą. Pabaik jį ir pažymėk dar kartą.";
+  const READER = "Classroom dar nemato tavo darbo. Įkelk dar kartą.";
+  const back = (by) => (by === undefined ? { returned: true } : { returned: true, returned_by: by });
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  const view = (lesson) => {
+    const t = C.dayTasks([lesson], DAYX, 0)[0];
+    return C.taskView(t, DAYX, false);
+  };
+  const pick = (v) => [v.returned, v.back];
+  // a parent gave a step back: any kind of task
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "parent", "open", back("parent")), step("b", "child", "ticked")]))), [true, PARENT]);
+  eq(pick(view(L("e", "lietuviu", "lesson", "today", [step("a", "child", "open", back("parent"))], { source: "eduka" }))), [true, PARENT]);
+  eq(pick(view(L("t", "matematika", "trainer", "today", [step("a", "child", "open", back("parent"))]))), [true, PARENT]);
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "parent", "open", back("parent"))], H))), [true, PARENT]);
+  // a hand-in a reader did not find keeps its line
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "auto", "open", Object.assign({ kind: "hand_in" }, back("reader")))], H))), [true, READER]);
+  // both: the parents' line wins
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [
+    step("a", "parent", "open", back("parent")),
+    step("b", "auto", "open", Object.assign({ kind: "hand_in" }, back("reader")))], H))), [true, PARENT]);
+  // neither
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "child", "open")]))), [false, ""]);
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "auto", "open", { kind: "hand_in" })], H))), [false, ""]);
+  // a lesson a reader returned is first in the day, but has no line (no Classroom line for a lesson)
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "child", "open", back("reader"))]))), [false, ""]);
+  // an older server: no returned_by — a returned hand-in reads as before, never as the parents'
+  eq(pick(view(L("h", "lietuviu", "homework", "today", [step("a", "parent", "open", back())], H))), [true, READER]);
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "parent", "open", back())]))), [false, ""]);
+  // "parent" on a step that is not open again says nothing
+  eq(pick(view(L("l", "matematika", "lesson", "today", [step("a", "parent", "ticked", { returned: false, returned_by: "parent" }), step("b", "child", "open")]))), [false, ""]);
+  assert.strictEqual(C.parentReturned({ state: "open", returned: true, returned_by: "parent" }), true);
+  assert.strictEqual(C.parentReturned({ state: "open", returned: true }), false);
+  assert.strictEqual(C.parentReturned(null), false);
+});
+
+test("dayTasks: a task a parent gave back comes first; Grąžinti rows are the ticked ones", () => {
+  const lessons = [
+    L("a", "anglu", "lesson", "today", [step("a1", "child", "open")]),
+    L("b", "matematika", "lesson", "today", [step("b1", "child", "ticked"), step("b2", "parent", "open", { returned: true, returned_by: "parent" })]),
+  ];
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  eq(ids(ts), ["b", "a"]);
+  assert.strictEqual(ts[0].returned, true);
+  // in the parents' view the child's ticked step can be given back, the returned one waits for a parent's approval again
+  const g = plain(C.approvalGroups(lessons, DAYX));
+  eq(g.ticked.map((r) => r.id), ["b1"]);
+  eq(g.today.map((r) => r.id), ["b2"]);
+});
+
+test("mockDay back: a parent-returned step first, with the parents' line; the parents' view has a row to give back", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  assert.strictEqual(C.readParams("?mock=back", DAYX).mock, "back");
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "back", now);
+    const ts = C.dayTasks(d.lessons, DAYX, 0);
+    assert.strictEqual(ts[0].returned, true, who);
+    const v = C.taskView(ts[0], DAYX, false);
+    assert.strictEqual(v.back, "Tėvai grąžino šį darbą. Pabaik jį ir pažymėk dar kartą.");
+    assert.strictEqual(v.kind, "lesson");
+    const given = ts[0].lesson.steps.filter((s) => s.returned_by === "parent");
+    assert.strictEqual(given.length, 1);
+    assert.strictEqual(given[0].confirm, "parent");
+    assert.ok(C.approvalGroups(d.lessons, DAYX).ticked.length >= 1);
+    assert.strictEqual(d.stars.passed, false);
+  }
+  // the other variants never say "parent"
+  for (const variant of ["1", "later", "returned", "end", "done", "stars"]) {
+    const d = C.mockDay("h", DAYX, variant, now);
+    assert.ok(d.lessons.every((l) => l.steps.every((s) => s.returned_by !== "parent")), variant);
+  }
 });

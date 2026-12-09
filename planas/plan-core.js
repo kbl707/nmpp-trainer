@@ -113,7 +113,7 @@
 
   // ---- the address ----
 
-  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "end", "done", "stars"];
+  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "back", "end", "done", "stars"];
 
   // ?who=h|l (default h), ?date=YYYY-MM-DD (default: today), ?sound=0 (no
   // sound), ?mock=…
@@ -411,10 +411,27 @@
     return s.length > 300 || s.split("\n").length > NOTE_LINES;
   }
 
+  var BACK_PARENT = "Tėvai grąžino šį darbą. Pabaik jį ir pažymėk dar kartą.";
+  var BACK_READER = "Classroom dar nemato tavo darbo. Įkelk dar kartą.";
+
+  // A step a parent gave back with „Grąžinti“ (the server's returned_by; a
+  // server without it never says "parent").
+  function parentReturned(step) { return isReturned(step) && step.returned_by === "parent"; }
+
+  // The line a returned task shows, or "": a step a parent gave back (any
+  // kind of task) — the parents' line; else a hand-in a reader did not find —
+  // the Classroom line. When both are true the parents' line wins.
+  function backLine(task, kind) {
+    var l = task && task.lesson;
+    if ((l && l.steps || []).some(parentReturned)) return BACK_PARENT;
+    if (task && task.returned && kind === "handin") return BACK_READER;
+    return "";
+  }
+
   // What a task screen shows. `opened`: its main link was opened on this
   // visit. main/second: {act: open | done | skip, text, url}. titleUrl: the
   // main link (the same address the main button opens), or null; the title
-  // links to it.
+  // links to it. back: the returned line (backLine), or "".
   function taskView(task, dayIso, opened) {
     var l = task.lesson;
     var kind = taskKind(l);
@@ -444,11 +461,12 @@
     var steps = kind === "lesson" || kind === "eduka"
       ? (l.steps || []).map(function (s) { return noDot(s.label); }).filter(Boolean) : [];
     var note = typeof l.note === "string" ? l.note.trim() : "";
+    var back = backLine(task, kind);
     return {
       kind: kind, top: top, due: duePill(l, dayIso), title: noDot(l.title),
       titleUrl: mainLink, steps: steps, note: note, noteLong: noteLong(note), links: rest,
       main: main, second: second, points: openPoints(l),
-      returned: task.returned && kind === "handin",
+      returned: !!back, back: back,
     };
   }
 
@@ -866,7 +884,7 @@
 
   function mockStep(key, kind, label, confirm, points, state) {
     return { id: key, step_key: key, kind: kind, label: label, confirm: confirm, points: points,
-      state: state || "open", ticked_at: null, approved_at: null, sort: 0, returned: false };
+      state: state || "open", ticked_at: null, approved_at: null, sort: 0, returned: false, returned_by: null };
   }
 
   function mockLesson(id, subject, kind, lane, minutes, no, title, extra, steps) {
@@ -945,7 +963,7 @@
 
   function tickAll(lesson, nowIso) {
     lesson.steps.forEach(function (s) {
-      if (s.state === "open") { s.state = "ticked"; s.ticked_at = nowIso; s.returned = false; }
+      if (s.state === "open") { s.state = "ticked"; s.ticked_at = nowIso; s.returned = false; s.returned_by = null; }
     });
   }
 
@@ -969,8 +987,9 @@
   // variant: "1" a day at its start; "later" its own work done (one old task
   // left in the day); "end" the day's list done, more old work in the pool;
   // "done" the pool empty too; "returned" a hand-in the evening check did not
-  // find, first; "stars" the stars screen; "free" no lessons of its own;
-  // "stale" last written long ago; "empty" no plan. Sundays have no plan.
+  // find, first; "back" the day's maths lesson ticked and one of its steps
+  // given back by a parent („Grąžinti“), first; "stars" the stars screen;
+  // "free" no lessons of its own; "stale" last written long ago; "empty" no plan. Sundays have no plan.
   function mockDay(who, day, variant, nowMs) {
     var now = nowMs == null ? Date.now() : nowMs;
     var nowIso = new Date(now).toISOString();
@@ -988,7 +1007,14 @@
       if (variant === "done") pool.forEach(function (l) { tickAll(l, nowIso); });
       if (variant === "returned") {
         var back = pool.filter(function (l) { return taskKind(l) === "handin"; })[0];
-        back.steps.forEach(function (s) { s.returned = true; });
+        back.steps.forEach(function (s) { s.returned = true; s.returned_by = "reader"; });
+      }
+      if (variant === "back") {
+        // the child marked the lesson done; a parent gave its workbook step back
+        var given = own.filter(function (l) { return taskKind(l) === "lesson" && l.kind === "lesson"; })[0];
+        tickAll(given, nowIso);
+        var wb = given.steps.filter(function (s) { return s.confirm === "parent"; })[0];
+        wb.state = "open"; wb.ticked_at = null; wb.returned = true; wb.returned_by = "parent";
       }
     }
     var p = progress(lessons);
@@ -1013,7 +1039,8 @@
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
     IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
-    duePill: duePill, noteLong: noteLong, taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
+    duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,
+    taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
     oldWeekCount: oldWeekCount, oldRow: oldRow,
