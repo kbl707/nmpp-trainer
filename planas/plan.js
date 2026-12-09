@@ -394,26 +394,26 @@
       var li = el("li", "dstop " + st + (i % 2 ? " odd" : ""));
       // a stop whose task is not done is one button (ring and label) that
       // opens that task: any order, the path's order is only the suggestion
-      var box = li;
+      var hit = li;
       if (info.opens) {
-        box = el("button", "dgo");
-        box.type = "button";
-        box.setAttribute("aria-label", info.label);
-        box.addEventListener("click", function () {
+        hit = el("button", "dgo");
+        hit.type = "button";
+        hit.setAttribute("aria-label", info.label);
+        hit.addEventListener("click", function () {
           if (st === "skip") takeBack(t.id); // put off on this visit: taken back first
           go("task", t.id);
         });
-        li.appendChild(box);
+        li.appendChild(hit);
       }
       var ring = el("span", "dring");
       ring.appendChild(sticker(C.subjectSticker(t.lesson.subject), "ring"));
       if (st === "done") ring.appendChild(hidden(el("b", "dok", "✓")));
-      box.appendChild(ring);
+      hit.appendChild(ring);
       var lab = el("span", "dlab");
       lab.appendChild(el("b", null, info.name));
       lab.appendChild(el("i", null, info.sub));
       if (st === "done") lab.appendChild(el("span", "sr-only", ", padaryta"));
-      box.appendChild(lab);
+      hit.appendChild(lab);
       list.appendChild(li);
     });
     var fin = el("li", "dstop fin" + (ts.length % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
