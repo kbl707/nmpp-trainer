@@ -418,3 +418,26 @@ accepted ("add the lesson number to the path"):
   subject, the way the task screen does: „Matematika · 61 pamoka“. All
   subjects, the day's own work and the old work alike.
 - A stop without a number stays as it is. Nothing else on the path changes.
+
+
+**Amendment 2026-12-09 (operator, ninth) — after two days of use: work can be
+given back, the parents see which lesson a step belongs to, the child picks
+the order.** Four things the operator saw in two days of real use, each asked
+for directly:
+- A parent who does not accept a step the child marked as done had no way to
+  give it back. Now each such step in „Laukia patvirtinimo“ has „Grąžinti“
+  (parent code): the step is open again, the child sees the task first, with a
+  neutral line that the parents gave it back, and marks it again when it is
+  done. The stars follow the rule of returned work already in force (the same
+  stars go back to waiting, never more; a passed day's ten are held until the
+  step is done).
+- The parents' rows did not say which lesson a step belongs to („Vadovėlis,
+  20–21 psl.“ could be any lesson). Now a row shows the lesson number next to
+  the subject and a link that opens the lesson's own Classroom post.
+- The children tap the names on the page and miss the one button. Now a stop
+  of the day's path opens its task, and a task's title opens its lesson, the
+  same as the main button.
+- A child who does not want the first task now could not do another one
+  first. Now every stop of the day that is not done can be opened in any
+  order; the path's order and „Toliau“ stay as the suggestion. The day's ten
+  and the stars do not depend on the order.
