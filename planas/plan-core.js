@@ -609,21 +609,47 @@
 
   // ---- the parents' panel ----
 
+  // The link of a parents' row: the lesson's `post` link, else its first safe
+  // link, else null; {url, post: true | false}.
+  function rowLink(lesson) {
+    var links = safeLinks(lesson && lesson.links);
+    var post = links.filter(function (k) { return k.kind === "post"; })[0];
+    if (post) return { url: post.url, post: true };
+    return links.length ? { url: links[0].url, post: false } : null;
+  }
+
+  // The words of a row's link: „Atidaryti Classroom“ for a post link,
+  // „Atidaryti pamoką“ otherwise.
+  function rowLinkText(link) { return link && link.post ? "Atidaryti Classroom" : "Atidaryti pamoką"; }
+
+  // The small line of a parents' row: subject, the lesson number when there
+  // is one, title, points and (in „Laukia patvirtinimo“, where `ticked` is
+  // known) who marks it: „Matematika · 61 pamoka · title · +2 · vaikas
+  // pažymėjo“. Empty parts are left out.
+  function rowSmall(row) {
+    var out = [row.subject, row.number, row.lesson, "+" + (+row.points || 0)];
+    if (typeof row.ticked === "boolean") out.push(row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai");
+    return out.filter(function (x) { return x != null && String(x) !== ""; }).join(" · ");
+  }
+
   // „Laukia patvirtinimo“: the day's ticked child and parent steps (selected)
   // and the open parent steps (not selected).
   // `due`: the date of the row's lesson when it is a hand-in with one, else
-  // null (the parents' view labels it).
+  // null (the parents' view labels it). `number`: the lesson's number
+  // („61 pamoka“) or "". `link`: rowLink of the lesson.
   function approvable(lessons) {
     var out = [];
     (lessons || []).forEach(function (l) {
       var h = l.hand_in && typeof l.hand_in === "object" ? l.hand_in : null;
       var due = taskKind(l) === "handin" && h ? parseDate(h.due) : null;
+      var number = lessonHeading(l).number;
+      var link = rowLink(l);
       (l.steps || []).forEach(function (s) {
         var ticked = s.state === "ticked" && (s.confirm === "child" || s.confirm === "parent");
         var open = s.state === "open" && s.confirm === "parent";
         if (!ticked && !open) return;
-        out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), lesson: l.title,
-          points: +s.points || 0, ticked: ticked, due: due });
+        out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), number: number, lesson: l.title,
+          points: +s.points || 0, ticked: ticked, due: due, link: link });
       });
     });
     return out;
@@ -660,15 +686,15 @@
   function earlierTitle(n) { return "Iš ankstesnių dienų (" + n + ")"; }
 
   // „Patvirtinta šiandien“: the day's steps a parent approved on `iso` (the
-  // device's own date of approved_at).
+  // device's own date of approved_at), with `number` and `link` as above.
   function approvedOn(lessons, iso) {
     var out = [];
     (lessons || []).forEach(function (l) {
       (l.steps || []).forEach(function (s) {
         if (s.state !== "approved" || !s.approved_at) return;
         if (isoOfStamp(s.approved_at) !== iso) return;
-        out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), lesson: l.title,
-          points: +s.points || 0 });
+        out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), number: lessonHeading(l).number,
+          lesson: l.title, points: +s.points || 0, link: rowLink(l) });
       });
     });
     return out;
@@ -707,15 +733,20 @@
   // are folded under „Seni darbai (n)“). A parent-lane hand-in due today or
   // later is not old: the builder gives that lane also to work whose do day is
   // past the built days, and it stays in the main list.
-  // Each list with its late rows first, the oldest date first.
-  function uploadRows(uploads, todayIso) {
+  // Each list with its late rows first, the oldest date first. `link`: with
+  // the day's `lessons`, rowLink of the row's lesson when it is among them,
+  // else null.
+  function uploadRows(uploads, todayIso, lessons) {
     var main = [], old = [];
+    var byId = {};
+    (lessons || []).forEach(function (l) { if (l && l.id != null) byId[String(l.id)] = l; });
     (uploads || []).forEach(function (u) {
       var due = parseDate(u.due);
       var lab = dueLabel(due, todayIso);
+      var own = u.id != null ? byId[String(u.id)] : null;
       var row = { id: u.id, subject: subjectLabel(u.subject), title: u.title || "",
         where: typeof u.where === "string" ? u.where : "", when: lab.text, tone: lab.tone,
-        due: due, late: lab.tone === "late" };
+        due: due, late: lab.tone === "late", link: own ? rowLink(own) : null };
       (laneOf(u) === "parent" && !(due && due >= todayIso) ? old : main).push(row);
     });
     return { main: lateFirst(main, todayIso), old: lateFirst(old, todayIso) };
@@ -987,6 +1018,7 @@
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
     oldWeekCount: oldWeekCount, oldRow: oldRow,
     stepsToTick: stepsToTick, replaceStep: replaceStep, tickSaved: tickSaved, readOutcome: readOutcome,
+    rowLink: rowLink, rowLinkText: rowLinkText, rowSmall: rowSmall,
     approvable: approvable, approvalGroups: approvalGroups, earlierTitle: earlierTitle,
     approvedOn: approvedOn, uploadOpen: uploadOpen, uploadsOf: uploadsOf, uploadRows: uploadRows,
     dueLabel: dueLabel, lateFirst: lateFirst, progress: progress,

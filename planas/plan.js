@@ -746,6 +746,18 @@
     return span;
   }
 
+  // A row's link to its lesson („Atidaryti Classroom“ for a post link,
+  // „Atidaryti pamoką“ otherwise), or null. It always stands outside the
+  // row's <label>, so opening it never changes a checkbox.
+  function rowLinkEl(link) {
+    if (!link) return null;
+    var a = el("a", "plink", C.rowLinkText(link));
+    a.href = link.url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
+
   // „H“ / „L“ at the top of the panel: the other child's panel for the same
   // day. Only `who` in the address changes; the page loads again, so nothing
   // typed into the parent-code field survives.
@@ -778,17 +790,19 @@
     function checkRows(ul, list) {
       ul.textContent = "";
       list.forEach(function (row) {
-        var li = el("li");
+        var li = el("li", "crow");
         var label = el("label");
         var box = el("input");
         box.type = "checkbox";
         box.checked = isSelected(row);
         box.addEventListener("change", function () { S.sel[row.id] = box.checked; });
         label.appendChild(box);
-        label.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points +
-          " · " + (row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai"),
-          row.due ? C.dueLabel(row.due, today) : null));
+        label.appendChild(line(row.label, C.rowSmall(row), row.due ? C.dueLabel(row.due, today) : null));
         li.appendChild(label);
+        var acts = el("span", "row-acts");
+        var a = rowLinkEl(row.link);
+        if (a) acts.appendChild(a);
+        if (acts.firstChild) li.appendChild(acts);
         ul.appendChild(li);
       });
     }
@@ -803,10 +817,12 @@
     $("approve-go").disabled = S.busy;
 
     // Įkelti į Classroom
-    var up = C.uploadRows(C.uploadsOf(S.data), today);
+    var up = C.uploadRows(C.uploadsOf(S.data), today, lessons);
     function uploadLine(u) {
-      var li = el("li", u.late ? "late" : null);
+      var li = el("li", "with-btn" + (u.late ? " late" : ""));
       li.appendChild(line(u.subject + " · " + u.title, u.where, { text: u.when, tone: u.tone }));
+      var a = rowLinkEl(u.link);
+      if (a) li.appendChild(a);
       return li;
     }
     var ul = $("uploads-list");
@@ -833,7 +849,9 @@
     if (!approved.length) al.appendChild(el("li", "none", "Šiandien dar nieko nepatvirtinta."));
     approved.forEach(function (row) {
       var li = el("li", "with-btn");
-      li.appendChild(line(row.label, row.subject + " · " + row.lesson + " · +" + row.points));
+      li.appendChild(line(row.label, C.rowSmall(row)));
+      var a = rowLinkEl(row.link);
+      if (a) li.appendChild(a);
       var b = el("button", "btn small", "Atšaukti");
       b.type = "button";
       b.disabled = S.busy;

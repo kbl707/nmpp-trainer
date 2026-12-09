@@ -738,10 +738,10 @@ test("approvable: ticked child and parent steps (selected) and open parent steps
     L("x", "anglu", "test", "later", [step("x1", "parent", "open", { points: 10 })]),
   ];
   eq(plain(C.approvable(lessons)), [
-    { id: "a2", label: "a2", subject: "Matematika", lesson: "a", points: 2, ticked: true, due: null },
-    { id: "a3", label: "a3", subject: "Matematika", lesson: "a", points: 5, ticked: false, due: null },
-    { id: "a4", label: "a4", subject: "Matematika", lesson: "a", points: 5, ticked: true, due: null },
-    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", lesson: "x", points: 10, ticked: false, due: null },
+    { id: "a2", label: "a2", subject: "Matematika", number: "", lesson: "a", points: 2, ticked: true, due: null, link: null },
+    { id: "a3", label: "a3", subject: "Matematika", number: "", lesson: "a", points: 5, ticked: false, due: null, link: null },
+    { id: "a4", label: "a4", subject: "Matematika", number: "", lesson: "a", points: 5, ticked: true, due: null, link: null },
+    { id: "x1", label: "x1", subject: "Angl\u0173 kalba", number: "", lesson: "x", points: 10, ticked: false, due: null, link: null },
   ]);
   eq(plain(C.approvable([])), []);
 });
@@ -778,7 +778,7 @@ test("approvedOn: steps a parent approved on that date, on the device's clock", 
     step("a4", "child", "ticked", { approved_at: t(2026, 12, 4, 9) }),
   ])];
   eq(plain(C.approvedOn(lessons, "2026-12-04")),
-    [{ id: "a1", label: "a1", subject: "Matematika", lesson: "a", points: 2 }]);
+    [{ id: "a1", label: "a1", subject: "Matematika", number: "", lesson: "a", points: 2, link: null }]);
 });
 
 test("uploadRows: late, due, none; the parent lane apart, unless due later", () => {
@@ -1096,4 +1096,75 @@ test("taskView: titleUrl is the main button's address, or null", () => {
       else assert.strictEqual(x.titleUrl, null, t.id);
     }
   }
+});
+
+// ---- USE-1: the parents' rows name the lesson and link to it ----
+
+test("rowLink: the post link, else the first safe link, else none", () => {
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const vid = { label: "Vaizdo pamoka", url: "https://example.org/v", kind: "video" };
+  eq(C.rowLink({ links: [vid, post] }), { url: post.url, post: true });
+  eq(C.rowLink({ links: [vid] }), { url: vid.url, post: false });
+  assert.strictEqual(C.rowLink({ links: [] }), null);
+  assert.strictEqual(C.rowLink({}), null);
+  assert.strictEqual(C.rowLink(null), null);
+  // an unsafe link is never one: not https, or a script
+  assert.strictEqual(C.rowLink({ links: [{ url: "http://example.org/p", kind: "post" }, { url: "javascript:alert(1)", kind: "other" }] }), null);
+  eq(C.rowLink({ links: [{ url: "http://example.org/p", kind: "post" }, vid] }), { url: vid.url, post: false });
+  assert.strictEqual(C.rowLinkText({ url: post.url, post: true }), "Atidaryti Classroom");
+  assert.strictEqual(C.rowLinkText({ url: vid.url, post: false }), "Atidaryti pamoką");
+});
+
+test("approvable and approvedOn: each row carries the lesson's number and link", () => {
+  const post = { label: "Įrašas", url: "https://example.org/post-61", kind: "post" };
+  const pdf = { label: "Lapas", url: "https://example.org/l.pdf", kind: "pdf" };
+  const t = new Date(2026, 11, 9, 9, 0).toISOString();
+  const lessons = [
+    L("m", "matematika", "lesson", "today", [step("m1", "child", "ticked", { points: 2 }), step("m2", "child", "approved", { approved_at: t })],
+      { lesson_no: "61", title: "Trupmenos", links: [pdf, post] }),
+    L("g", "gamta", "lesson", "today", [step("g1", "parent", "open")], { lesson_no: "Kartojimas", links: [pdf] }),
+    L("d", "daile", "lesson", "later", [step("d1", "child", "ticked")], { lesson_no: null, links: [{ url: "http://example.org/x", kind: "post" }] }),
+  ];
+  const rows = plain(C.approvable(lessons));
+  eq(rows.map((r) => [r.id, r.number, r.link]), [
+    ["m1", "61 pamoka", { url: post.url, post: true }],
+    ["g1", "Kartojimas", { url: pdf.url, post: false }],
+    ["d1", "", null],
+  ]);
+  const g = plain(C.approvalGroups(lessons, DAYX));
+  eq(g.ticked.map((r) => [r.id, r.number, r.link && r.link.url]), [["m1", "61 pamoka", post.url], ["d1", "", null]]);
+  eq(g.today.map((r) => r.number), ["Kartojimas"]);
+  eq(plain(C.approvedOn(lessons, "2026-12-09")).map((r) => [r.id, r.number, r.link]), [["m2", "61 pamoka", { url: post.url, post: true }]]);
+});
+
+test("rowSmall: subject, number, title, points, who marks it; empty parts left out", () => {
+  assert.strictEqual(C.rowSmall({ subject: "Matematika", number: "61 pamoka", lesson: "Trupmenos", points: 2, ticked: true }),
+    "Matematika · 61 pamoka · Trupmenos · +2 · vaikas pažymėjo");
+  assert.strictEqual(C.rowSmall({ subject: "Gamtos mokslai", number: "", lesson: "Vanduo", points: 3, ticked: false }),
+    "Gamtos mokslai · Vanduo · +3 · tvirtina tėvai");
+  // „Patvirtinta šiandien“: no `ticked`, so no who
+  assert.strictEqual(C.rowSmall({ subject: "Matematika", number: "61 pamoka", lesson: "Trupmenos", points: 2 }),
+    "Matematika · 61 pamoka · Trupmenos · +2");
+  assert.strictEqual(C.rowSmall({ subject: "Dailė", number: "", lesson: null, points: 0, ticked: true }), "Dailė · +0 · vaikas pažymėjo");
+});
+
+test("uploadRows: a row whose lesson is among the day's lessons gets its link", () => {
+  const post = { label: "Užduotis", url: "https://example.org/hand-in", kind: "post" };
+  const lessons = [
+    L("a", "lietuviu", "homework", "today", [], { links: [post] }),
+    L("b", "daile", "homework", "later", [], { links: [] }),
+  ];
+  const uploads = [
+    { id: "a", subject: "lietuviu", title: "Tekstas", due: "2026-12-10", lane: "today" },
+    { id: "b", subject: "daile", title: "Piešinys", due: null, lane: "later" },
+    { id: "z", subject: "muzika", title: "Kitos dienos", due: "2026-12-11", lane: "today" },
+  ];
+  const rows = plain(C.uploadRows(uploads, DAYX, lessons));
+  eq(rows.main.map((r) => [r.id, r.link]), [["a", { url: post.url, post: true }], ["b", null], ["z", null]]);
+  // without the lessons (as before): no links
+  eq(plain(C.uploadRows(uploads, DAYX)).main.map((r) => r.link), [null, null, null]);
+  // the mock: the day's hand-in links to its Classroom post
+  const d = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+  const mine = plain(C.uploadRows(d.uploads, DAYX, d.lessons)).main.find((r) => r.id === "h5");
+  eq(mine.link, { url: "https://example.org/h/post-hand-in", post: true });
 });

@@ -1288,6 +1288,17 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     „be termino“ plain. The words always carry it (contrast at least 4.5:1).
     In every list the late rows come first, the oldest date first; the other
     rows keep their order (`PlanCore.lateFirst`).
+  - **A row names its lesson and links to it** (ninth amendment): the small
+    line of a row of „Laukia patvirtinimo“ reads subject, the lesson number
+    when there is one, title, points and who marks it („Matematika · 61
+    pamoka · title · +2 · vaikas pažymėjo“; `PlanCore.rowSmall`), and of
+    „Patvirtinta šiandien“ the same without who. A row whose lesson has a link
+    (`PlanCore.rowLink`: its `post` link, else its first safe link) shows it
+    as a small link beside the text: „Atidaryti Classroom“ for a `post` link,
+    „Atidaryti pamoką“ otherwise; new tab, `rel="noopener"`, outside the
+    row's `<label>`, so opening it never changes the checkbox. In „Įkelti į
+    Classroom“ a row whose lesson is among the day's lessons gets the same
+    link; the others stay as they are.
   - „Laukia patvirtinimo“, in three groups, in this order (a group with no row
     is left out), each row with its subject, lesson and points: every `ticked`
     step whose `confirm` is `child` or `parent`, from any lesson of the day

@@ -579,8 +579,27 @@ a.btn {
 
 .line-list { margin-top: 6px; }
 .line-list li { padding: 8px 0; }
-.line-list li.with-btn { display: flex; align-items: center; gap: 12px; }
-.line-text { flex: 1; min-width: 0; }
+.line-list li.with-btn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.line-text { flex: 1 1 200px; min-width: 0; }
+
+/* a row of „Laukia patvirtinimo“: the label (checkbox and text), then its
+   link and „Grąžinti“ outside the label; on a narrow screen they go under
+   the text */
+.check-list li.crow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.check-list li.crow > label { flex: 1 1 240px; min-width: 0; }
+.row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-bottom: 4px; }
+
+/* a parents' row's link to its lesson: small, beside the text */
+.plink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-underline-offset: 3px;
+}
 .line-text small { display: block; font-size: 15px; color: var(--muted); }
 .line-list .none { color: var(--muted); }
 
@@ -607,6 +626,8 @@ details.old[open] > summary::before { content: "▾"; }
      to one line, so the stop stays inside its row (--rh) */
   .dlab { line-height: 1.2; }
   body.who-l .dlab b { font-size: 20px; }
+  /* under the row's text, in line with it (past the checkbox) */
+  .row-acts { margin-left: 40px; }
 }
 
 /* 1280 × 800 and other short screens: a little less air */
