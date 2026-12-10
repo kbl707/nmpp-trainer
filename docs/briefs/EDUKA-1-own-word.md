@@ -77,8 +77,8 @@ by a child's mark and a parent's approval.
    longer sends is removed by `plan_put_day` when it is `open` and kept when
    it is `ticked` or `approved`. Do not work around that. `test/fake-plan.mjs`
    must behave the same way; if it does not, fix the fake, with a test.
-6. `SPEC.md` §3.3: the rule, the note line, the tenth-to-eleventh amendment
-   named, and the known limit (a name that differs by a word is not matched;
+6. `SPEC.md` §3.3: the rule, the note line, the eleventh amendment named,
+   and the known limit (a name that differs by a word is not matched;
    the task shows as Eduka's own card).
 
 ## Tests
