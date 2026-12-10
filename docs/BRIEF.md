@@ -119,8 +119,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   and undoing keep it (2026-12-10, tenth amendment, brief
   `USE-2-give-back-no-code`, live 2026-12-10); an Eduka step is
   confirmed by Eduka's own list only, never marked by a child and approved by
-  a parent (2026-12-10, eleventh amendment, brief `EDUKA-1-own-word`, not
-  built yet)
+  a parent (2026-12-10, eleventh amendment, brief `EDUKA-1-own-word`,
+  merged 2026-12-10 as school-sync PR 12, not installed on the Mac yet)
 
 ## Open items
 | Item | Owner | Due | Where |
