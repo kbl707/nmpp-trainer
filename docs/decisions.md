@@ -441,3 +441,18 @@ for directly:
   first. Now every stop of the day that is not done can be opened in any
   order; the path's order and „Toliau“ stay as the suggestion. The day's ten
   and the stars do not depend on the order.
+
+
+**Amendment 2026-12-10 (operator, tenth) — „Grąžinti“ needs no parent code.**
+A day after the ninth amendment went live the operator asked that giving a
+task back should not need the parent code. Accepted as asked:
+- „Grąžinti“ works from any signed-in device without the parent code.
+- „Patvirtinti pažymėtus“ and „Atšaukti“ keep the parent code: they give or
+  take stars, giving back does neither.
+- What this opens, named by the advisor: anyone on a signed-in device, a
+  child included, can give a marked step back, their own or the other
+  child's. It only takes a mark away; the step is marked again with one tap
+  and no stars move. The operator sees this with the PR; his yes to the merge
+  accepts it.
+- The call with the code stays in the database, so a page loaded before the
+  change keeps working.

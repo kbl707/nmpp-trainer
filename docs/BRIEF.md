@@ -115,7 +115,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   give a marked step back to the child, the parents' rows name the lesson
   number and link to its Classroom post, a stop of the path and a task's
   title can be tapped, and the day's stops can be done in any order
-  (2026-12-09, ninth amendment)
+  (2026-12-09, ninth amendment); „Grąžinti“ needs no parent code, approving
+  and undoing keep it (2026-12-10, tenth amendment, brief
+  `USE-2-give-back-no-code`, not built yet)
 
 ## Open items
 | Item | Owner | Due | Where |
