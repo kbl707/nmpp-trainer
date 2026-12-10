@@ -7,12 +7,13 @@
 //   * family code: the #family-code field until „Atidaryti planą“ is pressed;
 //     then one local variable for the plan_login call. The field is emptied
 //     before the call is sent.
-//   * parent code: the #parent-code field until „Patvirtinti pažymėtus“, an
-//     „Atšaukti“ or a „Grąžinti“ is pressed; then one local variable for the
-//     plan_approve, plan_reopen or plan_return call. The field is emptied before the call is sent, whatever
-//     the answer. A code typed and not sent is emptied too when the panel
-//     closes, the tab is hidden or left, and on the way back to the
-//     family-code form.
+//   * parent code: the #parent-code field until „Patvirtinti pažymėtus“ or an
+//     „Atšaukti“ is pressed; then one local variable for the plan_approve or
+//     plan_reopen call. The field is emptied before the call is sent, whatever
+//     the answer. „Grąžinti“ takes no code (plan_return with the device token
+//     only): it neither reads nor empties the field. A code typed and not sent
+//     is emptied when the panel closes, the tab is hidden or left, and on the
+//     way back to the family-code form.
 //   * setup code and the two new codes (only at #setup): the five #setup-…
 //     fields until „Nustatyti kodus“ is pressed; then one local array for the
 //     plan_setup call. Every field is emptied on every press, before the call
@@ -253,9 +254,7 @@
         s.approved_at = null;
         return { ok: true, reopened: 1 };
       },
-      plan_return: function (b) {
-        var err = codeError(b.p_parent);
-        if (err) return err;
+      plan_return: function (b) { // no parent code: { p_token, p_step }
         var s = find(b.p_step);
         if (!s || s.state !== "ticked" || (s.confirm !== "child" && s.confirm !== "parent")) return { ok: true, returned: 0 };
         s.state = "open";
@@ -961,20 +960,20 @@
     code = null;
   }
 
-  // „Grąžinti“: plan_return with the code from the field (emptied at once).
-  // The step is open again and the child sees it first with the parents'
-  // line; the message stands under the list it belongs to.
+  // „Grąžinti“: plan_return with the device token only — giving back moves no
+  // stars, so it needs no parent code (decision #14, tenth amendment). The
+  // code field is not read and not emptied: what a parent typed there for
+  // approving stays. The step is open again and the child sees it first with
+  // the parents' line; the message stands under the list it belongs to.
   function onGiveBack(id) {
     if (S.busy) return;
-    var code = takeCode(); // the field never keeps the code past this press
     msg("approve-msg", "");
     msg("reopen-msg", "");
-    if (!code.trim()) { msg("return-msg", "Įveskite tėvų kodą laukelyje žemiau.", "calm"); $("parent-code").focus(); return; }
 
     S.busy = true;
     msg("return-msg", "Grąžinama…");
     renderParents();
-    call("plan_return", { p_token: getToken(), p_parent: code, p_step: id }).then(function (res) {
+    call("plan_return", { p_token: getToken(), p_step: id }).then(function (res) {
       S.busy = false;
       if (codeAnswer(res, function (r) { return r.returned ? "Grąžinta vaikui." : "Šis žingsnis jau nebuvo pažymėtas."; },
         "Nepavyko grąžinti. Pabandykite dar kartą.", "return-msg")) {
@@ -983,12 +982,11 @@
       }
       renderParents();
     }).catch(function () {
-      // also a database without plan_return yet: the same calm line
+      // also a database without plan_return(p_token, p_step) yet: the same calm line
       S.busy = false;
       msg("return-msg", "Nepavyko grąžinti. Patikrinkite internetą ir pabandykite dar kartą.", "calm");
       renderParents();
     });
-    code = null;
   }
 
   function closePanel() {
