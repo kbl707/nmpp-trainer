@@ -117,7 +117,7 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   title can be tapped, and the day's stops can be done in any order
   (2026-12-09, ninth amendment); „Grąžinti“ needs no parent code, approving
   and undoing keep it (2026-12-10, tenth amendment, brief
-  `USE-2-give-back-no-code`, PR #18 open, not applied); an Eduka step is
+  `USE-2-give-back-no-code`, live 2026-12-10); an Eduka step is
   confirmed by Eduka's own list only, never marked by a child and approved by
   a parent (2026-12-10, eleventh amendment, brief `EDUKA-1-own-word`, not
   built yet)
