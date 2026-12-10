@@ -456,3 +456,25 @@ task back should not need the parent code. Accepted as asked:
   accepts it.
 - The call with the code stays in the database, so a page loaded before the
   change keeps working.
+
+
+**Amendment 2026-12-10 (operator, eleventh) — an Eduka step is confirmed by
+Eduka only.** The operator found a lesson's Eduka step marked done by the
+child for a task Eduka does not list. The step was copied from the teacher's
+Classroom text; with no such task in Eduka's own list it had quietly become a
+step the child marks and a parent approves, and it looked like any other.
+Asked whether to show Eduka's real state in the parents' rows, he went
+further: an Eduka step should not be marked by the child and approved by him;
+the system should check Eduka itself, not Classroom. So:
+- A lesson gets an Eduka step only when Eduka's own list has the task the
+  teacher names (the exact name, as before). Eduka's state alone confirms it.
+- When Eduka does not list the named task, or the teacher names none, the
+  lesson gets no Eduka step. Its screen says in one line that Eduka does not
+  show that task yet. Whatever Eduka assigns appears as its own card, as it
+  already does, also when its name differs from the teacher's wording.
+- No Eduka step is marked by a child and approved by a parent any more.
+- Steps of the old kind already in the plan: open ones go at the next
+  rebuild; approved ones stay approved with their stars; one marked and
+  waiting stays until a parent gives it back or approves it.
+Known limit: a name that differs by a word is not matched to the lesson; the
+task then shows as Eduka's own card, not inside the lesson.
