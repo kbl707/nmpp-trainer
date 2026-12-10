@@ -943,7 +943,9 @@ the server functions with the two codes, and the page: the first piece (brief
 and the held day bonus (fourth amendment, brief `PLAN-6-page`), the
 parents' view of its own (fifth amendment, brief `PLAN-9-parents-view`) and
 „Grąžinti“, the parents' rows with the lesson number and link, and stops and
-titles that open (ninth amendment, brief `USE-1-give-back-any-order`). The builder
+titles that open (ninth amendment, brief `USE-1-give-back-any-order`), and
+„Grąžinti“ without the parent code (tenth amendment, brief
+`USE-2-give-back-no-code`). The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 `PLAN-8`).
 
@@ -970,8 +972,9 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   approve or give back in the parents' view); `mock=end` the end of the day with more old work in the pool;
   `mock=done` the end with the pool empty; `mock=stars` passed days and old
   work for the stars screen; `mock=empty` and `mock=stale` those states. In the
-  mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out;
-  any other code is accepted.
+  mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out
+  for approving and undoing; any other code is accepted. „Grąžinti“ takes no
+  code in the mock either.
 - `#patvirtinti` opens the parents' view; leaving that hash, or its
   „Uždaryti“ button, closes it and brings the child's page back as it was.
   Its „H“ / „L“ buttons go to the same address with only `who` changed
@@ -1050,7 +1053,13 @@ day is synced. So the stars follow the same rule: the step's points go back
 to waiting, never more, and a passed day's ten are held until the step is
 ticked again (and so on, as above). A step reads `returned_by: "parent"` while
 it is open and `parent_returned_at >= returned_at`; a later return by a reader
-moves `returned_at` forward, and it reads `"reader"` again.
+moves `returned_at` forward, and it reads `"reader"` again. Since the tenth
+amendment (brief `USE-2-give-back-no-code`) giving back needs no parent code:
+the page calls `plan_return(p_token, p_step)`, which checks only the device
+token; `plan_return(p_token, p_parent, p_step)` stays for a page loaded before
+that change and does the same to the step after its code check. Anyone on a
+signed-in device can give a marked step back; it only takes a mark away, and
+no stars move.
 
 **Points (stars)**: a step's points count once it is not `open`. The day bonus
 is 10, set in one place (`plan_day`). `today` = those points over the lessons of
@@ -1069,9 +1078,12 @@ points.
   `plan_login` answers with a random token (48 hex characters), stored in the
   database only as its sha256. A device is cut off by setting
   `plan_devices.revoked`.
-- **Parent code**: approves steps, undoes an approval and gives a marked step
-  back. Sent with every `plan_approve` / `plan_reopen` / `plan_return` call,
-  together with the device token.
+- **Parent code**: approves steps and undoes an approval. Sent with every
+  `plan_approve` / `plan_reopen` call, together with the device token. Giving
+  a marked step back („Grąžinti“) needs no parent code since the tenth
+  amendment (brief `USE-2-give-back-no-code`): the page sends
+  `plan_return(p_token, p_step)` with the device token only. The older
+  `plan_return(p_token, p_parent, p_step)` still takes and checks the code.
 - Both are stored only as `crypt(code, gen_salt('bf'))`. Codes are compared
   without leading and trailing spaces. At least 6 characters each, and the two
   must differ.
@@ -1103,8 +1115,8 @@ Where a code or the token is held by the page (the same list is at the top of
 |---|---|---|
 | family code | the `#family-code` field | „Atidaryti planą“ is pressed: the field is emptied before the call is sent |
 | family code | one local variable in the submit handler | the `plan_login` call is sent |
-| parent code | the `#parent-code` field in the parents' panel | „Patvirtinti pažymėtus“, an „Atšaukti“ or a „Grąžinti“ is pressed: the field is emptied before the call is sent, whatever the answer; a code typed and not sent is emptied when the panel closes, the tab is hidden or left, and on the way back to the family-code form |
-| parent code | one local variable in the approve, undo or give-back handler | the `plan_approve`, `plan_reopen` or `plan_return` call is sent |
+| parent code | the `#parent-code` field in the parents' panel | „Patvirtinti pažymėtus“ or an „Atšaukti“ is pressed: the field is emptied before the call is sent, whatever the answer; a code typed and not sent is emptied when the panel closes, the tab is hidden or left, and on the way back to the family-code form. „Grąžinti“ neither reads nor empties the field (tenth amendment) |
+| parent code | one local variable in the approve or undo handler | the `plan_approve` or `plan_reopen` call is sent |
 | setup code, new family code, new parent code | the five `#setup-…` fields (only at `#setup`) | „Nustatyti kodus“ is pressed: every field is emptied before the call is sent, whatever the answer |
 | the same three | one local array in the submit handler | the `plan_setup` call is sent |
 | device token | `localStorage["plan:token"]` | the server answers `{"error":"auth"}`, or `plan_setup` answers `ok` on this device (then it is removed) |
@@ -1125,7 +1137,8 @@ earlier `plan:sound` key is no longer read or written.)
 All `security definer` with an explicit `search_path`; execute is revoked from
 `public`, then granted as listed. Migrations: `supabase/migrations/2026-12-04-plan.sql`,
 then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
-`2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`.
+`2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`, then
+`2026-12-10-plan-6-give-back-no-code.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1135,7 +1148,8 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 | `plan_tick(p_token, p_step, p_on) → jsonb` | yes | Every step, whatever its `confirm`: `open` ↔ `ticked`. An `approved` or `auto_done` step is returned unchanged. Syncs the day; returns the step with `day_passed`. |
 | `plan_approve(p_token, p_parent, p_steps uuid[]) → jsonb` | yes | The listed `child` and `parent` steps that are `open` or `ticked` become `approved`, each with one `plan_points` row; their days are synced. `{"ok":true,"approved":n}` or `{"error":"auth" \| "code" \| "locked"}`. |
 | `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted, its day synced. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
-| `plan_return(p_token, p_parent, p_step) → jsonb` | yes | „Grąžinti“: a `ticked` step whose `confirm` is `child` or `parent` back to `open` (`ticked_at` null, `returned_at` and `parent_returned_at` now, `bonus_day` as `plan_put_day`'s returned work sets it, 14.2), its day synced. Any other state (`open`, `approved`, `auto_done`, an `auto` step, no such step): nothing changes. `{"ok":true,"returned":0 \| 1}` or the same errors. |
+| `plan_return(p_token, p_step) → jsonb` | yes | „Grąžinti“, the call the page makes (tenth amendment, brief `USE-2-give-back-no-code`): the device token only, no parent code and no lock-out. A `ticked` step whose `confirm` is `child` or `parent` back to `open` (`ticked_at` null, `returned_at` and `parent_returned_at` now, `bonus_day` as `plan_put_day`'s returned work sets it, 14.2), its day synced. Any other state (`open`, `approved`, `auto_done`, an `auto` step, no such step): nothing changes. `{"ok":true,"returned":0 \| 1}` or `{"error":"auth"}`. |
+| `plan_return(p_token, p_parent, p_step) → jsonb` | yes | The older call with the parent code, kept so a page loaded before the tenth amendment keeps working; the page no longer calls it. The device token and the parent code (with the lock-out) as for `plan_reopen`, then the same as `plan_return(p_token, p_step)`. `{"ok":true,"returned":0 \| 1}` or `{"error":"auth" \| "code" \| "locked"}`. Called by named arguments through the REST layer, the two never clash: `{p_token, p_step}` matches only the first and `{p_token, p_parent, p_step}` only the second (no parameter has a default). |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
 | `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
 
@@ -1332,15 +1346,17 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     „Patvirtinti pažymėtus“. The field is emptied on every press. Wrong code:
     „Kodas netiko. Pabandykite dar kartą.“; lock-out: „Per daug bandymų.
     Pabandykite dar kartą po 15 minučių.“
-  - **„Grąžinti“** (ninth amendment): every row the child marked (`ticked`)
-    has a small button „Grąžinti“, outside the row's label; rows the child did
-    not mark have none. It works like „Atšaukti“: it takes the parent code
-    from the field (emptied at once), asks for it when the field is empty,
-    shows „Grąžinama…“, then „Grąžinta vaikui.“, or „Šis žingsnis jau nebuvo
-    pažymėtas.“ when nothing changed (`plan_return`); a wrong code, a lock-out
-    and a failed request answer as for „Atšaukti“ („Nepavyko grąžinti. …“).
-    The message stands under the list. Every button of the panel is off
-    while a request runs.
+  - **„Grąžinti“** (ninth amendment; no code since the tenth, brief
+    `USE-2-give-back-no-code`): every row the child marked (`ticked`) has a
+    small button „Grąžinti“, outside the row's label; rows the child did not
+    mark have none. It needs no parent code: it sends `plan_return` with the
+    device token and the step only, and neither reads nor empties the code
+    field, so a code typed there for approving stays. It shows „Grąžinama…“,
+    then „Grąžinta vaikui.“, or „Šis žingsnis jau nebuvo pažymėtas.“ when
+    nothing changed; a lost sign-in goes back to the family-code form as
+    elsewhere; a failed request says „Nepavyko grąžinti. Patikrinkite
+    internetą ir pabandykite dar kartą.“ The message stands under the list.
+    Every button of the panel is off while a request runs.
   - „Įkelti į Classroom“: the `uploads` list, one line each with subject and
     title, then the date label and where; the `parent` lane ones folded under
     „Seni darbai (n)“. A hand-in whose steps are all confirmed is not in it
@@ -1370,6 +1386,11 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   (a returned hand-in reads as a reader's return), and „Grąžinti“ answers
   with the calm failure line („Nepavyko grąžinti. Patikrinkite internetą ir
   pabandykite dar kartą.“) because `plan_return` is not there.
+- The page needs `2026-12-10-plan-6-give-back-no-code.sql` for „Grąžinti“:
+  against a database without `plan_return(p_token, p_step)` the REST layer
+  finds no function for `{p_token, p_step}` and „Grąžinti“ answers with the
+  same calm failure line; everything else works as before. So the database
+  change is applied before the page is published.
 - The page works against the database before and after
   `2026-12-06-plan-3-stars.sql`: without it no step is `returned`, the week
   row is lit only for the viewed day when `stars.passed`, and the old row is
