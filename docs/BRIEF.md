@@ -131,8 +131,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   `VOICE-1-listen-button` merged as PR 19 with migration plan-7 applied,
   brief `VOICE-2-media-put` merged as school-sync PR 13, and one lesson put
   by hand, L's religion lesson of that week; step 2, the maker, is brief
-  `VOICE-3-lesson-maker` (slide converter installed on the Mac; waits for the
-  operator's voice key in the Keychain for the real-voice check); the
+  `VOICE-3-lesson-maker`, built as school-sync PR 14 (open, reviewed, the
+  real-voice check passed with the operator's key; not merged); the
   automatic run and H's introductions are not built)
 
 ## Open items
