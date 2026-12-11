@@ -77,12 +77,14 @@
     busy: false,      // an approval or an undo is on its way
     // lessons with voice (plan_media_day; kept apart from the day, so a failed
     // call changes nothing else)
-    media: {},        // lesson id -> its recording (PlanCore.mediaByLesson)
+    mediaRows: [],    // every recording of the day, off ones too (PlanCore.mediaList)
+    media: {},        // lesson id -> the recording the child is offered (PlanCore.mediaByLesson)
     mediaLoading: false,
     heardSent: {},    // recording id -> plan_media_heard sent on this visit
     heardAt: {},      // recording id -> when the server said it was heard
     player: null,     // {id, taskId, node, video, failed}: the player on screen
     mediaOpen: {},    // recording id -> „Tekstas“ unfolded in the parents' view
+    mediaMsg: null,   // {id, text, kind}: the notice under a recording's line after „Išjungti“ / „Įjungti“
   };
 
   // ---- the device token ----
@@ -217,6 +219,7 @@
       return st;
     }
     var heard = {}; // recording id -> heard_at, in memory
+    var offs = {};  // recording id -> switched off, in memory (plan_media_set)
     function codeError(code) {
       code = String(code).trim().toLowerCase();
       if (code === "klaida") return { error: "code" };
@@ -273,11 +276,18 @@
         s.returned_by = "parent";
         return { ok: true, returned: 1 };
       },
-      // one made-up recording on the day's nature lesson, the clip next to the page
+      // one made-up recording on the day's nature lesson, the clip next to the
+      // page; in mock=back it starts switched off
       plan_media_day: function () {
-        var r = C.mockMedia(day.lessons);
-        r.media.forEach(function (m) { m.heard_at = heard[m.id] || null; });
+        var r = C.mockMedia(day.lessons, P.mock);
+        r.media.forEach(function (m) {
+          m.heard_at = heard[m.id] || null;
+          if (offs[m.id] != null) m.off = offs[m.id];
+        });
         return copy(r);
+      },
+      plan_media_set: function (b) {
+        return C.mockMediaSet(C.mockMedia(day.lessons, P.mock), offs, b);
       },
       plan_media_heard: function (b) {
         var known = C.mockMedia(day.lessons).media.some(function (m) { return m.id === b.p_media; });
@@ -665,7 +675,8 @@
     call("plan_media_heard", { p_token: mock ? "mock" : getToken(), p_media: id }).then(function (res) {
       if (!res || !res.ok) { delete S.heardSent[id]; return; } // the next end tries again
       S.heardAt[id] = res.heard_at || new Date().toISOString();
-      S.media = C.mediaHeard(S.media, id, S.heardAt[id]);
+      S.mediaRows = C.mediaHeard(S.mediaRows, id, S.heardAt[id]);
+      S.media = C.mediaByLesson(S.mediaRows);
       if (S.player && S.player.id === id) S.player.entry = C.mediaHeard({ x: S.player.entry }, id, S.heardAt[id]).x;
       render();
     }).catch(function () { delete S.heardSent[id]; });
@@ -738,9 +749,10 @@
     S.mediaLoading = true;
     var apply = function (res) {
       S.mediaLoading = false;
-      var m = C.mediaByLesson(res);
+      var m = C.mediaList(res);
       Object.keys(S.heardAt).forEach(function (id) { m = C.mediaHeard(m, id, S.heardAt[id]); });
-      S.media = m;
+      S.mediaRows = m;
+      S.media = C.mediaByLesson(m); // a recording that is off is not offered
       render();
     };
     call("plan_media_day", { p_token: token, p_learner: P.who, p_day: P.day })
@@ -946,10 +958,12 @@
     // its own under „Pamokos su balsu“ when it has none
     var rowOrder = groups.ticked.concat(groups.today, groups.earlier, approved)
       .map(function (r) { return r.id; });
-    var places = C.mediaPlaces(lessons, rowOrder, S.media);
+    // every recording, on or off: a parent switches it off and on here
+    var all = C.mediaAllByLesson(S.mediaRows);
+    var places = C.mediaPlaces(lessons, rowOrder, all);
     function withMedia(li, stepId) {
       var key = places.rows[stepId];
-      if (key && S.media[key]) li.appendChild(mediaBlock(S.media[key]));
+      if (key && all[key]) all[key].forEach(function (e) { li.appendChild(mediaBlock(e)); });
     }
     function checkRows(ul, list) {
       ul.textContent = "";
@@ -1044,19 +1058,21 @@
       li.appendChild(line(C.subjectLabel(l.subject) + " · " + (l.title || ""), C.lessonHeading(l).number));
       var a = rowLinkEl(C.rowLink(l));
       if (a) li.appendChild(a);
-      li.appendChild(mediaBlock(C.mediaFor(S.media, l)));
+      C.mediaFor(all, l).forEach(function (e) { li.appendChild(mediaBlock(e)); });
       ml.appendChild(li);
     });
   }
 
   // A lesson with voice in the parents' view: „Pamoka su balsu: išklausyta …“
-  // or „… dar neišklausyta“, and „Tekstas“, which shows what the child hears
-  // and, under it, why the recording was made. No code is needed for any of it.
+  // or „… dar neišklausyta“ (or „… išjungta“), „Tekstas“, which shows what the
+  // child hears and, under it, why the recording was made, and beside it the
+  // switch „Išjungti“ / „Įjungti“. No code is needed for any of it.
   function mediaBlock(entry) {
     var v = C.mediaParentView(entry, !!S.mediaOpen[entry.id]);
+    var sw = C.mediaSwitch(entry);
     var box = el("div", "pmedia");
     var row = el("div", "pmedia-row");
-    row.appendChild(el("span", "pmedia-line" + (entry.heard_at ? " heard" : ""), v.line));
+    row.appendChild(el("span", "pmedia-line" + (entry.heard_at && !entry.off ? " heard" : ""), v.line));
     var t = el("button", "btn small", v.toggle);
     t.type = "button";
     t.setAttribute("aria-expanded", v.open ? "true" : "false");
@@ -1065,12 +1081,55 @@
       renderParents();
     });
     row.appendChild(t);
+    var b = el("button", "btn small quiet", sw.text);
+    b.type = "button";
+    b.disabled = S.busy;
+    b.addEventListener("click", function () { onMediaSet(entry.id, sw.to); });
+    row.appendChild(b);
     box.appendChild(row);
     if (v.open) {
       box.appendChild(el("p", "pmedia-text", v.narration || "—"));
       if (v.reason) box.appendChild(el("p", "pmedia-reason", v.reason));
     }
+    var mm = S.mediaMsg && S.mediaMsg.id === entry.id ? S.mediaMsg : null;
+    if (mm) {
+      var n = el("p", "msg" + (mm.kind ? " " + mm.kind : ""), mm.text);
+      n.setAttribute("role", "status");
+      box.appendChild(n);
+    }
     return box;
+  }
+
+  // „Išjungti“ / „Įjungti“: plan_media_set with the device token only — a
+  // recording moves no stars, so the switch needs no parent code (decision
+  // #15, third amendment). One press, no question; every button of the panel
+  // is off while it runs. On success the line changes at once and the child is
+  // no longer (or again) offered it; on failure nothing changes.
+  function onMediaSet(id, off) {
+    if (S.busy) return;
+    msg("approve-msg", "");
+    msg("reopen-msg", "");
+    msg("return-msg", "");
+    S.mediaMsg = null;
+    S.busy = true;
+    renderParents();
+    call("plan_media_set", { p_token: mock ? "mock" : getToken(), p_media: id, p_off: off }).then(function (res) {
+      S.busy = false;
+      var o = C.mediaSetOutcome(res);
+      if (o.state === "auth") { toGate(true); return; }
+      if (o.state === "ok") {
+        S.mediaRows = C.mediaSetOff(S.mediaRows, id, o.off);
+        S.media = C.mediaByLesson(S.mediaRows);
+        S.mediaMsg = { id: id, text: o.text, kind: "ok" };
+      } else {
+        S.mediaMsg = { id: id, text: o.text, kind: "calm" };
+      }
+      render();
+    }).catch(function () {
+      S.busy = false;
+      S.mediaMsg = { id: id, text: C.mediaSetOutcome(null).text, kind: "calm" };
+      renderParents();
+    });
   }
 
   function msg(id, text, kind) {
@@ -1101,6 +1160,7 @@
   function onApprove(e) {
     e.preventDefault();
     if (S.busy) return;
+    S.mediaMsg = null;
     var code = takeCode(); // the field never keeps the code past this press
     msg("reopen-msg", "");
     msg("return-msg", "");
@@ -1130,6 +1190,7 @@
 
   function onReopen(id) {
     if (S.busy) return;
+    S.mediaMsg = null;
     var code = takeCode(); // the field never keeps the code past this press
     msg("approve-msg", "");
     msg("return-msg", "");
@@ -1160,6 +1221,7 @@
   // the parents' line; the message stands under the list it belongs to.
   function onGiveBack(id) {
     if (S.busy) return;
+    S.mediaMsg = null;
     msg("approve-msg", "");
     msg("reopen-msg", "");
 
@@ -1188,6 +1250,7 @@
     msg("approve-msg", "");
     msg("reopen-msg", "");
     msg("return-msg", "");
+    S.mediaMsg = null;
     if (location.hash === "#patvirtinti" && window.history && history.replaceState) {
       history.replaceState(null, "", location.pathname + location.search);
     }
@@ -1226,7 +1289,9 @@
     S.data = null;
     S.sel = {};
     stopPlayer();
+    S.mediaRows = [];
     S.media = {};
+    S.mediaMsg = null;
     // a parent's #patvirtinti opens the panel again once the device is in
     S.panelOpen = location.hash === "#patvirtinti";
     showState("");

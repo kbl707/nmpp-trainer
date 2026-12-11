@@ -883,15 +883,24 @@
   // ---- lessons with voice (decision #15, brief VOICE-1) ----
   //
   // plan_media_day answers {"media": [{id, lesson_id, kind, title, url,
-  // narration, reason, heard_at}]} for the viewed learner and day. It is kept
-  // apart from the day (plan_day's answer is never touched by it), so a failed
-  // or refused call changes nothing but the „Klausyk“ button not being there.
+  // narration, reason, heard_at, off}]} for the viewed learner and day. It is
+  // kept apart from the day (plan_day's answer is never touched by it), so a
+  // failed or refused call changes nothing but the „Klausyk“ button not being
+  // there. A recording that is off (brief VOICE-4) is in the answer for the
+  // parents' view; the child is not offered it.
 
   var MEDIA_KINDS = ["narration", "intro"];
   var LISTEN = "▶ Klausyk pamoką";
   var LISTEN_AGAIN = "✓ Išklausyta · klausyti dar kartą";
   var MEDIA_FAILED = "Įrašo dabar atidaryti nepavyko.";
   var MEDIA_TOGGLE = "Tekstas";
+  // the parents' switch (brief VOICE-4)
+  var MEDIA_OFF_LINE = "Pamoka su balsu: išjungta";
+  var MEDIA_SWITCH_OFF = "Išjungti";
+  var MEDIA_SWITCH_ON = "Įjungti";
+  var MEDIA_SET_OFF = "Įrašas išjungtas.";
+  var MEDIA_SET_ON = "Įrašas įjungtas.";
+  var MEDIA_SET_FAILED = "Nepavyko. Bandyk dar kartą.";
   // the mock's own clip, next to the page (planas/mock-media.mp4)
   var MOCK_MEDIA_FILE = "mock-media.mp4";
 
@@ -906,31 +915,85 @@
     return s;
   }
 
-  // plan_media_day's answer as lesson id -> entry. A failed or refused call
-  // (null, {"error": …}, anything without a `media` list) is an empty map; an
-  // entry without an id, a lesson or a usable address is left out. One entry a
-  // lesson: a narration before an intro, else the first one sent.
-  function mediaByLesson(res) {
-    var out = {};
-    if (!res || typeof res !== "object" || res.error || !Array.isArray(res.media)) return out;
-    res.media.forEach(function (m) {
+  // plan_media_day's answer (or a list made by this function) as a list of
+  // entries in the server's order, the ones that are off included. A failed or
+  // refused call (null, {"error": …}, anything without a `media` list) is an
+  // empty list; an entry without an id, a lesson or a usable address is left
+  // out. `off` is true only when the server says true.
+  function mediaList(res) {
+    var list = Array.isArray(res) ? res
+      : (!res || typeof res !== "object" || res.error || !Array.isArray(res.media)) ? [] : res.media;
+    var out = [];
+    list.forEach(function (m) {
       if (!m || typeof m !== "object" || m.id == null || m.lesson_id == null) return;
       var url = mediaUrl(m.url);
       if (!url) return;
-      var key = String(m.lesson_id);
-      var kind = MEDIA_KINDS.indexOf(m.kind) >= 0 ? m.kind : "narration";
-      var had = out[key];
-      if (had && !(had.kind !== "narration" && kind === "narration")) return;
-      out[key] = {
-        id: String(m.id), lesson_id: key, kind: kind,
+      out.push({
+        id: String(m.id), lesson_id: String(m.lesson_id),
+        kind: MEDIA_KINDS.indexOf(m.kind) >= 0 ? m.kind : "narration",
         title: typeof m.title === "string" ? m.title : "",
         url: url,
         narration: typeof m.narration === "string" ? m.narration.trim() : "",
         reason: typeof m.reason === "string" ? m.reason.trim() : "",
         heard_at: m.heard_at || null,
-      };
+        off: m.off === true,
+      });
     });
     return out;
+  }
+
+  // What the child is offered, as lesson id -> entry: one entry a lesson, a
+  // narration before an intro, else the first one sent; a recording that is
+  // off is skipped, so a lesson's other recording is offered in its place.
+  function mediaByLesson(res) {
+    var out = {};
+    mediaList(res).forEach(function (m) {
+      if (m.off) return;
+      var had = out[m.lesson_id];
+      if (had && !(had.kind !== "narration" && m.kind === "narration")) return;
+      out[m.lesson_id] = m;
+    });
+    return out;
+  }
+
+  // What the parents' view shows, as lesson id -> [entries]: every recording
+  // of the lesson, on or off, the narrations first, else in the server's order.
+  function mediaAllByLesson(res) {
+    var out = {};
+    mediaList(res).forEach(function (m) {
+      var a = out[m.lesson_id] = out[m.lesson_id] || [];
+      if (m.kind === "narration") {
+        var i = 0;
+        while (i < a.length && a[i].kind === "narration") i++;
+        a.splice(i, 0, m);
+      } else {
+        a.push(m);
+      }
+    });
+    return out;
+  }
+
+  // The list after plan_media_set answered: that entry's `off` as the server
+  // said. A new list; the old one is not changed.
+  function mediaSetOff(list, id, off) {
+    return (list || []).map(function (m) {
+      if (!m || m.id !== String(id)) return m;
+      var c = {};
+      Object.keys(m).forEach(function (f) { c[f] = m[f]; });
+      c.off = off === true;
+      return c;
+    });
+  }
+
+  // plan_media_set's answer, for the parents' view: "ok" with the new state
+  // and its notice, "auth" (back to the family-code form), or "failed" with
+  // the calm line (a refused or failed call, an unknown id, no answer).
+  function mediaSetOutcome(res) {
+    if (res && res.error === "auth") return { state: "auth" };
+    if (res && res.ok === true && typeof res.off === "boolean") {
+      return { state: "ok", off: res.off, text: res.off ? MEDIA_SET_OFF : MEDIA_SET_ON };
+    }
+    return { state: "failed", text: MEDIA_SET_FAILED };
   }
 
   // The entry of a lesson, or null.
@@ -959,9 +1022,10 @@
   }
 
   // The media after plan_media_heard answered: that entry heard at `at` (the
-  // first time only). A new map; the old one is not changed.
+  // first time only). A new map (or list, for a list); the old one is not
+  // changed.
   function mediaHeard(media, id, at) {
-    var out = {};
+    var out = Array.isArray(media) ? [] : {};
     Object.keys(media || {}).forEach(function (k) {
       var m = media[k];
       if (m && m.id === String(id) && !m.heard_at) {
@@ -977,8 +1041,10 @@
   }
 
   // The parents' line of a lesson with voice: „Pamoka su balsu: išklausyta
-  // gruodžio 10 d. 18:40“ (the device's clock) or „… dar neišklausyta“.
+  // gruodžio 10 d. 18:40“ (the device's clock) or „… dar neišklausyta“; a
+  // recording that is off reads „Pamoka su balsu: išjungta“.
   function heardLine(entry) {
+    if (entry && entry.off) return MEDIA_OFF_LINE;
     var t = entry && entry.heard_at ? new Date(entry.heard_at) : null;
     if (t && !isNaN(t.getTime())) return "Pamoka su balsu: išklausyta " + refreshedLabel(t);
     return "Pamoka su balsu: dar neišklausyta";
@@ -991,6 +1057,14 @@
     var o = !!open;
     return { id: entry.id, line: heardLine(entry), toggle: MEDIA_TOGGLE, open: o,
       narration: o ? entry.narration : "", reason: o ? entry.reason : "" };
+  }
+
+  // The parents' switch beside „Tekstas“: on, a quiet „Išjungti“; off,
+  // „Įjungti“. `to` is what the press sends as p_off.
+  function mediaSwitch(entry) {
+    if (!entry) return null;
+    var off = !!entry.off;
+    return { id: entry.id, off: off, text: off ? MEDIA_SWITCH_ON : MEDIA_SWITCH_OFF, to: !off };
   }
 
   // Where the parents' view puts each lesson's line: on the first row of that
@@ -1020,8 +1094,8 @@
 
   // The mock's answer to plan_media_day: one made-up narration on the day's
   // nature lesson (`<who>3`), with the mock's own clip. A day without that
-  // lesson has none.
-  function mockMedia(lessons) {
+  // lesson has none. In the variant "back" it starts switched off.
+  function mockMedia(lessons, variant) {
     var l = (lessons || []).filter(function (x) { return /^[hl]3$/.test(String(x.id)); })[0];
     if (!l) return { media: [] };
     return { media: [{
@@ -1030,7 +1104,18 @@
         "o iš debesų vėl krinta lietumi. Kaip manai, kur nuteka lietaus vanduo? Pasakyk garsiai.",
       reason: "Pavyzdys: skaidrėse yra teorija, bet nėra paaiškinimo.",
       heard_at: null,
+      off: variant === "back",
     }] };
+  }
+
+  // The mock's answer to plan_media_set, in memory: `offs` (recording id ->
+  // off) is where the mock keeps the switch; `media` is its plan_media_day
+  // answer. The same answers as the server's.
+  function mockMediaSet(media, offs, b) {
+    var known = !!(media && Array.isArray(media.media) && media.media.some(function (m) { return m.id === b.p_media; }));
+    if (!known || typeof b.p_off !== "boolean") return { error: "none" };
+    offs[b.p_media] = b.p_off;
+    return { ok: true, off: b.p_off };
   }
 
   // ---- the ?mock= fixtures (made-up lessons, example.org links) ----
@@ -1210,6 +1295,8 @@
     mediaUrl: mediaUrl, mediaByLesson: mediaByLesson, mediaFor: mediaFor, listenText: listenText,
     listenView: listenView, heardToSend: heardToSend, mediaHeard: mediaHeard, heardLine: heardLine,
     mediaParentView: mediaParentView, mediaPlaces: mediaPlaces, mockMedia: mockMedia,
+    mediaList: mediaList, mediaAllByLesson: mediaAllByLesson, mediaSetOff: mediaSetOff,
+    mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
     mockDay: mockDay,
   };
 })(typeof window !== "undefined" ? window : this);
