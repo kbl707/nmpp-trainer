@@ -137,13 +137,15 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   (PR 20, migration plan-8: the parents switch a recording off and on, no
   code), brief `VOICE-5-lesson-queue` merged as school-sync PR 15 (run by
   hand from the checkout, not installed; the whole chain run by hand once
-  on 2026-12-11, three religion recordings made and put), the task itself
-  not created; H's
+  on 2026-12-11, three religion recordings made and put), the nightly task
+  `nightly-lessons-with-voice` created 2026-12-11 (Mon–Sat 20:30, on Fable;
+  school-sync master a507443 installed on the Mac the same day; first own
+  run not yet seen); H's
   introductions are not built). Two rules from 2026-12-11: a narration keeps
   the teacher's content whole, nothing added and nothing taken away (wording
   may be simpler, content may not be chosen); no new recording for a child
   who still has an unheard one — brief `VOICE-6-whole-content` puts both
-  into code (merged as school-sync PR 16; not installed)
+  into code (merged as school-sync PR 16, installed)
 
 ## Open items
 | Item | Owner | Due | Where |
