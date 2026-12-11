@@ -143,7 +143,7 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   the teacher's content whole, nothing added and nothing taken away (wording
   may be simpler, content may not be chosen); no new recording for a child
   who still has an unheard one — brief `VOICE-6-whole-content` puts both
-  into code (being built)
+  into code (merged as school-sync PR 16; not installed)
 
 ## Open items
 | Item | Owner | Due | Where |
