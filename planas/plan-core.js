@@ -880,6 +880,159 @@
     return out;
   }
 
+  // ---- lessons with voice (decision #15, brief VOICE-1) ----
+  //
+  // plan_media_day answers {"media": [{id, lesson_id, kind, title, url,
+  // narration, reason, heard_at}]} for the viewed learner and day. It is kept
+  // apart from the day (plan_day's answer is never touched by it), so a failed
+  // or refused call changes nothing but the „Klausyk“ button not being there.
+
+  var MEDIA_KINDS = ["narration", "intro"];
+  var LISTEN = "▶ Klausyk pamoką";
+  var LISTEN_AGAIN = "✓ Išklausyta · klausyti dar kartą";
+  var MEDIA_FAILED = "Įrašo dabar atidaryti nepavyko.";
+  var MEDIA_TOGGLE = "Tekstas";
+  // the mock's own clip, next to the page (planas/mock-media.mp4)
+  var MOCK_MEDIA_FILE = "mock-media.mp4";
+
+  // A recording's address: https only (a signed storage address), or the
+  // mock's own file next to the page; anything else is null.
+  function mediaUrl(u) {
+    if (typeof u !== "string") return null;
+    var s = u.trim();
+    if (s === MOCK_MEDIA_FILE) return s;
+    if (!/^https:\/\/[^\s"'<>]+$/i.test(s)) return null;
+    try { if (!new URL(s).hostname) return null; } catch (e) { return null; }
+    return s;
+  }
+
+  // plan_media_day's answer as lesson id -> entry. A failed or refused call
+  // (null, {"error": …}, anything without a `media` list) is an empty map; an
+  // entry without an id, a lesson or a usable address is left out. One entry a
+  // lesson: a narration before an intro, else the first one sent.
+  function mediaByLesson(res) {
+    var out = {};
+    if (!res || typeof res !== "object" || res.error || !Array.isArray(res.media)) return out;
+    res.media.forEach(function (m) {
+      if (!m || typeof m !== "object" || m.id == null || m.lesson_id == null) return;
+      var url = mediaUrl(m.url);
+      if (!url) return;
+      var key = String(m.lesson_id);
+      var kind = MEDIA_KINDS.indexOf(m.kind) >= 0 ? m.kind : "narration";
+      var had = out[key];
+      if (had && !(had.kind !== "narration" && kind === "narration")) return;
+      out[key] = {
+        id: String(m.id), lesson_id: key, kind: kind,
+        title: typeof m.title === "string" ? m.title : "",
+        url: url,
+        narration: typeof m.narration === "string" ? m.narration.trim() : "",
+        reason: typeof m.reason === "string" ? m.reason.trim() : "",
+        heard_at: m.heard_at || null,
+      };
+    });
+    return out;
+  }
+
+  // The entry of a lesson, or null.
+  function mediaFor(media, lesson) {
+    if (!media || !lesson || lesson.id == null) return null;
+    return media[String(lesson.id)] || null;
+  }
+
+  // The button's words: „▶ Klausyk pamoką“, or after it was heard to the end
+  // „✓ Išklausyta · klausyti dar kartą“.
+  function listenText(entry) { return entry && entry.heard_at ? LISTEN_AGAIN : LISTEN; }
+
+  // What the task screen shows for its lesson's recording, or null.
+  function listenView(entry) {
+    if (!entry) return null;
+    return { id: entry.id, url: entry.url, text: listenText(entry), heard: !!entry.heard_at };
+  }
+
+  // The recording reached its end: should plan_media_heard be called now?
+  // Once a recording a visit (`sent`, id -> true, is marked here), and never
+  // for one the server already counts as heard.
+  function heardToSend(entry, sent) {
+    if (!entry || entry.heard_at || !sent || sent[entry.id]) return false;
+    sent[entry.id] = true;
+    return true;
+  }
+
+  // The media after plan_media_heard answered: that entry heard at `at` (the
+  // first time only). A new map; the old one is not changed.
+  function mediaHeard(media, id, at) {
+    var out = {};
+    Object.keys(media || {}).forEach(function (k) {
+      var m = media[k];
+      if (m && m.id === String(id) && !m.heard_at) {
+        var c = {};
+        Object.keys(m).forEach(function (f) { c[f] = m[f]; });
+        c.heard_at = at || new Date().toISOString();
+        out[k] = c;
+      } else {
+        out[k] = m;
+      }
+    });
+    return out;
+  }
+
+  // The parents' line of a lesson with voice: „Pamoka su balsu: išklausyta
+  // gruodžio 10 d. 18:40“ (the device's clock) or „… dar neišklausyta“.
+  function heardLine(entry) {
+    var t = entry && entry.heard_at ? new Date(entry.heard_at) : null;
+    if (t && !isNaN(t.getTime())) return "Pamoka su balsu: išklausyta " + refreshedLabel(t);
+    return "Pamoka su balsu: dar neišklausyta";
+  }
+
+  // The parents' part of a row: the line, the „Tekstas“ toggle and, when it is
+  // open, the narration and under it the reason.
+  function mediaParentView(entry, open) {
+    if (!entry) return null;
+    var o = !!open;
+    return { id: entry.id, line: heardLine(entry), toggle: MEDIA_TOGGLE, open: o,
+      narration: o ? entry.narration : "", reason: o ? entry.reason : "" };
+  }
+
+  // Where the parents' view puts each lesson's line: on the first row of that
+  // lesson in the panel's order (`rowIds`: the step ids of its rows, top to
+  // bottom). `rows`: step id -> lesson id. `alone`: the lessons with an entry
+  // and no row in the panel, in the server's order, which get a row of their
+  // own.
+  function mediaPlaces(lessons, rowIds, media) {
+    var byStep = {};
+    (lessons || []).forEach(function (l) {
+      (l.steps || []).forEach(function (s) { byStep[s.id] = l; });
+    });
+    var rows = {}, placed = {};
+    (rowIds || []).forEach(function (id) {
+      var l = byStep[id];
+      if (!l || !mediaFor(media, l)) return;
+      var key = String(l.id);
+      if (placed[key]) return;
+      placed[key] = true;
+      rows[id] = key;
+    });
+    var alone = (lessons || []).filter(function (l) {
+      return mediaFor(media, l) && !placed[String(l.id)];
+    });
+    return { rows: rows, alone: alone };
+  }
+
+  // The mock's answer to plan_media_day: one made-up narration on the day's
+  // nature lesson (`<who>3`), with the mock's own clip. A day without that
+  // lesson has none.
+  function mockMedia(lessons) {
+    var l = (lessons || []).filter(function (x) { return /^[hl]3$/.test(String(x.id)); })[0];
+    if (!l) return { media: [] };
+    return { media: [{
+      id: "m-" + l.id, lesson_id: l.id, kind: "narration", title: l.title, url: MOCK_MEDIA_FILE,
+      narration: "Pažiūrėk į paveikslėlį. Vanduo iš jūros kyla į dangų, ten virsta debesimis, " +
+        "o iš debesų vėl krinta lietumi. Kaip manai, kur nuteka lietaus vanduo? Pasakyk garsiai.",
+      reason: "Pavyzdys: skaidrėse yra teorija, bet nėra paaiškinimo.",
+      heard_at: null,
+    }] };
+  }
+
   // ---- the ?mock= fixtures (made-up lessons, example.org links) ----
 
   function mockStep(key, kind, label, confirm, points, state) {
@@ -1053,6 +1206,10 @@
     cleanSetupCode: cleanSetupCode,
     isStale: isStale, refreshedLabel: refreshedLabel, extraKey: extraKey, readExtra: readExtra,
     skipKey: skipKey, readSkip: readSkip,
+    LISTEN: LISTEN, LISTEN_AGAIN: LISTEN_AGAIN, MEDIA_FAILED: MEDIA_FAILED, MOCK_MEDIA_FILE: MOCK_MEDIA_FILE,
+    mediaUrl: mediaUrl, mediaByLesson: mediaByLesson, mediaFor: mediaFor, listenText: listenText,
+    listenView: listenView, heardToSend: heardToSend, mediaHeard: mediaHeard, heardLine: heardLine,
+    mediaParentView: mediaParentView, mediaPlaces: mediaPlaces, mockMedia: mockMedia,
     mockDay: mockDay,
   };
 })(typeof window !== "undefined" ? window : this);
