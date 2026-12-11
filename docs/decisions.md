@@ -544,3 +544,20 @@ by the operator himself; until then the maker is built and tested with a
 stand-in voice. Known limit: a slide whose items are animated onto the same
 place is drawn with them on top of each other; the narration uses another
 slide.
+
+**Amendment 2026-12-10 (operator, third) — step 3's shape (design by advisor).**
+The operator agreed to a separate nightly task that makes the lessons, after
+the evening check and without changing it: it asks which lessons with a
+teacher's slide file have no recording, takes each file from the child's
+school account in the family's browser, writes the narration, has the video
+made and put. Consequences he was told and accepted: files are taken from the
+children's school accounts every night without a separate question, and a
+recording reaches the child without a parent's prior look; the parents see
+the text and the reason and can switch a recording off. The switch needs no
+parent code (advisor's choice, as with giving a step back: it moves no
+stars). What was made, skipped or failed is remembered in a state file on the
+Mac. Briefs `VOICE-4-switch-off` (plan page) and `VOICE-5-lesson-queue` (the
+commands the task calls); the task's own instructions are written by the
+advisor afterwards, and creating the task, each merge, database change and
+install still waits for his yes. Only decision #15's first case (teacher's
+slides) is in this step.

@@ -133,8 +133,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   by hand, L's religion lesson of that week; step 2, the maker, is brief
   `VOICE-3-lesson-maker`, merged as school-sync PR 14 after the real-voice
   check with the operator's key (run by hand from the checkout, not
-  installed); the
-  automatic run and H's introductions are not built)
+  installed); step 3, the nightly task, is briefs `VOICE-4-switch-off` and
+  `VOICE-5-lesson-queue` (being built; the task itself not created); H's
+  introductions are not built)
 
 ## Open items
 | Item | Owner | Due | Where |
