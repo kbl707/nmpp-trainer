@@ -1375,3 +1375,90 @@ test("mockDay: the mock has one lesson with voice, its clip next to the page, an
   assert.ok(fs.statSync(path.join(__dirname, "..", "planas", C.MOCK_MEDIA_FILE)).size < 20000);
   eq(plain(C.mockMedia([])), { media: [] });
 });
+
+// ---- VOICE-4: the parents can switch a lesson's recording off ----
+
+test("media off: the child is not offered a recording that is off, and takes the lesson's other one", () => {
+  const lesson = { id: "a" };
+  // one recording, off: no „Klausyk“
+  const one = C.mediaByLesson(MEDIA({ off: true }));
+  eq(one, {});
+  assert.strictEqual(C.listenView(C.mediaFor(one, lesson)), null);
+  // two recordings, the first (the narration) off: the intro is offered
+  const two = { media: [MEDIA({ id: "n", kind: "narration", off: true }).media[0], MEDIA({ id: "i", kind: "intro" }).media[0]] };
+  assert.strictEqual(C.listenView(C.mediaFor(C.mediaByLesson(two), lesson)).id, "i");
+  // both on: the narration, as before; only `off: true` is off
+  const both = { media: [MEDIA({ id: "n", kind: "narration", off: false }).media[0], MEDIA({ id: "i", kind: "intro" }).media[0]] };
+  assert.strictEqual(C.mediaByLesson(both).a.id, "n");
+  assert.strictEqual(C.mediaByLesson(MEDIA({ off: "true" })).a.id, "m1");
+  // after the switch the same list gives the other answer, and the old list is not changed
+  const list = C.mediaList(MEDIA());
+  const offList = C.mediaSetOff(list, "m1", true);
+  eq(C.mediaByLesson(offList), {});
+  assert.strictEqual(list[0].off, false);
+  assert.strictEqual(C.mediaByLesson(C.mediaSetOff(offList, "m1", false)).a.id, "m1");
+  // the day's tasks do not change with the switch
+  const day = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+  const before = JSON.stringify(day);
+  C.mediaByLesson(C.mockMedia(day.lessons, "back"));
+  assert.strictEqual(JSON.stringify(day), before);
+});
+
+test("media off: the parents' view shows every recording, on or off, with the switch", () => {
+  const two = { media: [MEDIA({ id: "i", kind: "intro" }).media[0], MEDIA({ id: "n", kind: "narration", off: true }).media[0]] };
+  const all = C.mediaAllByLesson(two);
+  eq(all.a.map((e) => [e.id, e.off]), [["n", true], ["i", false]]);
+  eq(C.mediaAllByLesson(null), {});
+  // a lesson whose only recording is off still gets its place in the panel
+  const lessons = [L("a", "gamta", "lesson", "today", [step("a1", "child", "ticked")]), L("c", "tikyba", "lesson", "today", [step("c1", "child", "open")])];
+  const offOnly = C.mediaAllByLesson({ media: [MEDIA({ off: true }).media[0], MEDIA({ id: "m3", lesson_id: "c", off: true }).media[0]] });
+  const p = plain(C.mediaPlaces(lessons, ["a1"], offOnly));
+  eq(p.rows, { a1: "a" });
+  eq(p.alone.map((l) => l.id), ["c"]);
+});
+
+test("media off: the parents' line and button in both states", () => {
+  const on = C.mediaList(MEDIA())[0];
+  eq(C.mediaSwitch(on), { id: "m1", off: false, text: "Išjungti", to: true });
+  assert.strictEqual(C.mediaParentView(on, false).line, "Pamoka su balsu: dar neišklausyta");
+  const off = C.mediaSetOff([on], "m1", true)[0];
+  eq(C.mediaSwitch(off), { id: "m1", off: true, text: "Įjungti", to: false });
+  assert.strictEqual(C.heardLine(off), "Pamoka su balsu: išjungta");
+  // „Tekstas“ and the reason work the same on or off
+  eq(C.mediaParentView(off, true), { id: "m1", line: "Pamoka su balsu: išjungta", toggle: "Tekstas", open: true, narration: "Ką girdi vaikas.", reason: "Kodėl padaryta." });
+  // a heard recording that is off reads off; switched on, it reads heard again
+  const t = new Date(2026, 11, 9, 18, 5).toISOString();
+  const heardOff = C.mediaList(MEDIA({ heard_at: t, off: true }))[0];
+  assert.strictEqual(C.heardLine(heardOff), "Pamoka su balsu: išjungta");
+  assert.strictEqual(C.heardLine(C.mediaSetOff([heardOff], "m1", false)[0]), "Pamoka su balsu: išklausyta gruodžio 9 d. 18:05");
+  assert.strictEqual(C.mediaSwitch(null), null);
+});
+
+test("media off: plan_media_set's answer becomes a notice, a failure line or the way back to the code", () => {
+  eq(C.mediaSetOutcome({ ok: true, off: true }), { state: "ok", off: true, text: "Įrašas išjungtas." });
+  eq(C.mediaSetOutcome({ ok: true, off: false }), { state: "ok", off: false, text: "Įrašas įjungtas." });
+  eq(C.mediaSetOutcome({ error: "auth" }), { state: "auth" });
+  for (const res of [null, undefined, { error: "none" }, { ok: true }, "x", {}]) {
+    eq(C.mediaSetOutcome(res), { state: "failed", text: "Nepavyko. Bandyk dar kartą." }, JSON.stringify(res));
+  }
+});
+
+test("mock: plan_media_set answers in memory, and mock=back starts with the recording off", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  const d = C.mockDay("h", DAYX, "1", now);
+  const m = C.mockMedia(d.lessons, "1");
+  assert.strictEqual(m.media[0].off, false);
+  const offs = {};
+  eq(plain(C.mockMediaSet(m, offs, { p_token: "mock", p_media: "m-h3", p_off: true })), { ok: true, off: true });
+  eq(plain(offs), { "m-h3": true });
+  eq(plain(C.mockMediaSet(m, offs, { p_token: "mock", p_media: "m-h3", p_off: false })), { ok: true, off: false });
+  eq(plain(C.mockMediaSet(m, offs, { p_token: "mock", p_media: "nope", p_off: true })), { error: "none" });
+  eq(plain(C.mockMediaSet(m, offs, { p_token: "mock", p_media: "m-h3", p_off: null })), { error: "none" });
+  eq(plain(offs), { "m-h3": false });
+  // mock=back: the same recording, off from the start; the child is not offered it
+  const b = C.mockDay("h", DAYX, "back", now);
+  const mb = C.mockMedia(b.lessons, "back");
+  assert.strictEqual(mb.media[0].off, true);
+  eq(C.mediaByLesson(mb), {});
+  eq(Object.keys(C.mediaAllByLesson(mb)), ["h3"]);
+});

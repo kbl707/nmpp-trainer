@@ -644,6 +644,9 @@ a.btn {
 .pmedia-line.heard { color: var(--success); font-weight: 700; }
 .pmedia-text { margin-top: 6px; font-size: 16px; white-space: pre-line; overflow-wrap: anywhere; }
 .pmedia-reason { margin-top: 4px; font-size: 15px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+/* „Išjungti“ / „Įjungti“ beside „Tekstas“: the same size, quieter */
+.btn.quiet { border-color: var(--muted); color: var(--muted); font-weight: 600; }
+.pmedia .msg { margin-top: 4px; }
 
 .old { margin-top: 8px; }
 .old summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }

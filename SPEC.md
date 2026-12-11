@@ -946,7 +946,9 @@ parents' view of its own (fifth amendment, brief `PLAN-9-parents-view`) and
 titles that open (ninth amendment, brief `USE-1-give-back-any-order`), and
 „Grąžinti“ without the parent code (tenth amendment, brief
 `USE-2-give-back-no-code`), and a lesson with voice that plays on the page
-(decision #15, first amendment, brief `VOICE-1-listen-button`). The builder
+(decision #15, first amendment, brief `VOICE-1-listen-button`), and the
+parents' switch that turns a recording off and on (decision #15, third
+amendment, brief `VOICE-4-switch-off`). The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 `PLAN-8`).
 
@@ -980,7 +982,11 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   (`PlanCore.mockMedia`): its file is `planas/mock-media.mp4`, a 3-second
   plain-colour clip of about 2 KB with no sound and no content, so the
   „Klausyk“ button, the player, the heard state (play it to the end) and the
-  parents' line can be seen without a sign-in.
+  parents' line can be seen without a sign-in. The mock answers
+  `plan_media_set` in memory (`PlanCore.mockMediaSet`); in `mock=back` that
+  recording starts switched off, so the child's task screen without
+  „Klausyk“ and the parents' „Įjungti“ can be seen; in the others it starts
+  on.
 - `#patvirtinti` opens the parents' view; leaving that hash, or its
   „Uždaryti“ button, closes it and brings the child's page back as it was.
   Its „H“ / „L“ buttons go to the same address with only `who` changed
@@ -1012,7 +1018,7 @@ is readable or writable with the anon key (§6 does not apply to them).
 | `plan_links` | a material link of a lesson: `label`, `url` (https only), `kind` (`video`/`pdf`/`doc`/`post`/`other`) |
 | `plan_points` | the ledger for version two: one row per approved step |
 | `plan_days` | `(learner, day, passed_at)`: the days whose own work was finished |
-| `plan_media` | a lesson with voice (decision #15): `learner`, `ext_key` (the lesson's `plan_lessons.ext_key`), `kind` (`narration`/`intro`, default `narration`), `title`, `path` (the object in the bucket `plan-media`), `url` (a signed address), `url_expires`, `narration` (what the child hears), `reason` (why it was made), `source_hash`, `off`, `made_at`, `heard_at`; unique on `(learner, ext_key, kind)` |
+| `plan_media` | a lesson with voice (decision #15): `learner`, `ext_key` (the lesson's `plan_lessons.ext_key`), `kind` (`narration`/`intro`, default `narration`), `title`, `path` (the object in the bucket `plan-media`), `url` (a signed address), `url_expires`, `narration` (what the child hears), `reason` (why it was made), `source_hash`, `off` (switched off by a parent, „Išjungti“, brief `VOICE-4-switch-off`), `made_at`, `heard_at`; unique on `(learner, ext_key, kind)` |
 
 **Lessons with voice** (decision #15, brief `VOICE-1-listen-button`): a
 recording is made outside this repo as one video file and put into the private
@@ -1157,7 +1163,8 @@ All `security definer` with an explicit `search_path`; execute is revoked from
 `public`, then granted as listed. Migrations: `supabase/migrations/2026-12-04-plan.sql`,
 then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`, then
-`2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`.
+`2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
+`2026-12-11-plan-8-media-off.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1169,7 +1176,8 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 | `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted, its day synced. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
 | `plan_return(p_token, p_step) → jsonb` | yes | „Grąžinti“, the call the page makes (tenth amendment, brief `USE-2-give-back-no-code`): the device token only, no parent code and no lock-out. A `ticked` step whose `confirm` is `child` or `parent` back to `open` (`ticked_at` null, `returned_at` and `parent_returned_at` now, `bonus_day` as `plan_put_day`'s returned work sets it, 14.2), its day synced. Any other state (`open`, `approved`, `auto_done`, an `auto` step, no such step): nothing changes. `{"ok":true,"returned":0 \| 1}` or `{"error":"auth"}`. |
 | `plan_return(p_token, p_parent, p_step) → jsonb` | yes | The older call with the parent code, kept so a page loaded before the tenth amendment keeps working; the page no longer calls it. The device token and the parent code (with the lock-out) as for `plan_reopen`, then the same as `plan_return(p_token, p_step)`. `{"ok":true,"returned":0 \| 1}` or `{"error":"auth" \| "code" \| "locked"}`. Called by named arguments through the REST layer, the two never clash: `{p_token, p_step}` matches only the first and `{p_token, p_parent, p_step}` only the second (no parameter has a default). |
-| `plan_media_day(p_token, p_learner, p_day) → jsonb` | yes | Lessons with voice (brief `VOICE-1-listen-button`). `{"error":"auth"}` for a bad or revoked token. Else `{"media":[{id, lesson_id, kind, title, url, narration, reason, heard_at}]}`: one entry per `plan_media` row of the learner that is not `off`, whose `url_expires` is still ahead and whose `ext_key` is the `ext_key` of a `plan_lessons` row of the learner with `day = p_day` (any lane); `lesson_id` is that row's id. An empty list when there is none. |
+| `plan_media_day(p_token, p_learner, p_day) → jsonb` | yes | Lessons with voice (brief `VOICE-1-listen-button`, replaced by brief `VOICE-4-switch-off`). `{"error":"auth"}` for a bad or revoked token. Else `{"media":[{id, lesson_id, kind, title, url, narration, reason, heard_at, off}]}`: one entry per `plan_media` row of the learner, switched off or not, whose `url_expires` is still ahead and whose `ext_key` is the `ext_key` of a `plan_lessons` row of the learner with `day = p_day` (any lane); `lesson_id` is that row's id; `off` is `true` or `false`. An empty list when there is none. |
+| `plan_media_set(p_token, p_media, p_off) → jsonb` | yes | „Išjungti“ / „Įjungti“ in the parents' view (brief `VOICE-4-switch-off`): the device token only, no parent code (it moves no stars). Sets the recording's `off` to `p_off`; `heard_at` is not touched. `{"ok":true,"off":…}`, `{"error":"none"}` for an unknown id or a null `p_off`, or `{"error":"auth"}`. |
 | `plan_media_heard(p_token, p_media) → jsonb` | yes | The recording was played to its end: `heard_at = now()` only while it is null. `{"ok":true,"heard_at":…}`, `{"error":"none"}` for an unknown id, or `{"error":"auth"}`. |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
 | `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
@@ -1302,6 +1310,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     `plan_media_day` counts as an empty list and shows nothing; the answer is
     kept apart from the day's, so no failure of the call, the file or the
     player changes the tasks, the steps, „Padariau“ or the stars.
+    A recording a parent switched off (`off`) is not offered: no „Klausyk“
+    for it; when the lesson has a second recording that is on, that one is
+    offered in its place (`PlanCore.mediaByLesson`).
   Every link opens in a new tab (`rel="noopener"`, https only); after the main
   link was opened, „Atidaryti dar kartą“ stays as a small link. When the task
   has a main link (the address its main button opens: a lesson's `post` link
@@ -1412,8 +1423,19 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     narration and, under it, the reason (`PlanCore.mediaParentView`). A lesson
     with an entry and no row in the panel gets a row of its own under
     „Pamokos su balsu“ (its subject, title and link), shown only when there is
-    such a lesson (`PlanCore.mediaPlaces`). No code is needed for any of it.
-    Switching a recording off is not on the page.
+    such a lesson (`PlanCore.mediaPlaces`; every recording of the lesson, on
+    or off, `PlanCore.mediaAllByLesson`). No code is needed for any of it.
+    Beside „Tekstas“ stands the switch (brief `VOICE-4-switch-off`,
+    `PlanCore.mediaSwitch`): while the recording is on, a quiet „Išjungti“;
+    while it is off, the line reads „Pamoka su balsu: išjungta“ and the
+    button „Įjungti“. One press calls `plan_media_set` with the device token
+    only — no question, no code; every button of the panel is off while it
+    runs. On success the line changes at once and the short notice „Įrašas
+    išjungtas.“ / „Įrašas įjungtas.“ stands under the recording's line
+    (`PlanCore.mediaSetOutcome`); a lost sign-in goes back to the
+    family-code form as elsewhere; any other failure says „Nepavyko. Bandyk
+    dar kartą.“ and nothing changes. „Tekstas“ and the reason work the same
+    on or off.
   - „Taškai“: today, this week, and the points waiting for a check.
   - „Patvirtinta šiandien“: the day's steps approved today (on the device's
     clock), each with „Atšaukti“ (`plan_reopen`, the same code field; „Atšaukta.“).
@@ -1440,7 +1462,10 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   pabandykite dar kartą.“) because `plan_return` is not there.
 - The page works against a database without `2026-12-11-plan-7-media.sql`:
   `plan_media_day` is not found, the call fails, and that counts as no
-  recordings; nothing else changes.
+  recordings; nothing else changes. Against a database without
+  `2026-12-11-plan-8-media-off.sql` no entry carries `off`, so every
+  recording counts as on, and „Išjungti“ answers „Nepavyko. Bandyk dar
+  kartą.“ because `plan_media_set` is not there.
 - The page needs `2026-12-10-plan-6-give-back-no-code.sql` for „Grąžinti“:
   against a database without `plan_return(p_token, p_step)` the REST layer
   finds no function for `{p_token, p_step}` and „Grąžinti“ answers with the
