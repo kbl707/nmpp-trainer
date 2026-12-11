@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta http-equiv="Cache-Control" content="no-cache" />
 <!-- The page keeps a device token: only this site's own scripts may run, and
-     the page may talk only to the database. No inline script or style. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.supabase.co; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+     the page may talk only to the database. No inline script or style. A
+     lesson's recording plays from the database's storage (a signed address)
+     or, in the mock, from the site itself. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.supabase.co; img-src 'self' data:; media-src 'self' https://*.supabase.co; base-uri 'none'; form-action 'none'" />
 <meta name="robots" content="noindex" />
 <meta name="theme-color" content="#ffffff" />
 <title>Dienos planas</title>
@@ -62,6 +64,13 @@
         </div>
       </form>
       <p id="approve-msg" class="msg" role="status"></p>
+    </div>
+
+    <!-- Lessons with voice that have no row above (decision #15): each with
+         whether it was heard and „Tekstas“. Hidden when there is none. -->
+    <div id="media-sec" class="p-sec" hidden>
+      <h3>Pamokos su balsu</h3>
+      <ul id="media-list" class="line-list"></ul>
     </div>
 
     <div class="p-sec">

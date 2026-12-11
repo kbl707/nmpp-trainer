@@ -274,6 +274,37 @@ body.who-l .dbtn { font-size: 21px; min-width: 300px; }
 }
 .dbtn.sec:active { transform: translateY(4px); box-shadow: 0 0 0 #d5dae2; }
 
+/* a lesson with voice (decision #15): „Klausyk“ under the title, as large as
+   the main button but quieter, and the player in the page */
+.dlisten { margin-top: 18px; }
+.dbtn.listen {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  border: 2px solid var(--accent);
+  box-shadow: 0 5px 0 var(--accent);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 20px;
+}
+body.who-l .dbtn.listen { font-size: 22px; }
+.dbtn.listen:active { box-shadow: 0 0 0 var(--accent); }
+.dbtn.listen.heard {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success);
+  box-shadow: 0 5px 0 var(--success);
+}
+.dbtn.listen.heard:active { box-shadow: 0 0 0 var(--success); }
+.dplayer { margin-top: 16px; }
+.dplayer video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  border-radius: var(--radius);
+  background: #000;
+}
+.dplayer .dbtn.sec { margin-top: 12px; }
+
 /* „Puiku!“ */
 .dfb {
   display: flex;
@@ -604,6 +635,15 @@ a.btn {
 }
 .line-text small { display: block; font-size: 15px; color: var(--muted); }
 .line-list .none { color: var(--muted); }
+
+/* a lesson with voice on its row: whether it was heard, „Tekstas“, and the
+   narration with the reason under it; the whole width of the row */
+.pmedia { flex: 1 1 100%; padding: 2px 0 8px; }
+.pmedia-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.pmedia-line { font-size: 15px; color: var(--muted); }
+.pmedia-line.heard { color: var(--success); font-weight: 700; }
+.pmedia-text { margin-top: 6px; font-size: 16px; white-space: pre-line; overflow-wrap: anywhere; }
+.pmedia-reason { margin-top: 4px; font-size: 15px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
 
 .old { margin-top: 8px; }
 .old summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
