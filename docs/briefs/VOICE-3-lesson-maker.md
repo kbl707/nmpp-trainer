@@ -91,18 +91,33 @@ most 10; this is how the child gets time to answer aloud).
 In order:
 1. Check the arguments, the manifest and the narration: 1 to 24 parts, each
    text 1 to 900 characters, 8000 in all, every slide number known. Refuse a
-   text that holds one of the readers' mask words (use what the readers use;
-   never print the word, say only which part).
-2. Voice, one call per part: model `gemini-3.8-flash-tts`, voice from
+   text that holds one of the readers' mask words (never print the word, say
+   only which part). The list is the one in the evening check's local reader
+   copy that `classroom/make-local.mjs` writes; match as the readers do
+   (stem, case ignored, any letters after it). Env `LESSON_MASK_FILE` points
+   the tests at a made-up file. A missing file or an empty list stops the
+   run: the check must not pass silently.
+2. Voice, one call per part: model `gemini-3.8-flash-tts`, the voice from
    `--voice`, and one fixed style note in the code: a warm primary-school
    teacher telling a lesson to a seven-year-old in Lithuanian, calm pace,
-   lively intonation. Read the service's current documentation for the request
-   and the returned audio format before writing this
-   (`https://ai.google.dev/gemini-api/docs/speech-generation`); do not write
-   it from memory. Up to 3 tries with a growing wait on 429 and 5xx; any other
-   refusal stops the run with the part number and the status. Keep each part's
-   audio in `<dir>/voice/<sha256 of model+voice+style+text>.wav`, and use the
-   kept file when it is there, so a second run asks only for what changed.
+   lively intonation. Write the call from the service's current
+   documentation, not from memory (`https://aistudio.google.com/docs/speech-generation`
+   and `/docs/voice-design`; read 2026-12-10: one request returns a whole WAV,
+   the style goes with the text as speech metadata, the key in a header).
+   The voice: `--voice` takes a documented prebuilt name, a voice id
+   (`voice_…`), or a display name from the service's voice library. A value
+   that is neither a prebuilt name nor an id is looked up once in the
+   service's voice listing by display name, case ignored: exactly one match
+   is used and its id kept in `<dir>/voice/voice.json` for the next runs; no
+   match or several stops the run and says so (several: with their ids).
+   The default is the display name `Sola`, the voice the operator chose in
+   the service's own studio; whether the listing gives it to a key is settled
+   by the advisor's real-voice check, not here. `--dry-run` and the stand-in
+   voice make no listing call. Up to 3 tries with a growing wait on 429 and
+   5xx; any other refusal stops the run with the part number and the status.
+   Keep each part's audio in
+   `<dir>/voice/<sha256 of model+voice+style+text>.wav`, and use the kept
+   file when it is there, so a second run asks only for what changed.
 3. Put it together with `ffmpeg`: for each part its slide for the length of
    its audio plus its pause; one file, H.264 `yuv420p` 1280×720 25 fps, AAC
    mono 44.1 kHz, the index at the front (`+faststart`). Cut and pad inside
@@ -130,7 +145,8 @@ that is asked for and shown but never required by `run-local.sh`.
 - Tests with everything outside injected (the converter, the Swift step,
   `ffmpeg`, the voice call): arguments, the manifest, the narration checks
   with each refusal, the mask refusal, the voice request built as the
-  documentation says, the kept files, the tries, the `ffmpeg` arguments, the
+  documentation says, the voice looked up by display name (one match, none,
+  several, the kept id), the kept files, the tries, the `ffmpeg` arguments, the
   summary lines, that the key and nothing but the part's text and the style
   note are in the outgoing request, and that the key is in no printed line.
 
