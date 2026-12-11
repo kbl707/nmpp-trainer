@@ -133,8 +133,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   by hand, L's religion lesson of that week; step 2, the maker, is brief
   `VOICE-3-lesson-maker`, merged as school-sync PR 14 after the real-voice
   check with the operator's key (run by hand from the checkout, not
-  installed); step 3, the nightly task, is briefs `VOICE-4-switch-off` and
-  `VOICE-5-lesson-queue` (being built; the task itself not created); H's
+  installed); step 3, the nightly task: brief `VOICE-4-switch-off` live 2026-12-11
+  (PR 20, migration plan-8: the parents switch a recording off and on, no
+  code), brief `VOICE-5-lesson-queue` being built, the task itself not
+  created; H's
   introductions are not built)
 
 ## Open items
