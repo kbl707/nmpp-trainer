@@ -531,3 +531,16 @@ the Mac; (3) the evening check takes the files and makes lessons by the rules;
 bucket in the project's own Supabase, reached through signed addresses kept in
 a table the anon key cannot read. Each merge, database change and install
 still waits for his yes.
+
+**Amendment 2026-12-10 (operator, second) — the maker's shape (design by advisor).**
+The operator approved installing a slide converter on the Mac (LibreOffice,
+installed the same day). The maker is two commands in school-sync, brief
+`VOICE-3-lesson-maker`: prepare (slide file → pictures and each slide's text)
+and build (a written narration → voice, one call per part → one video). The
+narration between them is written by a Claude session under the model rule
+for children's content, not by an outside text model, so only narration text
+leaves the Mac, to the voice service. The voice key is put into the Keychain
+by the operator himself; until then the maker is built and tested with a
+stand-in voice. Known limit: a slide whose items are animated onto the same
+place is drawn with them on top of each other; the narration uses another
+slide.
