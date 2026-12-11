@@ -139,7 +139,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   hand from the checkout, not installed; the whole chain run by hand once
   on 2026-12-11, three religion recordings made and put), the task itself
   not created; H's
-  introductions are not built)
+  introductions are not built). Two rules from 2026-12-11: a narration keeps
+  the teacher's content whole, nothing added and nothing taken away (wording
+  may be simpler, content may not be chosen); no new recording for a child
+  who still has an unheard one — brief `VOICE-6-whole-content` puts both
+  into code (being built)
 
 ## Open items
 | Item | Owner | Due | Where |

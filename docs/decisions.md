@@ -561,3 +561,24 @@ commands the task calls); the task's own instructions are written by the
 advisor afterwards, and creating the task, each merge, database change and
 install still waits for his yes. Only decision #15's first case (teacher's
 slides) is in this step.
+
+**Amendment 2026-12-11 (operator, fourth) — the teacher's content whole; one unheard recording at a time.**
+After the first run of the chain by hand the operator set two rules, the
+first with emphasis. (1) A narration keeps the teacher's content: it adds
+nothing and takes nothing away. In that run the advisor had used 23 slides of
+a 48-slide lesson and had left out slides it judged too heavy for the child;
+that was the advisor's mistake and is not done again. The advisor's reading,
+which the operator may correct: every slide with content is narrated, in the
+teacher's order; wording may be made simpler for the child's age, content may
+not be chosen, shortened by judgment or softened; questions and pauses are
+only those the slides themselves ask; the only words that are not the
+teacher's are a one-line greeting and a closing line that points at the task.
+Slides that only set or show an exercise (answers included), lists of sources,
+blank slides and word-for-word repeats are not read out, and the parents'
+view says which slides were left out and why. A long lesson therefore makes a
+long recording. (2) No new recording is made for a child who still has one
+they have not heard; a recording the parents switched off does not count.
+This replaces the advisor's earlier "at most three a night". Both rules go
+into the nightly task's instructions and into code: brief
+`VOICE-6-whole-content` (school-sync). The three recordings of the first run
+stay as they are until the operator says otherwise.
