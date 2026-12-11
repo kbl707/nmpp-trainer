@@ -120,7 +120,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   `USE-2-give-back-no-code`, live 2026-12-10); an Eduka step is
   confirmed by Eduka's own list only, never marked by a child and approved by
   a parent (2026-12-10, eleventh amendment, brief `EDUKA-1-own-word`,
-  merged 2026-12-10 as school-sync PR 12, not installed on the Mac yet)
+  merged as school-sync PR 12 and installed on the Mac 2026-12-10; the plan
+  changes at the next scheduled run)
 - #15 Lessons with voice: made only where a gap exists — a narration of the
   teacher's theory slides (L and H), and a short introduction with 3–4 check
   questions for a new topic that has textbook pages but no explanation (H's
