@@ -136,8 +136,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   installed); step 3, the nightly task: brief `VOICE-4-switch-off` live 2026-12-11
   (PR 20, migration plan-8: the parents switch a recording off and on, no
   code), brief `VOICE-5-lesson-queue` merged as school-sync PR 15 (run by
-  hand from the checkout, not installed; only the queue read tried for
-  real), the task itself not created; H's
+  hand from the checkout, not installed; the whole chain run by hand once
+  on 2026-12-11, three religion recordings made and put), the task itself
+  not created; H's
   introductions are not built)
 
 ## Open items
