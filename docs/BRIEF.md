@@ -125,8 +125,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   teacher's theory slides (L and H), and a short introduction with 3–4 check
   questions for a new topic that has textbook pages but no explanation (H's
   maths); nothing made elsewhere; voice Sola (`gemini-3.8-flash-tts`); fully
-  automatic; files kept privately, never in a public repo (2026-12-10,
-  nothing built, waits for the operator's word to build)
+  automatic; files kept privately, never in a public repo (2026-12-10;
+  build started the same day, briefs `VOICE-1-listen-button` and
+  `VOICE-2-media-put`, nothing merged or live)
 
 ## Open items
 | Item | Owner | Due | Where |

@@ -521,3 +521,13 @@ Status: nothing built. The operator's "do not program yet" of 2026-12-10 holds
 until he says to build. Open: the Google key (the operator puts it into
 Keychain himself), a slide converter on the Mac (the install needs his yes),
 where the private storage lives.
+
+**Amendment 2026-12-10 (operator, first) — build started.** The operator said
+to build („Taip, statyk“). Order: (1) a file already made plays on the plan
+page from private storage — briefs `VOICE-1-listen-button` (page and database)
+and `VOICE-2-media-put` (the command that puts a file there); (2) the maker on
+the Mac; (3) the evening check takes the files and makes lessons by the rules;
+(4) introductions with questions for H. The private storage is a private
+bucket in the project's own Supabase, reached through signed addresses kept in
+a table the anon key cannot read. Each merge, database change and install
+still waits for his yes.
