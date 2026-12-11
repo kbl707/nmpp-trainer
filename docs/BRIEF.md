@@ -121,6 +121,12 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   confirmed by Eduka's own list only, never marked by a child and approved by
   a parent (2026-12-10, eleventh amendment, brief `EDUKA-1-own-word`,
   merged 2026-12-10 as school-sync PR 12, not installed on the Mac yet)
+- #15 Lessons with voice: made only where a gap exists — a narration of the
+  teacher's theory slides (L and H), and a short introduction with 3–4 check
+  questions for a new topic that has textbook pages but no explanation (H's
+  maths); nothing made elsewhere; voice Sola (`gemini-3.8-flash-tts`); fully
+  automatic; files kept privately, never in a public repo (2026-12-10,
+  nothing built, waits for the operator's word to build)
 
 ## Open items
 | Item | Owner | Due | Where |

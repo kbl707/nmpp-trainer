@@ -478,3 +478,46 @@ the system should check Eduka itself, not Classroom. So:
   waiting stays until a parent gives it back or approves it.
 Known limit: a name that differs by a word is not matched to the lesson; the
 task then shows as Eduka's own card, not inside the lesson.
+
+## #15 — Lessons with voice: made only where a gap exists · 2026-12-10 · decided by operator (design by advisor)
+Decision: a lesson gets a spoken version only where the teacher's material and
+what the child can do alone do not meet; everywhere else the lesson stays as
+the teacher gave it.
+- Form: the teacher's slides shown one at a time with a spoken retelling in
+  plain words for the child's age, with pauses where the child answers aloud;
+  no test inside such a lesson. Tried by hand on one lesson on 2026-12-10 and
+  accepted.
+- Voice: Google's `gemini-3.8-flash-tts`, voice Sola, told to speak as a warm
+  primary-school teacher at a calm pace. The Mac's own Lithuanian voice was
+  rejected (unnatural, accented, monotonous).
+- Fully automatic. A route with manual steps for a parent is not accepted.
+- Made in two cases:
+  1. The lesson has the teacher's slides with theory (in practice religion):
+     a narration from the slides, nothing added to them. For L and for H.
+  2. A new topic with no explanation from the teacher but with textbook pages
+     attached (in practice H's maths): a short introduction from those pages
+     and 3–4 check questions.
+- Not made: a new topic with no material at all (nothing to build from, at
+  least in the first stage); a lesson where the teacher attached an explaining
+  video or her own explanation; practice, problem solving, Eduka, homework,
+  tests; PE, art, music, technology, English; L's Lithuanian reading texts,
+  which she reads herself.
+- When: at the evening check after the lesson appears, once per lesson, again
+  only if the teacher's file changed. If making fails, the lesson shows as it
+  does today.
+- Parents see the text the child hears and the reason the lesson was made, and
+  can switch one off or ask for one by hand.
+- The teacher's files and the made lessons are kept in private storage only,
+  never in a public repo. Decision #8 is unchanged.
+Why: L reads slowly and a parent had to read the slides to her; H looked new
+topics up on his own. In the plan since 2026-11-23 (L 36 lessons, H 28) slides
+with theory are in 5 lessons, the teacher's own video in 17 of 28 (H) and 16
+of 36 (L), and the PDFs are almost all textbook or workbook pages, so about
+3–4 lessons a week are made for both children and the rest stays as it is.
+Known limit: whether a video explains the topic and whether a topic is new is
+judged by a model from the teacher's text and can be wrong; that is why the
+reason is shown to the parents.
+Status: nothing built. The operator's "do not program yet" of 2026-12-10 holds
+until he says to build. Open: the Google key (the operator puts it into
+Keychain himself), a slide converter on the Mac (the install needs his yes),
+where the private storage lives.
