@@ -58,7 +58,7 @@
     lastAt: 0,        // when the last read succeeded
     seq: 0,           // goes up with every saved tick
     pending: 0,       // ticks on their way
-    screen: P.mock === "stars" ? "stars" : "plan", // plan | task | stars
+    screen: P.mock === "stars" ? "stars" : "plan", // plan | task | stars | voice („Pamokos su balsu“)
     back: "plan",     // where „Atgal“ on the stars screen goes
     cur: null,        // the id of the task on screen
     opened: {},       // task id -> its main link was opened on this visit
@@ -82,7 +82,8 @@
     mediaLoading: false,
     heardSent: {},    // recording id -> plan_media_heard sent on this visit
     heardAt: {},      // recording id -> when the server said it was heard
-    player: null,     // {id, taskId, node, video, failed}: the player on screen
+    player: null,     // {id, where, taskId, entry, node, video, failed}: the one player on screen;
+                      // where: "task" (a task screen), "list" (the child's „Pamokos su balsu“), "parents"
     mediaOpen: {},    // recording id -> „Tekstas“ unfolded in the parents' view
     mediaMsg: null,   // {id, text, kind}: the notice under a recording's line after „Išjungti“ / „Įjungti“
   };
@@ -279,18 +280,18 @@
       // one made-up recording on the day's nature lesson, the clip next to the
       // page; in mock=back it starts switched off
       plan_media_day: function () {
-        var r = C.mockMedia(day.lessons, P.mock);
+        var r = C.mockMedia(day.lessons, P.mock, P.day);
         r.media.forEach(function (m) {
-          m.heard_at = heard[m.id] || null;
+          m.heard_at = heard[m.id] || m.heard_at || null;
           if (offs[m.id] != null) m.off = offs[m.id];
         });
         return copy(r);
       },
       plan_media_set: function (b) {
-        return C.mockMediaSet(C.mockMedia(day.lessons, P.mock), offs, b);
+        return C.mockMediaSet(C.mockMedia(day.lessons, P.mock, P.day), offs, b);
       },
       plan_media_heard: function (b) {
-        var known = C.mockMedia(day.lessons).media.some(function (m) { return m.id === b.p_media; });
+        var known = C.mockMedia(day.lessons, P.mock, P.day).media.some(function (m) { return m.id === b.p_media; });
         if (!known) return { error: "none" };
         heard[b.p_media] = heard[b.p_media] || new Date().toISOString();
         return { ok: true, heard_at: heard[b.p_media] };
@@ -349,8 +350,6 @@
   function hold() { S.holdUntil = Date.now() + HOLD_MS; }
 
   function go(screen, cur) {
-    // leaving the task (or opening another one) stops its recording
-    if (S.player && (screen !== "task" || (cur !== undefined && cur !== S.player.taskId))) stopPlayer();
     S.screen = screen;
     if (cur !== undefined) S.cur = cur;
     S.failed = null;
@@ -457,6 +456,7 @@
     fin.appendChild(fl);
     list.appendChild(fin);
     box.appendChild(list);
+    voiceRow(box);
 
     var first = !states.some(function (s) { return s === "done" || s === "skip"; });
     var acts = el("div", "dacts");
@@ -502,6 +502,7 @@
       box.appendChild(rest);
     }
     box.appendChild(oldRowEl());
+    voiceRow(box);
     var nx = C.nextOld(lessons(), ts);
     if (nx) {
       var acts = el("div", "dacts");
@@ -640,14 +641,18 @@
   // ---- a lesson with voice: „Klausyk“ and the player (decision #15) ----
   //
   // The button stands under the title of every task screen of a lesson that
-  // has a recording. Its press opens a <video> with the browser's own controls
-  // in the page and starts it. The end of the recording calls
-  // plan_media_heard once. Nothing here touches the day: if the call, the file
-  // or the player fails, the task works as it does without a recording.
+  // has a recording, and on every item of the child's list „Pamokos su balsu“
+  // (brief VOICE-7). Its press opens a <video> with the browser's own controls
+  // in the page and starts it. On the child's screens the end of the
+  // recording calls plan_media_heard once. The parents' view plays a
+  // recording with the same player, but its player has no "ended" listener at
+  // all (PlanCore.endOf("parents") is null), so it cannot count as heard.
+  // Nothing here touches the day: if the call, the file or the player fails,
+  // the task works as it does without a recording. One player at a time.
 
   function mediaEntry(id) {
     var hit = null;
-    Object.keys(S.media).forEach(function (k) { if (S.media[k].id === id) hit = S.media[k]; });
+    S.mediaRows.forEach(function (m) { if (m.id === id) hit = m; });
     return hit || (S.player && S.player.id === id ? S.player.entry : null);
   }
 
@@ -662,13 +667,26 @@
     } catch (e) { /* nothing more to stop */ }
   }
 
+  // Is the player's place still on screen? A task's player on its own task
+  // screen, the list's on the list; the parents' one is checked in
+  // renderParents (it stays while the view is open and its row is there).
+  function playerShown(p) {
+    if (S.panelOpen || !S.data) return false;
+    if (p.where === "task") return S.screen === "task" && S.cur === p.taskId;
+    if (p.where === "list") return S.screen === "voice";
+    return false;
+  }
+
   function playerFailed(id) {
     if (!S.player || S.player.id !== id || S.player.failed) return;
     S.player.failed = true;
     try { S.player.video.pause(); } catch (e) { /* already stopped */ }
-    render();
+    if (S.player.where === "parents") renderParents();
+    else render();
   }
 
+  // The end of a recording on the child's screens (never the parents'):
+  // plan_media_heard once, and from then on the item reads heard.
   function onEnded(id) {
     var entry = mediaEntry(id);
     if (!C.heardToSend(entry, S.heardSent)) return;
@@ -682,8 +700,10 @@
     }).catch(function () { delete S.heardSent[id]; });
   }
 
-  function makePlayer(entry, taskId) {
-    var box = el("div", "dplayer");
+  // `where`: "task", "list" or "parents" (PlanCore.endOf says what its end does).
+  function makePlayer(entry, where, taskId) {
+    var parents = where === "parents";
+    var box = el("div", parents ? "dplayer pplayer" : "dplayer");
     var video = document.createElement("video");
     video.controls = true;
     video.playsInline = true;
@@ -691,53 +711,129 @@
     video.setAttribute("webkit-playsinline", "");
     video.preload = "auto";
     video.setAttribute("aria-label", "Pamokos įrašas");
-    video.addEventListener("ended", function () { onEnded(entry.id); });
+    if (C.endOf(where) === "heard") video.addEventListener("ended", function () { onEnded(entry.id); });
     video.addEventListener("error", function () { playerFailed(entry.id); });
     video.src = entry.url;
     box.appendChild(video);
-    var close = el("button", "dbtn sec", "Uždaryti");
+    var close = el("button", parents ? "btn small" : "dbtn sec", "Uždaryti");
     close.type = "button";
-    close.addEventListener("click", function () { stopPlayer(); render(); });
+    close.addEventListener("click", function () {
+      stopPlayer();
+      if (parents) renderParents(); else render();
+    });
     box.appendChild(close);
-    return { id: entry.id, taskId: taskId, entry: entry, node: box, video: video, failed: false };
+    return { id: entry.id, where: where, taskId: taskId || null, entry: entry, node: box, video: video, failed: false };
   }
 
-  // The press: a new player, put on the screen and started by this same press
-  // (a phone or a tablet plays only what a tap started). A second press on an
-  // open player starts it again from the beginning.
-  function onListen(task, entry) {
-    var p = S.player;
-    if (!p || p.id !== entry.id || p.failed) {
-      stopPlayer();
-      p = S.player = makePlayer(entry, task.id);
-      render();
-    } else {
-      try { p.video.currentTime = 0; } catch (e) { /* plays from where it is */ }
-    }
+  // Start what is on screen from this same press (a phone or a tablet plays
+  // only what a tap started).
+  function startPlayer(p, id) {
     var played;
     try { played = p.video.play(); } catch (e) { played = null; }
     if (played && played.catch) {
       played.catch(function (e) {
         // a file the browser cannot play; a refused start leaves the controls
-        if (e && e.name === "NotSupportedError") playerFailed(entry.id);
+        if (e && e.name === "NotSupportedError") playerFailed(id);
       });
     }
   }
 
+  // The child's press („Klausyk“ on a task screen or in the list): a new
+  // player, put on the screen and started by this same press. A second press
+  // on an open player starts it again from the beginning.
+  function onListen(entry, where, taskId) {
+    if (!entry) return;
+    var p = S.player;
+    if (!p || p.id !== entry.id || p.where !== where || p.failed) {
+      stopPlayer();
+      p = S.player = makePlayer(entry, where, taskId);
+      render();
+    } else {
+      try { p.video.currentTime = 0; } catch (e) { /* plays from where it is */ }
+    }
+    startPlayer(p, entry.id);
+  }
+
   function listenPart(stage, task) {
     var lv = C.listenView(C.mediaFor(S.media, task.lesson));
-    var p = S.player && S.player.taskId === task.id ? S.player : null;
+    var p = S.player && S.player.where === "task" && S.player.taskId === task.id ? S.player : null;
     if (!lv && p) lv = C.listenView(p.entry); // a newer answer must not take away what plays
     if (!lv) return;
     var b = el("button", "dbtn listen" + (lv.heard ? " heard" : ""), lv.text);
     b.type = "button";
-    b.addEventListener("click", function () { onListen(task, mediaEntry(lv.id) || (p && p.entry)); });
+    b.addEventListener("click", function () { onListen(mediaEntry(lv.id) || (p && p.entry), "task", task.id); });
     var row = el("div", "dlisten");
     row.appendChild(b);
     stage.appendChild(row);
     if (!p) return;
     if (p.failed) stage.appendChild(el("p", "msg calm", C.MEDIA_FAILED));
     else stage.appendChild(p.node); // the same element each time, so it keeps playing
+  }
+
+  // ---- „Pamokos su balsu“: every recording of the day, wherever its lesson
+  // is (brief VOICE-7) ----
+
+  // The quiet row on the day's plan and on the end screen; none without a
+  // recording that is on, or when plan_media_day failed.
+  function voiceRow(box) {
+    var text = C.voiceRowText(S.mediaRows);
+    if (!text) return;
+    var b = el("button", "qskip dvoice-row");
+    b.type = "button";
+    b.appendChild(hidden(el("span", "dvoice-sign", "🎧")));
+    b.appendChild(document.createTextNode(text));
+    b.addEventListener("click", function () { go("voice"); });
+    box.appendChild(b);
+  }
+
+  // The list: one item a recording that is on, the ones not heard first.
+  // Listening here changes nothing of the day.
+  function voiceScreen(box) {
+    var list = C.voiceList(S.mediaRows);
+    var p = S.player && S.player.where === "list" ? S.player : null;
+    // a newer answer must not take away what plays
+    if (p && !list.some(function (m) { return m.id === p.id; })) list.push(p.entry);
+    var head = el("div", "dhead");
+    head.appendChild(sticker(C.characterSticker(P.who, "hello"), "big"));
+    head.appendChild(el("h1", "qtitle", C.VOICE_TITLE));
+    box.appendChild(head);
+    var ul = el("ul", "dvoices");
+    list.forEach(function (m) {
+      var it = C.voiceItem(m, lessons());
+      var li = el("li", "dvoice");
+      li.appendChild(el("p", "dvoice-title", it.title));
+      var b = el("button", "dbtn listen" + (it.heard ? " heard" : ""), it.text);
+      b.type = "button";
+      b.addEventListener("click", function () { onListen(mediaEntry(it.id) || m, "list"); });
+      li.appendChild(b);
+      if (p && p.id === it.id) li.appendChild(p.failed ? el("p", "msg calm", C.MEDIA_FAILED) : p.node);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    var acts = el("div", "dacts");
+    var back = el("button", "dbtn sec", "Atgal");
+    back.type = "button";
+    back.addEventListener("click", function () { go("plan", null); });
+    acts.appendChild(back);
+    box.appendChild(acts);
+  }
+
+  // The parents' „▶ Klausyti“ (on or off alike): a player under that row,
+  // started by this press; a second press on the same row starts it again;
+  // another row's press (or any other player) closes the first; it keeps
+  // playing through every other render of the view. This path never calls
+  // plan_media_heard: the player is made with where = "parents", which has no
+  // "ended" listener.
+  function onParentListen(entry) {
+    var p = S.player;
+    if (!p || p.where !== "parents" || p.id !== entry.id || p.failed) {
+      stopPlayer();
+      p = S.player = makePlayer(entry, "parents");
+      renderParents();
+    } else {
+      try { p.video.currentTime = 0; } catch (e) { /* plays from where it is */ }
+    }
+    startPlayer(p, entry.id);
   }
 
   // plan_media_day for the learner and day on screen, after the day is read.
@@ -828,7 +924,7 @@
     var acts = el("div", "dacts");
     var b = el("button", "dbtn", "Atgal");
     b.type = "button";
-    b.addEventListener("click", function () { go(S.back === "task" && S.cur ? "task" : "plan"); });
+    b.addEventListener("click", function () { go(S.back === "task" && S.cur ? "task" : S.back === "voice" ? "voice" : "plan"); });
     acts.appendChild(b);
     box.appendChild(acts);
     var credit = el("p", "credit");
@@ -846,6 +942,9 @@
   function renderDay() {
     var box = $("day");
     box.textContent = "";
+    // leaving a task or the list (or opening another task, or the parents'
+    // view) stops the child's player
+    if (S.player && S.player.where !== "parents" && !playerShown(S.player)) stopPlayer();
     document.body.classList.toggle("on-task", S.screen === "task" && !S.panelOpen);
     // the parents' view shows none of the child's screens; S.screen and S.cur
     // stay, so „Uždaryti“ brings the child's page back as it was
@@ -857,6 +956,10 @@
       return;
     }
     var ts = tasks();
+    if (S.screen === "voice") {
+      if (C.voiceList(S.mediaRows).length || (S.player && S.player.where === "list")) { voiceScreen(box); return; }
+      S.screen = "plan"; // nothing to list (any more): the day's plan
+    }
     if (S.screen === "task" && S.cur) {
       var t = findTask(S.cur);
       if (t) { taskScreen(box, t); return; }
@@ -934,7 +1037,13 @@
     location.assign(location.pathname + C.switchUrl(location.search, location.hash || "#patvirtinti", who));
   }
 
+  // The parents' player, like the child's, keeps playing through any render of
+  // the view („Tekstas“, the switch, approvals, the re-read on return): its
+  // same node is put back under its row. It stops when the view is closed, or
+  // when its recording has no row in the view any more (see the end).
   function renderParents() {
+    if (S.player && S.player.where === "parents" && (!S.panelOpen || !S.data)) stopPlayer();
+    parentsPlayerPut = false;
     var panel = $("parents");
     panel.hidden = !S.panelOpen || !S.data;
     if (panel.hidden) return;
@@ -1061,7 +1170,12 @@
       C.mediaFor(all, l).forEach(function (e) { li.appendChild(mediaBlock(e)); });
       ml.appendChild(li);
     });
+
+    // the playing recording is no longer in the view's rows: stop it
+    if (S.player && S.player.where === "parents" && !parentsPlayerPut) stopPlayer();
   }
+
+  var parentsPlayerPut = false; // the parents' player was put under its row in this render
 
   // A lesson with voice in the parents' view: „Pamoka su balsu: išklausyta …“
   // or „… dar neišklausyta“ (or „… išjungta“), „Tekstas“, which shows what the
@@ -1073,6 +1187,12 @@
     var box = el("div", "pmedia");
     var row = el("div", "pmedia-row");
     row.appendChild(el("span", "pmedia-line" + (entry.heard_at && !entry.off ? " heard" : ""), v.line));
+    // „▶ Klausyti“: plays it here, on or off; never counts as heard
+    var pl = C.parentListen(entry, S.player && S.player.where === "parents" && S.player.id === entry.id);
+    var play = el("button", "btn small", pl.text);
+    play.type = "button";
+    play.addEventListener("click", function () { onParentListen(entry); });
+    row.appendChild(play);
     var t = el("button", "btn small", v.toggle);
     t.type = "button";
     t.setAttribute("aria-expanded", v.open ? "true" : "false");
@@ -1087,6 +1207,11 @@
     b.addEventListener("click", function () { onMediaSet(entry.id, sw.to); });
     row.appendChild(b);
     box.appendChild(row);
+    if (pl.playing) {
+      // the same element each time, so it keeps playing
+      box.appendChild(S.player.failed ? el("p", "msg calm", C.MEDIA_FAILED) : S.player.node);
+      parentsPlayerPut = true;
+    }
     if (v.open) {
       box.appendChild(el("p", "pmedia-text", v.narration || "—"));
       if (v.reason) box.appendChild(el("p", "pmedia-reason", v.reason));
@@ -1472,7 +1597,7 @@
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
   $("dots").addEventListener("click", function () { go("plan", null); });
   $("star-btn").addEventListener("click", function () {
-    if (S.screen === "stars") { go(S.back === "task" && S.cur ? "task" : "plan"); return; }
+    if (S.screen === "stars") { go(S.back === "task" && S.cur ? "task" : S.back === "voice" ? "voice" : "plan"); return; }
     S.back = S.screen;
     go("stars");
   });

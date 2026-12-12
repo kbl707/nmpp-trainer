@@ -305,6 +305,19 @@ body.who-l .dbtn.listen { font-size: 22px; }
 }
 .dplayer .dbtn.sec { margin-top: 12px; }
 
+/* „Pamokos su balsu“ (brief VOICE-7): one quiet row on the day's plan, and
+   the list of the day's recordings, each with the same button and player */
+.dvoice-row { margin-top: 14px; gap: 10px; }
+.dvoice-sign { text-decoration: none; font-size: 1.2em; }
+.dvoices { list-style: none; margin: 22px 0 0; padding: 0; }
+.dvoice { padding: 14px 0; border-top: 1px solid var(--faint); }
+.dvoice:first-child { border-top: 0; padding-top: 0; }
+.dvoice-title { margin: 0 0 10px; font-size: var(--do); font-weight: 700; overflow-wrap: anywhere; }
+/* the parents' player under its row: as wide as the row, a little lower */
+.pplayer { margin-top: 8px; }
+.pplayer video { max-height: 50vh; }
+.pplayer .btn.small { margin-top: 8px; }
+
 /* „Puiku!“ */
 .dfb {
   display: flex;
