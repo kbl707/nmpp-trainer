@@ -1092,20 +1092,84 @@
     return { rows: rows, alone: alone };
   }
 
-  // The mock's answer to plan_media_day: one made-up narration on the day's
-  // nature lesson (`<who>3`), with the mock's own clip. A day without that
-  // lesson has none. In the variant "back" it starts switched off.
-  function mockMedia(lessons, variant) {
-    var l = (lessons || []).filter(function (x) { return /^[hl]3$/.test(String(x.id)); })[0];
-    if (!l) return { media: [] };
-    return { media: [{
-      id: "m-" + l.id, lesson_id: l.id, kind: "narration", title: l.title, url: MOCK_MEDIA_FILE,
-      narration: "Pažiūrėk į paveikslėlį. Vanduo iš jūros kyla į dangų, ten virsta debesimis, " +
-        "o iš debesų vėl krinta lietumi. Kaip manai, kur nuteka lietaus vanduo? Pasakyk garsiai.",
-      reason: "Pavyzdys: skaidrėse yra teorija, bet nėra paaiškinimo.",
-      heard_at: null,
-      off: variant === "back",
-    }] };
+  // ---- finding a recording (brief VOICE-7) ----
+  //
+  // The child's path carries one quiet row „Pamokos su balsu“ (with the number
+  // not yet heard) that opens a list of every recording that is on, whatever
+  // its lesson's lane. The parents' view plays a recording too, on or off; the
+  // end of a recording counts as heard only on the child's screens.
+
+  var VOICE_TITLE = "Pamokos su balsu";
+  var PARENT_LISTEN = "▶ Klausyti";
+
+  // The recordings the child is offered in the list: every one that is on,
+  // the ones not heard first, then the heard ones, each group in the
+  // server's order. `res`: plan_media_day's answer or a list from mediaList.
+  function voiceList(res) {
+    var on = mediaList(res).filter(function (m) { return !m.off; });
+    return on.filter(function (m) { return !m.heard_at; })
+      .concat(on.filter(function (m) { return !!m.heard_at; }));
+  }
+
+  // The row's words on the path: null when there is no recording that is on
+  // (or plan_media_day failed); „Pamokos su balsu“, and with the number not
+  // yet heard „Pamokos su balsu · 2 naujos“.
+  function voiceRowText(res) {
+    var list = voiceList(res);
+    if (!list.length) return null;
+    var n = list.filter(function (m) { return !m.heard_at; }).length;
+    return n ? VOICE_TITLE + " · " + n + " " + plural(n, ["nauja", "naujos", "naujų"]) : VOICE_TITLE;
+  }
+
+  // One item of the list: the recording's title (else its lesson's), and the
+  // same button as the task screen.
+  function voiceItem(entry, lessons) {
+    if (!entry) return null;
+    var title = entry.title && entry.title.trim();
+    if (!title) {
+      (lessons || []).forEach(function (l) { if (!title && String(l.id) === entry.lesson_id && l.title) title = l.title; });
+    }
+    return { id: entry.id, title: title || VOICE_TITLE, text: listenText(entry), heard: !!entry.heard_at };
+  }
+
+  // What the end of a recording does, by where it plays: on the child's
+  // screens (the task screen, the list) it is heard (plan_media_heard); in the
+  // parents' view nothing — „heard“ means the child heard it.
+  function endOf(where) {
+    return where === "task" || where === "list" ? "heard" : null;
+  }
+
+  // The parents' play button beside „Tekstas“, for a recording on or off.
+  function parentListen(entry, playing) {
+    if (!entry) return null;
+    return { id: entry.id, text: PARENT_LISTEN, playing: !!playing };
+  }
+
+  // The mock's answer to plan_media_day, made up, with the mock's own clip:
+  // a narration on the day's nature lesson (`<who>3`), and two on old work
+  // (`later`): one on `<who>6`, not heard, and one on `<who>7`, heard the day
+  // before `day`. A day without a lesson has none of it. In the variant
+  // "back" the nature lesson's starts switched off.
+  function mockMedia(lessons, variant, day) {
+    var by = {};
+    (lessons || []).forEach(function (x) { by[String(x.id).replace(/^[hl]/, "")] = x; });
+    var heardAt = (parseDate(day) ? shiftDate(day, -1) : "2026-12-10") + "T15:30:00Z";
+    var out = [];
+    function add(n, narration, heard, off) {
+      var l = by[n];
+      if (!l) return;
+      out.push({
+        id: "m-" + l.id, lesson_id: l.id, kind: "narration", title: l.title, url: MOCK_MEDIA_FILE,
+        narration: narration, reason: "Pavyzdys: skaidrėse yra teorija, bet nėra paaiškinimo.",
+        heard_at: heard ? heardAt : null, off: !!off,
+      });
+    }
+    add("3", "Pažiūrėk į paveikslėlį. Vanduo iš jūros kyla į dangų, ten virsta debesimis, " +
+      "o iš debesų vėl krinta lietumi. Kaip manai, kur nuteka lietaus vanduo? Pasakyk garsiai.", false, variant === "back");
+    add("6", "Žiemą medžiai stovi be lapų, o laukus dengia sniegas. Pažiūrėk pro langą: " +
+      "kokių spalvų matai? Pasakyk garsiai.", false, false);
+    add("7", "Šiandien kalbame apie maistą. Pakartok žodžius po manęs. Kurį vaisių mėgsti labiausiai?", true, false);
+    return { media: out };
   }
 
   // The mock's answer to plan_media_set, in memory: `offs` (recording id ->
@@ -1297,6 +1361,8 @@
     mediaParentView: mediaParentView, mediaPlaces: mediaPlaces, mockMedia: mockMedia,
     mediaList: mediaList, mediaAllByLesson: mediaAllByLesson, mediaSetOff: mediaSetOff,
     mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
+    VOICE_TITLE: VOICE_TITLE, PARENT_LISTEN: PARENT_LISTEN, voiceList: voiceList, voiceRowText: voiceRowText,
+    voiceItem: voiceItem, endOf: endOf, parentListen: parentListen,
     mockDay: mockDay,
   };
 })(typeof window !== "undefined" ? window : this);

@@ -948,7 +948,9 @@ titles that open (ninth amendment, brief `USE-1-give-back-any-order`), and
 `USE-2-give-back-no-code`), and a lesson with voice that plays on the page
 (decision #15, first amendment, brief `VOICE-1-listen-button`), and the
 parents' switch that turns a recording off and on (decision #15, third
-amendment, brief `VOICE-4-switch-off`). The builder
+amendment, brief `VOICE-4-switch-off`), and where a recording can be found
+and played: the child's list „Pamokos su balsu“ and the parents' „▶ Klausyti“
+(decision #15, brief `VOICE-7-find-recordings`). The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 `PLAN-8`).
 
@@ -979,10 +981,13 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   for approving and undoing; any other code is accepted. „Grąžinti“ takes no
   code in the mock either. In every mock variant that has the day's nature
   lesson (`<who>3`) that lesson has a made-up recording
-  (`PlanCore.mockMedia`): its file is `planas/mock-media.mp4`, a 3-second
+  (`PlanCore.mockMedia`), and so have two old lessons (`later`): `<who>6`,
+  not heard, and `<who>7`, heard the day before; neither is on the day's
+  path at the start, so the child's list „Pamokos su balsu“ shows „2 naujos“.
+  Every one plays `planas/mock-media.mp4`, a 3-second
   plain-colour clip of about 2 KB with no sound and no content, so the
-  „Klausyk“ button, the player, the heard state (play it to the end) and the
-  parents' line can be seen without a sign-in. The mock answers
+  „Klausyk“ button, the list, the player, the heard state (play it to the
+  end) and the parents' line and „▶ Klausyti“ can be seen without a sign-in. The mock answers
   `plan_media_set` in memory (`PlanCore.mockMediaSet`); in `mock=back` that
   recording starts switched off, so the child's task screen without
   „Klausyk“ and the parents' „Įjungti“ can be seen; in the others it starts
@@ -1313,6 +1318,26 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     A recording a parent switched off (`off`) is not offered: no „Klausyk“
     for it; when the lesson has a second recording that is on, that one is
     offered in its place (`PlanCore.mediaByLesson`).
+  - **„Pamokos su balsu“** (brief `VOICE-7-find-recordings`): a recording
+    plays in two places for the child — its lesson's task screen (above) and
+    this list — and in the parents' view. On the day's plan, under the path
+    and above its main button (on the end screen, above „Dar vienas senas
+    darbas“), one quiet row: a headphones sign and „Pamokos su balsu“, with
+    the number not yet heard when there is one, „Pamokos su balsu · 2
+    naujos“ (1 „nauja“, 2–9 „naujos“, 10–20 „naujų“; `PlanCore.plural`,
+    `PlanCore.voiceRowText`). No row when no recording of the day is on or
+    `plan_media_day` failed. Its press opens a screen of its own titled
+    „Pamokos su balsu“: one item per recording that is on, whatever its
+    lesson's lane, the ones not heard first, then the heard ones, each group
+    in the server's order (`PlanCore.voiceList`); an item shows the
+    recording's `title` (else its lesson's) and the task screen's button
+    (`PlanCore.voiceItem`). A press plays it there with the same player (one
+    player on the page at a time; a second press starts it again;
+    „Uždaryti“; the failed line). Its end calls `plan_media_heard` exactly as
+    on the task screen, and the item moves to the heard ones and the row's
+    number goes down, without a reload. „Atgal“ returns to the day's plan;
+    leaving the list in any way stops the player. Listening there ticks no
+    step, moves no stars and does not change the path.
   Every link opens in a new tab (`rel="noopener"`, https only); after the main
   link was opened, „Atidaryti dar kartą“ stays as a small link. When the task
   has a main link (the address its main button opens: a lesson's `post` link
@@ -1436,6 +1461,20 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     family-code form as elsewhere; any other failure says „Nepavyko. Bandyk
     dar kartą.“ and nothing changes. „Tekstas“ and the reason work the same
     on or off.
+    Before „Tekstas“ stands a quiet „▶ Klausyti“ (brief
+    `VOICE-7-find-recordings`, `PlanCore.parentListen`), on a recording that
+    is on or off alike: its press opens the same player under that row and
+    starts it; a second press on the same row starts it again; another row's
+    press closes the first; „Uždaryti“ closes it. **The parents' listening
+    does not count as heard**: „heard“ means the child heard it, so the
+    parents' player has no "ended" listener at all (`PlanCore.endOf`) and
+    never calls `plan_media_heard`. Like the child's player, it keeps playing
+    whenever the view is drawn again („Tekstas“, „Išjungti“ / „Įjungti“ on
+    any row, switching the playing recording itself off, approving, undoing,
+    „Grąžinti“, the page's re-read on return): the same player is put back
+    under its row. It stops only when the parents' view is closed or the
+    learner is switched, when its recording has no row in the view any more,
+    when another player starts, on „Uždaryti“, or when it fails.
   - „Taškai“: today, this week, and the points waiting for a check.
   - „Patvirtinta šiandien“: the day's steps approved today (on the device's
     clock), each with „Atšaukti“ (`plan_reopen`, the same code field; „Atšaukta.“).
