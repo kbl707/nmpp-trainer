@@ -140,12 +140,23 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   on 2026-12-11, three religion recordings made and put), the nightly task
   `nightly-lessons-with-voice` created 2026-12-11 (Mon–Sat 20:30, on Fable;
   school-sync master a507443 installed on the Mac the same day; first own
-  run not yet seen); H's
+  run 2026-12-12 made nothing, as the rule asks, about two hours late);
+  brief `VOICE-7-find-recordings` live 2026-12-12 (PR 21: the child's row
+  „Pamokos su balsu“ with a list of recordings, the parents' „▶ Klausyti“
+  that never counts as heard; no database change); the four recordings
+  were heard by the family from the files and marked heard by hand on
+  2026-12-12, voice and narration confirmed by ear; H's
   introductions are not built). Two rules from 2026-12-11: a narration keeps
   the teacher's content whole, nothing added and nothing taken away (wording
   may be simpler, content may not be chosen); no new recording for a child
   who still has an unheard one — brief `VOICE-6-whole-content` puts both
   into code (merged as school-sync PR 16, installed)
+- Eduka rows (brief `FIX-EDUKA-2-rows-of-the-newest-read`, school-sync PR 17,
+  installed 2026-12-12 as master 4996530): only rows of the learner's newest
+  Eduka read count, and a lesson's Eduka name matches only a task first seen
+  within 21 days before the post. Known limit: a read that lists fewer rows
+  than Eduka holds drops the rest until the next good read. Live plan
+  changes at the next scheduled run; not yet seen there.
 
 ## Open items
 | Item | Owner | Due | Where |
