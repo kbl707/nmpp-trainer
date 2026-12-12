@@ -669,7 +669,7 @@
 
   // Is the player's place still on screen? A task's player on its own task
   // screen, the list's on the list; the parents' one is checked in
-  // renderParents (it stops on any render but its own press).
+  // renderParents (it stays while the view is open and its row is there).
   function playerShown(p) {
     if (S.panelOpen || !S.data) return false;
     if (p.where === "task") return S.screen === "task" && S.cur === p.taskId;
@@ -681,7 +681,7 @@
     if (!S.player || S.player.id !== id || S.player.failed) return;
     S.player.failed = true;
     try { S.player.video.pause(); } catch (e) { /* already stopped */ }
-    if (S.player.where === "parents") renderParents(true);
+    if (S.player.where === "parents") renderParents();
     else render();
   }
 
@@ -719,7 +719,7 @@
     close.type = "button";
     close.addEventListener("click", function () {
       stopPlayer();
-      if (parents) renderParents(true); else render();
+      if (parents) renderParents(); else render();
     });
     box.appendChild(close);
     return { id: entry.id, where: where, taskId: taskId || null, entry: entry, node: box, video: video, failed: false };
@@ -820,7 +820,8 @@
 
   // The parents' „▶ Klausyti“ (on or off alike): a player under that row,
   // started by this press; a second press on the same row starts it again;
-  // another row's press closes the first. This path never calls
+  // another row's press (or any other player) closes the first; it keeps
+  // playing through every other render of the view. This path never calls
   // plan_media_heard: the player is made with where = "parents", which has no
   // "ended" listener.
   function onParentListen(entry) {
@@ -828,7 +829,7 @@
     if (!p || p.where !== "parents" || p.id !== entry.id || p.failed) {
       stopPlayer();
       p = S.player = makePlayer(entry, "parents");
-      renderParents(true);
+      renderParents();
     } else {
       try { p.video.currentTime = 0; } catch (e) { /* plays from where it is */ }
     }
@@ -1036,10 +1037,13 @@
     location.assign(location.pathname + C.switchUrl(location.search, location.hash || "#patvirtinti", who));
   }
 
-  // `own`: this render is the parents' player's own (its press, its close, its
-  // failure); any other render of the view, and leaving it, stops that player.
-  function renderParents(own) {
-    if (S.player && S.player.where === "parents" && (own !== true || !S.panelOpen || !S.data)) stopPlayer();
+  // The parents' player, like the child's, keeps playing through any render of
+  // the view („Tekstas“, the switch, approvals, the re-read on return): its
+  // same node is put back under its row. It stops when the view is closed, or
+  // when its recording has no row in the view any more (see the end).
+  function renderParents() {
+    if (S.player && S.player.where === "parents" && (!S.panelOpen || !S.data)) stopPlayer();
+    parentsPlayerPut = false;
     var panel = $("parents");
     panel.hidden = !S.panelOpen || !S.data;
     if (panel.hidden) return;
@@ -1166,7 +1170,12 @@
       C.mediaFor(all, l).forEach(function (e) { li.appendChild(mediaBlock(e)); });
       ml.appendChild(li);
     });
+
+    // the playing recording is no longer in the view's rows: stop it
+    if (S.player && S.player.where === "parents" && !parentsPlayerPut) stopPlayer();
   }
+
+  var parentsPlayerPut = false; // the parents' player was put under its row in this render
 
   // A lesson with voice in the parents' view: „Pamoka su balsu: išklausyta …“
   // or „… dar neišklausyta“ (or „… išjungta“), „Tekstas“, which shows what the
@@ -1198,7 +1207,11 @@
     b.addEventListener("click", function () { onMediaSet(entry.id, sw.to); });
     row.appendChild(b);
     box.appendChild(row);
-    if (pl.playing) box.appendChild(S.player.failed ? el("p", "msg calm", C.MEDIA_FAILED) : S.player.node);
+    if (pl.playing) {
+      // the same element each time, so it keeps playing
+      box.appendChild(S.player.failed ? el("p", "msg calm", C.MEDIA_FAILED) : S.player.node);
+      parentsPlayerPut = true;
+    }
     if (v.open) {
       box.appendChild(el("p", "pmedia-text", v.narration || "—"));
       if (v.reason) box.appendChild(el("p", "pmedia-reason", v.reason));

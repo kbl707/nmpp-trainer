@@ -1468,8 +1468,13 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     press closes the first; „Uždaryti“ closes it. **The parents' listening
     does not count as heard**: „heard“ means the child heard it, so the
     parents' player has no "ended" listener at all (`PlanCore.endOf`) and
-    never calls `plan_media_heard`. The player stops when the parents' view
-    is left or drawn again for any other reason than its own press.
+    never calls `plan_media_heard`. Like the child's player, it keeps playing
+    whenever the view is drawn again („Tekstas“, „Išjungti“ / „Įjungti“ on
+    any row, switching the playing recording itself off, approving, undoing,
+    „Grąžinti“, the page's re-read on return): the same player is put back
+    under its row. It stops only when the parents' view is closed or the
+    learner is switched, when its recording has no row in the view any more,
+    when another player starts, on „Uždaryti“, or when it fails.
   - „Taškai“: today, this week, and the points waiting for a check.
   - „Patvirtinta šiandien“: the day's steps approved today (on the device's
     clock), each with „Atšaukti“ (`plan_reopen`, the same code field; „Atšaukta.“).

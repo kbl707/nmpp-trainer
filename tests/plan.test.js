@@ -1551,6 +1551,15 @@ test("voice: the parents' play path cannot reach plan_media_heard", () => {
   assert.ok(parents.includes('makePlayer(entry, "parents")'));
   for (const bad of ["onEnded", "plan_media_heard", "heardToSend", "onListen"]) assert.ok(!parents.includes(bad), bad);
   assert.ok(!body("mediaBlock").includes("onListen("));
+  // the parents' player keeps playing through any render of the view: no
+  // render "of its own" any more, and the view stops it only when it is
+  // closed or the recording's row is gone
+  assert.ok(src.includes("function renderParents() {"));
+  assert.ok(!src.includes("renderParents(true)"));
+  const rp = body("renderParents");
+  assert.ok(rp.includes('if (S.player && S.player.where === "parents" && (!S.panelOpen || !S.data)) stopPlayer();'));
+  assert.ok(rp.includes('if (S.player && S.player.where === "parents" && !parentsPlayerPut) stopPlayer();'));
+  assert.strictEqual(rp.split("stopPlayer()").length - 1, 2);
 });
 
 test("mock: two made-up recordings on old work, one heard, so both parts can be seen", () => {
