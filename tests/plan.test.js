@@ -1279,7 +1279,7 @@ test("media: a failed or refused plan_media_day is an empty list and leaves the 
   }
   // with or without recordings, the day, its tasks and their screens are the same
   const withMedia = C.mediaByLesson(C.mockMedia(day.lessons));
-  assert.strictEqual(Object.keys(withMedia).length, 1);
+  eq(Object.keys(withMedia), ["h3", "h6", "h7"]);
   assert.strictEqual(JSON.stringify(day), before);
   const ts = C.dayTasks(day.lessons, DAYX, 0);
   eq(ts.map((t) => C.taskView(t, DAYX, false)), plain(C.dayTasks(JSON.parse(before).lessons, DAYX, 0).map((t) => C.taskView(t, DAYX, false))));
@@ -1459,6 +1459,123 @@ test("mock: plan_media_set answers in memory, and mock=back starts with the reco
   const b = C.mockDay("h", DAYX, "back", now);
   const mb = C.mockMedia(b.lessons, "back");
   assert.strictEqual(mb.media[0].off, true);
-  eq(C.mediaByLesson(mb), {});
-  eq(Object.keys(C.mediaAllByLesson(mb)), ["h3"]);
+  eq(Object.keys(C.mediaByLesson(mb)), ["h6", "h7"]);
+  eq(Object.keys(C.mediaAllByLesson(mb)), ["h3", "h6", "h7"]);
+});
+
+// ---- VOICE-7: a recording is easy to find, for the child and for the parents ----
+
+const REC = (id, extra) => MEDIA(Object.assign({ id, lesson_id: "l-" + id, title: "Įrašas " + id }, extra || {})).media[0];
+const HEARD = "2026-12-10T15:30:00Z";
+
+test("voice row: its words for none, a failed call, 0, 1, 2 and 10 not heard", () => {
+  // no recording, or plan_media_day failed: no row
+  for (const res of [null, undefined, { error: "auth" }, {}, { media: [] }, []]) {
+    assert.strictEqual(C.voiceRowText(res), null, JSON.stringify(res));
+  }
+  // only recordings that are off: no row
+  assert.strictEqual(C.voiceRowText({ media: [REC("a", { off: true })] }), null);
+  // all heard: the row without a number
+  assert.strictEqual(C.voiceRowText({ media: [REC("a", { heard_at: HEARD })] }), "Pamokos su balsu");
+  assert.strictEqual(C.voiceRowText({ media: [REC("a")] }), "Pamokos su balsu · 1 nauja");
+  assert.strictEqual(C.voiceRowText({ media: [REC("a"), REC("b"), REC("c", { heard_at: HEARD })] }), "Pamokos su balsu · 2 naujos");
+  const ten = Array.from({ length: 10 }, (_, i) => REC("r" + i));
+  assert.strictEqual(C.voiceRowText({ media: ten }), "Pamokos su balsu · 10 naujų");
+  // a recording that is off does not count, heard or not
+  assert.strictEqual(C.voiceRowText({ media: [REC("a"), REC("b", { off: true })] }), "Pamokos su balsu · 1 nauja");
+  // the page's list (mediaList's output) gives the same words
+  assert.strictEqual(C.voiceRowText(C.mediaList({ media: [REC("a"), REC("b")] })), "Pamokos su balsu · 2 naujos");
+});
+
+test("voice list: on ones only, not heard first, then heard, each in the server's order", () => {
+  const res = { media: [
+    REC("h1", { heard_at: HEARD }), REC("n1"), REC("off1", { off: true }), REC("h2", { heard_at: HEARD }),
+    REC("n2"), REC("off2", { off: true, heard_at: HEARD }), REC("n3"),
+  ] };
+  eq(C.voiceList(res).map((m) => m.id), ["n1", "n2", "n3", "h1", "h2"]);
+  // a lesson's two recordings are both listed (one item per recording)
+  const two = { media: [REC("x", { lesson_id: "a", kind: "intro" }), REC("y", { lesson_id: "a" })] };
+  eq(C.voiceList(two).map((m) => m.id), ["x", "y"]);
+  eq(C.voiceList(null), []);
+  eq(C.voiceList({ media: [REC("a", { off: true })] }), []);
+  // the item: the recording's title (else its lesson's) and the task screen's button
+  const items = C.voiceList(res).map((m) => plain(C.voiceItem(m, [])));
+  eq(items[0], { id: "n1", title: "Įrašas n1", text: "▶ Klausyk pamoką", heard: false });
+  eq(items[3], { id: "h1", title: "Įrašas h1", text: "✓ Išklausyta · klausyti dar kartą", heard: true });
+  const untitled = C.mediaList({ media: [REC("u", { title: "", lesson_id: "l7" })] })[0];
+  assert.strictEqual(C.voiceItem(untitled, [{ id: "l7", title: "Pamokos pavadinimas" }]).title, "Pamokos pavadinimas");
+  assert.strictEqual(C.voiceItem(untitled, []).title, "Pamokos su balsu");
+  assert.strictEqual(C.voiceItem(null, []), null);
+});
+
+test("voice list: after a recording ends, it moves to heard and the number is one less", () => {
+  const rows = C.mediaList({ media: [REC("a"), REC("b"), REC("c", { heard_at: HEARD })] });
+  assert.strictEqual(C.voiceRowText(rows), "Pamokos su balsu · 2 naujos");
+  const after = C.mediaHeard(rows, "a", "2026-12-11T09:00:00Z");
+  eq(C.voiceList(after).map((m) => m.id), ["b", "a", "c"]);
+  assert.strictEqual(C.voiceRowText(after), "Pamokos su balsu · 1 nauja");
+  assert.strictEqual(C.voiceItem(C.voiceList(after)[1], []).text, C.LISTEN_AGAIN);
+  // the day is not touched by any of it
+  const day = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+  const before = JSON.stringify(day);
+  C.voiceList(C.mediaHeard(C.mediaList(C.mockMedia(day.lessons, "1", DAYX)), "m-h6", HEARD));
+  assert.strictEqual(JSON.stringify(day), before);
+});
+
+test("voice: the parents' play path cannot reach plan_media_heard", () => {
+  // the end of a recording counts as heard on the child's screens only
+  assert.strictEqual(C.endOf("task"), "heard");
+  assert.strictEqual(C.endOf("list"), "heard");
+  for (const w of ["parents", "", null, undefined, "x"]) assert.strictEqual(C.endOf(w), null, String(w));
+  // the parents' button: the same words on or off
+  eq(C.parentListen(C.mediaList(MEDIA())[0], false), { id: "m1", text: "▶ Klausyti", playing: false });
+  eq(C.parentListen(C.mediaList(MEDIA({ off: true }))[0], true), { id: "m1", text: "▶ Klausyti", playing: true });
+  assert.strictEqual(C.parentListen(null), null);
+  // in the page: plan_media_heard is called only from onEnded; onEnded only
+  // from an "ended" listener that is added when endOf(where) says "heard";
+  // and the parents' press makes its player with where = "parents"
+  const src = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.js"), "utf8");
+  const body = (name) => {
+    const i = src.indexOf("function " + name + "(");
+    assert.ok(i >= 0, name);
+    const j = src.indexOf("\n  }\n", i);
+    return src.slice(i, j);
+  };
+  const calls = src.split('call("plan_media_heard"').length - 1;
+  assert.strictEqual(calls, 1);
+  assert.ok(body("onEnded").includes('call("plan_media_heard"'));
+  const uses = src.split("onEnded(").length - 1; // the definition and one use
+  assert.strictEqual(uses, 2);
+  assert.ok(body("makePlayer").includes('if (C.endOf(where) === "heard") video.addEventListener("ended", function () { onEnded(entry.id); });'));
+  const parents = body("onParentListen");
+  assert.ok(parents.includes('makePlayer(entry, "parents")'));
+  for (const bad of ["onEnded", "plan_media_heard", "heardToSend", "onListen"]) assert.ok(!parents.includes(bad), bad);
+  assert.ok(!body("mediaBlock").includes("onListen("));
+});
+
+test("mock: two made-up recordings on old work, one heard, so both parts can be seen", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", now);
+    const m = C.mockMedia(d.lessons, "1", DAYX);
+    eq(m.media.map((x) => [x.lesson_id, x.off, !!x.heard_at]), [[who + "3", false, false], [who + "6", false, false], [who + "7", false, true]]);
+    const lane = (id) => C.laneOf(d.lessons.find((l) => l.id === id));
+    assert.strictEqual(lane(who + "6"), "later");
+    assert.strictEqual(lane(who + "7"), "later");
+    assert.strictEqual(m.media[2].heard_at, "2026-12-08T15:30:00Z");
+    // made up: the mock's own clip, nothing from outside
+    assert.ok(m.media.every((x) => x.url === C.MOCK_MEDIA_FILE));
+    // the old ones are not on the day's path: the list is how the child finds them
+    const onPath = C.dayTasks(d.lessons, DAYX, 0).map((t) => t.id);
+    assert.ok(!onPath.includes(who + "6") && !onPath.includes(who + "7"));
+    assert.strictEqual(C.voiceRowText(m), "Pamokos su balsu · 2 naujos");
+    eq(C.voiceList(m).map((x) => x.id), ["m-" + who + "3", "m-" + who + "6", "m-" + who + "7"]);
+  }
+  // mock=back: the nature lesson's is off and not listed; the parents still see it
+  const b = C.mockDay("h", DAYX, "back", now);
+  const mb = C.mockMedia(b.lessons, "back", DAYX);
+  eq(C.voiceList(mb).map((x) => x.id), ["m-h6", "m-h7"]);
+  assert.strictEqual(C.voiceRowText(mb), "Pamokos su balsu · 1 nauja");
+  eq(Object.keys(C.mediaAllByLesson(mb)), ["h3", "h6", "h7"]);
+  eq(plain(C.mockMedia([], "1", DAYX)), { media: [] });
 });
