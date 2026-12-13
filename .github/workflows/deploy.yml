@@ -11,9 +11,12 @@ permissions:
   contents: read
 
 # Per-ref group: PR refs never share a group with master.
+# A publish is never cancelled once started: a newer push to master waits for
+# the running one (GitHub keeps only the newest waiting run per group). Pull
+# requests still cancel their own older run.
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -28,10 +31,12 @@ jobs:
       - name: Syntax check
         run: |
           for f in app.js games.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
-          python3 -m py_compile scripts/stamp-version.py
+          python3 -m py_compile scripts/stamp-version.py scripts/verify-live.py
 
       - name: Unit tests
-        run: node --test tests/*.test.js
+        run: |
+          node --test tests/*.test.js
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
 
   deploy:
     needs: check
@@ -75,3 +80,21 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # Compare every published file with the live site (bytes, cache
+      # defeated, retried for about two minutes). Prints paths and reasons
+      # only, never content.
+      - name: Check the live site
+        id: verify
+        continue-on-error: true
+        run: python3 scripts/verify-live.py --base "${{ steps.deployment.outputs.page_url }}" --root .
+
+      # One automatic second try: deploy the same artifact again, check again.
+      - name: Deploy to GitHub Pages again (live check failed)
+        id: redeploy
+        if: steps.verify.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+
+      - name: Check the live site again
+        if: steps.verify.outcome == 'failure'
+        run: python3 scripts/verify-live.py --base "${{ steps.redeploy.outputs.page_url || steps.deployment.outputs.page_url }}" --root .
