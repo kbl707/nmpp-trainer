@@ -157,6 +157,14 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   within 21 days before the post. Known limit: a read that lists fewer rows
   than Eduka holds drops the rest until the next good read. Live plan
   changes at the next scheduled run; not yet seen there.
+- Publishing (brief `FIX-DEPLOY-1-whole-publish`, PR 22, merged 2026-12-13 as
+  eee2707): a deploy on master is never cancelled midway, a newer push waits;
+  after each deploy `scripts/verify-live.py` compares every live file with
+  the build and the run goes red on an empty or different file, after one
+  automatic second deploy. Why: on 2026-12-13 the live site served empty
+  files for about four and a half hours after two pushes ten seconds apart.
+  The second deploy has never run. Ledger pushes still deploy the site each
+  time, so several ledger changes go in one commit where possible.
 
 ## Open items
 | Item | Owner | Due | Where |
