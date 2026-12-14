@@ -90,6 +90,77 @@ Executor-ready once reviewed.
   would be rebuilt and re-tested with the children mid-school-year, for little
   the children would notice. Listed for completeness.
 
+## Plan page fixes the operator asked for (added 2026-12-14, from H's screens)
+These do not depend on the steps above and can go first. They are direct,
+concrete asks from the operator, so they are built from a brief without the
+three-mockup round; the operator looks at them on the live page after.
+
+### Fix A — today's work earns the day; old work is a bonus on top (S–M)
+- **Seen:** H's path for 12-14 shows „Dailė · Iš anksčiau · Lapkričio mėnesio
+  atlikti darbeliai“ as a stop between today's lessons and „+10 ⭐ už visą
+  dieną“. To a child it reads as part of the day that has to be done before
+  the ten. The operator finds this demotivating.
+- **What the code does today:** the server's `plan_day_sync` counts only
+  `lane = 'today'` steps, plus any step whose `bonus_day` is that day
+  (`plan_day_held`). On 12-14 the day was open because today's „Dailė 15“ was
+  open, not because of the old task. So the rule is close to what the operator
+  wants; what misleads is where the old task stands and how it looks.
+- **What the operator wants:** the day's stars come from today's tasks only.
+  Old work is offered after the day is done, as an extra: „Padaryk dar vieną
+  seną darbą ir gauk +N ⭐“.
+- **Build:**
+  - on the path, the old task moves below „+10 ⭐ už visą dieną“, shown as a
+    bonus stop with its own reward, and is offered only when today's stops
+    are done (before that it is not on the path);
+  - an old task never holds the day's ten (check every place that sets
+    `bonus_day` and say in the PR whether it is still needed);
+  - the bonus amount is one number the operator can change (proposal: +5 ⭐
+    per old task, on top of the task's own points);
+  - an old task that a child cannot finish on the page (a `hand_in` with
+    `confirm = 'auto'`, like the photos of November's art works) is not
+    offered as a bonus to the child; it stays in the parents' view.
+
+### Fix B — a recording lives in its lesson, not in a separate list (S)
+- **Seen:** the row „🎧 Pamokos su balsu“ under the path (brief `VOICE-7`).
+  The operator asks why it is there: a recording should be inside its
+  lesson. On H's page the list also shows recordings already heard.
+- **Why the row exists:** the four first recordings belonged to old lessons
+  that a child could not reach from the path; the list was the way in.
+- **Build:**
+  - remove the row and its list screen from the child's page; the parents'
+    view keeps „▶ Klausyti“;
+  - a lesson with an unheard recording is never hidden: if it is old work it
+    comes onto the path as a stop (or as Fix A's bonus, if the operator
+    prefers — decision 6 below), with „▶ Klausyk pamoką“ as its first step;
+  - a lesson whose recording is heard shows it only on its own screen
+    („✓ Išklausyta · klausyti dar kartą“), nowhere else.
+
+### Fix C — the buttons on a lesson's screen (S)
+- **Seen:** the main button is „Atidaryti Classroom“; „Padariau“ appears only
+  after that button (or the title) was pressed on this visit
+  (`S.opened`, `markOpened` in `plan.js`); „Ne šiandien“ is a second big
+  button. Children often open the lesson's own document links in our page
+  instead of Classroom, so „Padariau“ never shows; to get it they open
+  Classroom, go back, and only then can they finish.
+- **Build:**
+  - the main button stays „Atidaryti Classroom“;
+  - „Padariau“ is always on the screen as the second button (proposal: it
+    becomes the main one once any of the lesson's links was opened, and opening
+    any link of the lesson counts as opened, not only the Classroom one);
+  - „Ne šiandien“ becomes a small text link under the buttons;
+  - the same for „Įkėliau“ on hand-in lessons.
+- **Trade-off to state in the PR:** the gate was there so a child does not
+  press „Padariau“ without opening anything; a parent approves child steps
+  anyway, so the gate is not the only check.
+
+### Fix D — a clear way back to the day (S)
+- **Seen:** on a lesson's screen there is no visible way back to
+  „Šiandienos planas“. The way back today is the row of dots at the top
+  (`#dots`, aria-label „Dienos planas“), which does not read as a button.
+- **Build:** a visible „← Šiandienos planas“ link at the top left of every
+  task screen, the same on the recordings, stars and trainer screens; the
+  dots may stay as the progress row.
+
 ## Decisions the operator has to make
 1. How far to go: step 1 only, steps 1–3, or further.
 2. Rewards (step 4): keep the chest and avatar, keep only the plan's stars, or
@@ -98,6 +169,12 @@ Executor-ready once reviewed.
    and when.
 4. „Padariau“ on a trainer stop: remove it (proposed) or keep it as a parent's
    override in the parents' view only.
+5. Fix A: how many extra stars an old task gives (proposal +5), and how many
+   old tasks a day may offer (proposal: one at a time, the next after it).
+6. Fix B: an old lesson with an unheard recording comes onto the path as a
+   normal stop, or only as Fix A's bonus.
+7. Order of work. Proposal: Fix D, C, B, A (smallest and most visible first),
+   then step 1, then steps 2–3 if wanted.
 
 ## What the reviewer should check
 - That the trigger cannot change a step of another learner, another lesson
@@ -107,6 +184,11 @@ Executor-ready once reviewed.
 - That removing `auto` steps from `stepsToTick` does not leave a lesson that
   can never be finished on the page (a lesson whose only open step is `auto`).
 - That steps 2–4 are worth their cost compared with step 1 alone.
+- Fix A: that removing old tasks from the day's ten cannot be used to skip
+  them forever (they stay in the parents' view and in the evening mail).
+- Fix C: that an always-visible „Padariau“ does not make the parents' view
+  fill up with unfinished work ticked as done.
+- Whether Fixes A–D should be one brief each (proposed) or two.
 
 ## Rules that always hold
 - Decision #8: the children are H and L only; no names of people, schools or
