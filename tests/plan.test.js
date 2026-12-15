@@ -328,7 +328,7 @@ test("taskKind: trainer, hand-in (card or step), Eduka, lesson", () => {
   assert.strictEqual(C.taskKind(null), "lesson");
 });
 
-test("dayTasks: returned first, the day's own, old done today, then one open old task", () => {
+test("dayTasks: returned first, the day's own, old done today, then the old tasks asked for", () => {
   const lessons = [
     L("t1", "matematika", "lesson", "today", [step("t1a", "child", "open")]),
     L("p1", "muzika", "homework", "parent", [step("p1a", "auto", "open")]),                  // never the child's
@@ -346,16 +346,25 @@ test("dayTasks: returned first, the day's own, old done today, then one open old
   eq(ids(ts), ["r1", "rt", "t1", "t2", "d1"]);
   eq(ts.map((t) => [t.old, t.returned]), [[true, true], [false, true], [false, false], [false, false], [true, false]]);
   // the end screen's button: extra grows; the pool's best not in the list (maths before art)
-  eq(ids(C.dayTasks(lessons, DAYX, 2)), ["r1", "rt", "t1", "t2", "d1", "o2"]);
   eq(ids(C.dayTasks(lessons, DAYX, 1)), ["r1", "rt", "t1", "t2", "d1"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 2)), ["r1", "rt", "t1", "t2", "d1"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 3)), ["r1", "rt", "t1", "t2", "d1", "o2"]);
   // each press is one more place, filled in pool order while the pool lasts
-  eq(ids(C.dayTasks(lessons, DAYX, 3)), ["r1", "rt", "t1", "t2", "d1", "o2", "o1"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 4)), ["r1", "rt", "t1", "t2", "d1", "o2", "o1"]);
   eq(ids(C.dayTasks(lessons, DAYX, 9)), ["r1", "rt", "t1", "t2", "d1", "o2", "o1"]);
-  // without the returned one and the one done today: one open old task at the end
+  // without the returned one and the one done today: no press, no old task;
+  // one press, one; two presses, two
   const fresh = lessons.filter((l) => !["r1", "d1"].includes(l.id));
   ts = C.dayTasks(fresh, DAYX, 0);
+  eq(ids(ts), ["rt", "t1", "t2"]);
+  assert.ok(ts.every((t) => !t.old));
+  ts = C.dayTasks(fresh, DAYX, 1);
   eq(ids(ts), ["rt", "t1", "t2", "o2"]);
   assert.strictEqual(ts[3].old, true);
+  eq(ids(C.dayTasks(fresh, DAYX, 2)), ["rt", "t1", "t2", "o2", "o1"]);
+  // the press as the page makes it always adds the offered task
+  assert.strictEqual(C.extraAfterPress(0, C.dayTasks(lessons, DAYX, 0)), 3);
+  eq(ids(C.dayTasks(lessons, DAYX, C.extraAfterPress(0, C.dayTasks(lessons, DAYX, 0)))), ["r1", "rt", "t1", "t2", "d1", "o2"]);
   // a parent lesson never; an old task done on another day is in that day's list
   assert.ok(!ids(C.dayTasks(lessons, DAYX, 9)).some((x) => ["p1", "rp", "d2"].includes(x)));
   eq(ids(C.dayTasks(lessons, "2026-12-08", 0)), ["r1", "rt", "t1", "t2", "d2"]);
@@ -414,11 +423,16 @@ test("currentTask, taskStates and nextOld: skipped tasks wait; the end's button"
     L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")]),
   ];
   const ts = C.dayTasks(lessons, DAYX, 0);
-  eq(ids(ts), ["a", "b", "c", "y"]);
+  eq(ids(ts), ["a", "b", "c"]);
   assert.strictEqual(C.currentTask(ts, {}), 1);
-  eq(plain(C.taskStates(ts, { b: true })), ["done", "skip", "now", "next"]);
-  assert.strictEqual(C.currentTask(ts, { b: true, c: true, y: true }), -1);
-  assert.strictEqual(C.nextOld(lessons, ts).id, "x");
+  eq(plain(C.taskStates(ts, { b: true })), ["done", "skip", "now"]);
+  assert.strictEqual(C.currentTask(ts, { b: true, c: true }), -1);
+  // the end screen offers the pool's first (Lithuanian before art) ...
+  assert.strictEqual(C.nextOld(lessons, ts).id, "y");
+  // ... a press puts it in the list, and the next offer is the one after it
+  const ts1 = C.dayTasks(lessons, DAYX, C.extraAfterPress(0, ts));
+  eq(ids(ts1), ["a", "b", "c", "y"]);
+  assert.strictEqual(C.nextOld(lessons, ts1).id, "x");
   assert.strictEqual(C.openPoints(lessons[1]), 1);
 });
 
@@ -591,16 +605,18 @@ function page(lessons) {
       const ts = tasks();
       const nx = C.nextOld(lessons, ts);
       if (!nx) return null;
-      S.extra = Math.min(99, Math.max(S.extra + 1, ts.filter((t) => t.old).length));
+      S.extra = C.extraAfterPress(S.extra, ts);
       return String(nx.id);
     },
   };
 }
 
-test("put off: the day's old task put off, one press opens the second of the pool, in the list", () => {
+test("put off: an offered old task put off, one press opens the second of the pool, in the list", () => {
   const ls = pday();
   eq(C.oldPool(ls).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
   const p = page(ls);
+  eq(olds(p.tasks()), []);
+  assert.strictEqual(p.press(), "h9");
   eq(olds(p.tasks()), ["h9"]);
   p.putOff("h9");
   const id = p.press();
@@ -611,6 +627,7 @@ test("put off: the day's old task put off, one press opens the second of the poo
 
 test("put off: three put-offs and presses open three different tasks, in pool order, each in the list", () => {
   const p = page(pday());
+  assert.strictEqual(p.press(), "h9");
   p.putOff("h9");
   const opened = [];
   for (let i = 0; i < 3; i++) {
@@ -635,6 +652,7 @@ test("put off: an old task done today, then a press opens the next pool task, in
 
 test("put off: after the page is opened again the put-off task stays put off, the button gives the next", () => {
   const p = page(pday());
+  p.press(); // h9 opened
   p.putOff("h9");
   p.press(); // h8 opened
   // opened again: the stored count and the stored ids, a fresh visit
@@ -652,10 +670,10 @@ test("put off: after the page is opened again the put-off task stays put off, th
   assert.strictEqual(C.nextOld(ls, ts2).id, "h10");
 });
 
-test("put off: another day's list without put-off ids starts with the top of the pool again", () => {
+test("put off: another day's list without put-off ids has no old task, a press gives the top of the pool again", () => {
   const ts = C.dayTasks(pday(), "2026-12-08", 0, C.readSkip(null));
-  eq(olds(ts), ["h9"]);
-  eq(olds(C.dayTasks(pday(), "2026-12-08", 0)), ["h9"]);
+  eq(olds(ts), []);
+  eq(olds(C.dayTasks(pday(), "2026-12-08", 1)), ["h9"]);
 });
 
 test("put off: every pool task put off, nextOld gives nothing", () => {
@@ -677,13 +695,13 @@ test("skipKey and readSkip: task ids only, anything unreadable is an empty list"
   }
 });
 
-test("put off: no put-off ids, extra 0 and 1, the list is as before for a child who does every task", () => {
-  // the rule before this change: after the returned, own and done-today tasks,
-  // one open old task while fewer than 1 + extra old tasks are in the list
+test("put off: no put-off ids, extra 0, 1 and 2, the list for a child who does every task", () => {
+  // the rule: after the returned, own and done-today tasks, one open old task
+  // while fewer than extra old tasks are in the list
   const before = (lessons, extra) => {
     const ts = C.dayTasks(lessons, PDAY, 0, {}).filter((t) => !t.old || C.taskDone(t.lesson) || t.returned);
     const n = ts.filter((t) => t.old).length;
-    if (n < 1 + extra) {
+    if (n < extra) {
       const next = C.oldPool(lessons).find((l) => !ts.some((t) => t.id === String(l.id)));
       if (next) return plain(ids(ts)).concat(String(next.id));
     }
@@ -691,15 +709,17 @@ test("put off: no put-off ids, extra 0 and 1, the list is as before for a child 
   };
   let ls = pday();
   eq(ids(C.dayTasks(ls, PDAY, 0)), before(ls, 0));
-  eq(ids(C.dayTasks(ls, PDAY, 0, {})), ["h1", "h2", "h3", "h4", "h5", "h9"]);
+  eq(ids(C.dayTasks(ls, PDAY, 0, {})), ["h1", "h2", "h3", "h4", "h5"]);
+  eq(ids(C.dayTasks(ls, PDAY, 1, {})), ["h1", "h2", "h3", "h4", "h5", "h9"]);
   for (const t of ["h1", "h2", "h3", "h4", "h5", "h9"]) ls = tickAll(ls, t, PDAY);
   eq(ids(C.dayTasks(ls, PDAY, 0)), before(ls, 0));
+  eq(ids(C.dayTasks(ls, PDAY, 0)), ["h1", "h2", "h3", "h4", "h5", "h9"]); // done today stays
   eq(ids(C.dayTasks(ls, PDAY, 1)), before(ls, 1));
-  eq(ids(C.dayTasks(ls, PDAY, 1, {})), ["h1", "h2", "h3", "h4", "h5", "h9", "h8"]);
+  eq(ids(C.dayTasks(ls, PDAY, 2, {})), ["h1", "h2", "h3", "h4", "h5", "h9", "h8"]);
   ls = tickAll(ls, "h8", PDAY);
-  eq(ids(C.dayTasks(ls, PDAY, 1)), before(ls, 1));
-  eq(ids(C.dayTasks(ls, PDAY, 2)), before(ls, 2)); // done ones keep the server's order
-  eq(ids(C.dayTasks(ls, PDAY, 2)), ["h1", "h2", "h3", "h4", "h5", "h8", "h9", "h10"]);
+  eq(ids(C.dayTasks(ls, PDAY, 2)), before(ls, 2));
+  eq(ids(C.dayTasks(ls, PDAY, 3)), before(ls, 3)); // done ones keep the server's order
+  eq(ids(C.dayTasks(ls, PDAY, 3)), ["h1", "h2", "h3", "h4", "h5", "h8", "h9", "h10"]);
 });
 
 test("starsOf and starCount: the server's stars, or what the lessons say", () => {
@@ -710,8 +730,11 @@ test("starsOf and starCount: the server's stars, or what the lessons say", () =>
     L("a", "matematika", "lesson", "today", [step("a1", "child", "ticked", { points: 2 }), step("a2", "auto", "auto_done", { points: 5 })]),
     L("x", "anglu", "test", "later", [step("x1", "child", "open", { points: 9 })]),
   ];
-  eq(plain(C.starsOf({ lessons })), { today: 17, week: null, waiting_week: 2, day_bonus: 10, passed: true });
+  eq(plain(C.starsOf({ lessons })), { today: 17, week: null, waiting_week: 2, day_bonus: 10, old_bonus: 5, passed: true });
   assert.strictEqual(C.starCount(C.starsOf({ lessons })), 17);
+  // an old task done: its points and the old-work bonus
+  const withOld = lessons.concat([L("y", "daile", "lesson", "later", [step("y1", "child", "ticked", { points: 3 })])]);
+  eq(plain(C.starsOf({ lessons: withOld })), { today: 25, week: null, waiting_week: 5, day_bonus: 10, old_bonus: 5, passed: true });
   assert.strictEqual(C.starsOf(null).today, 0);
   assert.strictEqual(C.starCount(null), 0);
 });
@@ -728,6 +751,106 @@ test("starsAfter: one step changed, on screen at once", () => {
   eq(plain(p), { today: 23, week: 43, waiting_week: 7, day_bonus: 10, passed: true });
   eq(plain(C.starsAfter(p, ticked, open, false)), s0);
   eq(plain(s0), { today: 10, week: 30, waiting_week: 4, day_bonus: 10, passed: false });
+});
+
+// ---- old work is a bonus after the day (brief UNIFY-3-old-work-bonus) ----
+
+test("finIndex: the day's star after the returned tasks and the day's own, before the old ones", () => {
+  const lessons = [
+    L("t1", "matematika", "lesson", "today", [step("t1a", "child", "open")]),
+    L("r1", "anglu", "test", "later", [step("r1a", "auto", "open", { kind: "hand_in", returned: true })]),
+    L("d1", "gamta", "lesson", "later", [done("d1a", DAYX)]),
+    L("p1", "daile", "lesson", "later", [step("p1a", "child", "open")]),
+    L("o1", "lietuviu", "lesson", "later", [step("o1a", "child", "open")]),
+  ];
+  // a returned old task stays first, before the star; done today and put off after it
+  let ts = C.dayTasks(lessons, DAYX, 0, { p1: true });
+  eq(ids(ts), ["r1", "t1", "d1", "p1"]);
+  assert.strictEqual(C.finIndex(ts), 2);
+  // a taken one too
+  ts = C.dayTasks(lessons, DAYX, C.extraAfterPress(0, ts), { p1: true });
+  eq(ids(ts), ["r1", "t1", "d1", "p1", "o1"]);
+  assert.strictEqual(C.finIndex(ts), 2);
+  // no old task: the star is last; an empty day: it is the only stop
+  ts = C.dayTasks(lessons.slice(0, 1), DAYX, 0);
+  assert.strictEqual(C.finIndex(ts), 1);
+  assert.strictEqual(C.finIndex([]), 0);
+  assert.strictEqual(C.finIndex(null), 0);
+});
+
+test("extraAfterPress: one more place, and always more than the old tasks in the list", () => {
+  const old = (n) => Array.from({ length: n }, (_, i) => ({ id: "o" + i, old: true }));
+  assert.strictEqual(C.extraAfterPress(0, []), 1);
+  assert.strictEqual(C.extraAfterPress(1, old(1)), 2);
+  assert.strictEqual(C.extraAfterPress(0, old(2)), 3);          // two done today on another device
+  assert.strictEqual(C.extraAfterPress(5, old(1)), 6);
+  assert.strictEqual(C.extraAfterPress(99, old(1)), 99);
+  assert.strictEqual(C.extraAfterPress(0, [{ id: "t", old: false }]), 1);
+});
+
+test("starsAfter: an old task done and undone moves the old-work bonus and old_week", () => {
+  const s0 = { today: 20, week: 50, waiting_week: 0, day_bonus: 10, old_bonus: 5, passed: true, old_week: 1 };
+  const open = step("s", "child", "open", { points: 3 });
+  const ticked = step("s", "child", "ticked", { points: 3 });
+  const s1 = C.starsAfter(s0, open, ticked, true, 1);
+  eq(plain(s1), { today: 28, week: 58, waiting_week: 3, day_bonus: 10, old_bonus: 5, passed: true, old_week: 2 });
+  eq(plain(C.starsAfter(s1, ticked, open, true, -1)), plain(s0));
+  // a server without old_bonus: 5
+  const s2 = { today: 0, week: 0, waiting_week: 0, day_bonus: 10, passed: false };
+  eq(plain(C.starsAfter(s2, open, ticked, false, 1)), { today: 8, week: 8, waiting_week: 3, day_bonus: 10, passed: false });
+  // the server's own number wins
+  assert.strictEqual(C.starsAfter(Object.assign({}, s2, { old_bonus: 7 }), open, ticked, false, 1).today, 10);
+  // not an old task's change: as before
+  eq(plain(C.starsAfter(s0, open, ticked, true, 0)), { today: 23, week: 53, waiting_week: 3, day_bonus: 10, old_bonus: 5, passed: true, old_week: 1 });
+  eq(plain(C.starsAfter(s0, open, ticked, true)), { today: 23, week: 53, waiting_week: 3, day_bonus: 10, old_bonus: 5, passed: true, old_week: 1 });
+});
+
+test("tickSaved: the press that finishes an old task adds the bonus once, a today task never", () => {
+  const lessons = [
+    L("t", "matematika", "lesson", "today", [step("t1", "child", "open", { points: 2 })]),
+    L("o", "daile", "lesson", "later", [step("o1", "child", "open", { points: 2 }), step("o2", "parent", "open", { points: 3 })]),
+  ];
+  let data = { lessons, stars: { today: 0, week: 10, waiting_week: 0, day_bonus: 10, old_bonus: 5, passed: false, old_week: 0 } };
+  data = C.tickSaved(data, Object.assign({}, lessons[0].steps[0], { state: "ticked", day_passed: true }));
+  eq(plain(data.stars), { today: 12, week: 22, waiting_week: 2, day_bonus: 10, old_bonus: 5, passed: true, old_week: 0 });
+  // the old task's first step: not done yet, no bonus
+  data = C.tickSaved(data, Object.assign({}, lessons[1].steps[0], { state: "ticked", day_passed: true }));
+  eq(plain(data.stars), { today: 14, week: 24, waiting_week: 4, day_bonus: 10, old_bonus: 5, passed: true, old_week: 0 });
+  // its last step: done, the bonus and one more old task this week
+  data = C.tickSaved(data, Object.assign({}, lessons[1].steps[1], { state: "ticked", day_passed: true }));
+  eq(plain(data.stars), { today: 22, week: 32, waiting_week: 7, day_bonus: 10, old_bonus: 5, passed: true, old_week: 1 });
+  // opened again (a step unticked): the bonus goes with it
+  data = C.tickSaved(data, Object.assign({}, lessons[1].steps[1], { state: "open", day_passed: true }));
+  eq(plain(data.stars), { today: 14, week: 24, waiting_week: 4, day_bonus: 10, old_bonus: 5, passed: true, old_week: 0 });
+});
+
+test("the reward shown: the end screen's offer and „Puiku!“ carry the old-work bonus", () => {
+  const old = L("o", "daile", "lesson", "later", [step("o1", "child", "open", { points: 2 }), step("o2", "parent", "open", { points: 3 }),
+    step("o3", "child", "approved", { points: 4 })]);
+  assert.strictEqual(C.oldReward(old, { old_bonus: 5 }), 10);
+  assert.strictEqual(C.oldReward(old, { old_bonus: 8 }), 13);
+  assert.strictEqual(C.oldReward(old, { today: 0 }), 10);      // a server without old_bonus: 5
+  assert.strictEqual(C.oldReward(old, null), 10);
+  assert.strictEqual(C.oldBonusOf({ old_bonus: 0 }), 0);
+  assert.strictEqual(C.donePoints(old, { old_bonus: 5 }), 10);
+  // a today task: its points only
+  const own = L("t", "matematika", "lesson", "today", [step("t1", "child", "open", { points: 2 })]);
+  assert.strictEqual(C.donePoints(own, { old_bonus: 5 }), 2);
+  // a returned old task finished again: done again, the bonus again
+  const back = L("r", "anglu", "lesson", "later", [step("r1", "child", "open", { points: 2, returned: true })]);
+  assert.strictEqual(C.donePoints(back, {}), 7);
+  // an old trainer card: the press ticks nothing that finishes it, so no bonus
+  const tr = L("x", "matematika", "trainer", "later", [step("x1", "auto", "open", { kind: "trainer", points: 5 })]);
+  assert.strictEqual(C.donePoints(tr, {}), 5);
+  // ... its result does (finishedByRead)
+  const after = { lessons: [L("x", "matematika", "trainer", "later", [step("x1", "auto", "auto_done", { kind: "trainer", points: 5 })])],
+    stars: { old_bonus: 5 } };
+  assert.strictEqual(C.finishedByRead({ lessons: [tr] }, after, "x"), 10);
+  // oldDone: a later lesson with steps and none open
+  assert.strictEqual(C.oldDone(L("a", "daile", "lesson", "later", [done("a1", DAYX)])), true);
+  assert.strictEqual(C.oldDone(L("b", "daile", "lesson", "later", [])), false);
+  assert.strictEqual(C.oldDone(L("c", "daile", "lesson", "today", [done("c1", DAYX)])), false);
+  assert.strictEqual(C.oldDone(old), false);
 });
 
 // ---- the parents' panel (unchanged) ----
@@ -824,20 +947,26 @@ test("mockDay: every new screen has what it needs", () => {
     assert.ok(t1.some((t) => C.taskKind(t.lesson) === "lesson" && !C.safeLinks(t.lesson.links).length));
     const hand = t1.find((t) => C.taskKind(t.lesson) === "handin");
     assert.ok(C.noteLong(hand.lesson.note) && C.duePill(hand.lesson, day));
-    assert.strictEqual(t1[t1.length - 1].old, true);
+    assert.ok(t1.every((t) => !t.old), "no old task at the start of the day");
+    assert.strictEqual(C.finIndex(t1), t1.length);
     assert.strictEqual(C.currentTask(t1, {}), 0);
     assert.ok(d1.lessons.some((l) => l.lane === "parent"));
-    // later: the day's own done, the old task is next
+    assert.strictEqual(d1.stars.old_bonus, 5);
+    assert.ok(C.oldPool(d1.lessons).length >= 2, "two old tasks to take one after the other");
+    // later: the day's own done: the end screen, an old task offered
     const dl = C.mockDay(who, day, "later", now);
     const tl = C.dayTasks(dl.lessons, day, 0);
-    assert.strictEqual(tl[C.currentTask(tl, {})].old, true);
+    assert.strictEqual(C.currentTask(tl, {}), -1);
+    assert.ok(C.nextOld(dl.lessons, tl));
     assert.strictEqual(dl.stars.passed, true);
-    // end: nothing left in the list, more in the pool
+    // end: the day's own and one old task done (after the day's star), more in the pool
     const de = C.mockDay(who, day, "end", now);
     const te = C.dayTasks(de.lessons, day, 0);
     assert.strictEqual(C.currentTask(te, {}), -1);
+    assert.strictEqual(te[C.finIndex(te)].old, true);
     assert.ok(C.nextOld(de.lessons, te));
     assert.ok(de.stars.old_week >= 1);
+    assert.strictEqual(de.stars.today - dl.stars.today, C.openPoints(C.oldPool(dl.lessons)[0]) + 5);
     // done: the pool empty too
     const dd = C.mockDay(who, day, "done", now);
     const td = C.dayTasks(dd.lessons, day, 0);
@@ -852,9 +981,11 @@ test("mockDay: every new screen has what it needs", () => {
     const ds = C.mockDay(who, day, "stars", now);
     assert.ok(C.weekRow(ds.stars, day).filter((d) => d.got).length >= 2);
     assert.ok(Array.isArray(ds.stars.passed_days) && typeof ds.stars.old_week === "number");
-    // free: no lessons of its own, the old task is the day
+    // free: no lessons of its own: an empty path, old work only when asked for
     const df = C.mockDay(who, day, "free", now);
-    assert.ok(C.dayTasks(df.lessons, day, 0).length === 1 && C.dayTasks(df.lessons, day, 0)[0].old);
+    assert.strictEqual(C.dayTasks(df.lessons, day, 0).length, 0);
+    assert.ok(C.nextOld(df.lessons, []));
+    assert.ok(C.dayTasks(df.lessons, day, 1).length === 1 && C.dayTasks(df.lessons, day, 1)[0].old);
   }
 });
 
@@ -1001,10 +1132,13 @@ test("order: a maths hand-in and a maths Eduka card keep their ranks", () => {
 
 test("order: the day's old task is the first maths lesson, one press gives the second", () => {
   const ls = orderPool();
-  const ts = C.dayTasks(ls, DAYX, 0);
+  const ts0 = C.dayTasks(ls, DAYX, 0);
+  eq(ids(ts0), ["own"]);
+  assert.strictEqual(C.nextOld(ls, ts0).id, "m62");
+  const ts = C.dayTasks(ls, DAYX, 1);
   eq(ids(ts), ["own", "m62"]);
   assert.strictEqual(C.nextOld(ls, ts).id, "m72");
-  const ts1 = C.dayTasks(ls, DAYX, 1);
+  const ts1 = C.dayTasks(ls, DAYX, 2);
   eq(ids(ts1), ["own", "m62", "m72"]);
   assert.strictEqual(C.nextOld(ls, ts1).id, "hDue");
 });
@@ -1016,7 +1150,7 @@ test("order: a put-off maths lesson keeps its place, the button gives the next",
   eq(ids(tasks()), ["own", "m62"]);
   const ts = tasks();
   assert.strictEqual(C.nextOld(ls, ts).id, "m72");
-  S.extra = Math.min(99, Math.max(S.extra + 1, ts.filter((t) => t.old).length));
+  S.extra = C.extraAfterPress(S.extra, ts);
   eq(ids(tasks()), ["own", "m62", "m72"]);
   eq(plain(C.taskStates(tasks(), { m62: true })), ["now", "skip", "next"]);
   assert.strictEqual(C.nextOld(ls, tasks()).id, "hDue");
@@ -1039,7 +1173,7 @@ test("stopInfo: every stop not done opens its task, with a name that says so", (
     L("c", "gamta", "lesson", "today", [step("c1", "child", "open")], { lesson_no: "27", title: "Vanduo" }),
     L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")], { title: "Žodžiai" }),
   ];
-  const ts = C.dayTasks(lessons, DAYX, 0);
+  const ts = C.dayTasks(lessons, DAYX, 1); // the old one taken from the end screen
   const states = C.taskStates(ts, { c: true });
   eq(plain(states), ["done", "now", "skip", "next"]);
   const info = ts.map((t, i) => plain(C.stopInfo(t, states[i])));
@@ -1062,10 +1196,10 @@ test("any order: opening a later stop first changes nothing in the day's list or
     L("c", "gamta", "lesson", "today", [step("c1", "child", "open")]),
     L("y", "lietuviu", "lesson", "later", [step("y1", "child", "open")]),
   ];
-  const before = plain(ids(C.dayTasks(lessons, DAYX, 0)));
+  const before = plain(ids(C.dayTasks(lessons, DAYX, 1)));
   // the child opens the third stop and does it
   lessons[2].steps[0] = done("c1", DAYX);
-  const ts = C.dayTasks(lessons, DAYX, 0);
+  const ts = C.dayTasks(lessons, DAYX, 1);
   eq(ids(ts), before);
   eq(plain(C.taskStates(ts, {})), ["now", "next", "done", "next"]);
   assert.strictEqual(C.currentTask(ts, {}), 0); // „Toliau“ still opens the first not done

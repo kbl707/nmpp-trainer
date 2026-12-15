@@ -212,7 +212,7 @@
     }
     function copy(o) { return JSON.parse(JSON.stringify(o)); }
     function stars() {
-      var st = C.starsOf({ lessons: day.lessons });
+      var st = C.starsOf({ lessons: day.lessons }); // with old_bonus, counted as plan_day does
       st.week = st.today + earlier;
       st.passed_days = base.passed_days.filter(function (d) { return d !== P.day; });
       if (st.passed) st.passed_days.push(P.day);
@@ -425,10 +425,24 @@
     var list = el("ol", "dpath");
     list.setAttribute("aria-label", "Dienos kelias");
     list.appendChild(pathSvg(ts.length + 1));
+    // the day's star stands after the returned tasks and the day's own; the
+    // old tasks (taken, done today, put off) come after it
+    var finAt = C.finIndex(ts);
+    function finStop() {
+      var fin = el("li", "dstop fin" + (finAt % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
+      fin.appendChild(hidden(el("span", "dring", "⭐")));
+      var fl = el("span", "dlab");
+      fl.appendChild(el("b", null, "+" + ((stars() && stars().day_bonus) || 10) + " ⭐"));
+      fl.appendChild(el("i", null, "už visą dieną"));
+      fin.appendChild(fl);
+      return fin;
+    }
     ts.forEach(function (t, i) {
+      if (i === finAt) list.appendChild(finStop());
+      var row = i < finAt ? i : i + 1; // the row on the path, the day's star counted
       var st = states[i];
       var info = C.stopInfo(t, st);
-      var li = el("li", "dstop " + st + (i % 2 ? " odd" : ""));
+      var li = el("li", "dstop " + st + (row % 2 ? " odd" : ""));
       // a stop whose task is not done is one button (ring and label) that
       // opens that task: any order, the path's order is only the suggestion
       var hit = li;
@@ -453,13 +467,7 @@
       hit.appendChild(lab);
       list.appendChild(li);
     });
-    var fin = el("li", "dstop fin" + (ts.length % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
-    fin.appendChild(hidden(el("span", "dring", "⭐")));
-    var fl = el("span", "dlab");
-    fl.appendChild(el("b", null, "+" + ((stars() && stars().day_bonus) || 10) + " ⭐"));
-    fl.appendChild(el("i", null, "už visą dieną"));
-    fin.appendChild(fl);
-    list.appendChild(fin);
+    if (finAt >= ts.length) list.appendChild(finStop());
     box.appendChild(list);
     voiceRow(box);
 
@@ -514,13 +522,14 @@
       var b = el("button", "dbtn");
       b.type = "button";
       b.appendChild(document.createTextNode("Dar vienas senas darbas"));
-      var pts = C.openPoints(nx);
+      // its open points plus the old-work bonus
+      var pts = C.oldReward(nx, stars());
       if (pts) b.appendChild(el("small", null, "+" + pts + " ⭐"));
       b.addEventListener("click", function () {
-        // one more place for an old task, so nx is in the list (never fewer
-        // places than old tasks already there, e.g. ones done on another device)
-        var olds = ts.filter(function (t) { return t.old; }).length;
-        S.extra = Math.min(99, Math.max(S.extra + 1, olds));
+        // one more place for an old task, so nx is in the list (always more
+        // places than old tasks already there: done today, put off, or taken
+        // on another device)
+        S.extra = C.extraAfterPress(S.extra, ts);
         saveExtra();
         go("task", String(nx.id));
       });
@@ -905,7 +914,7 @@
   function onDone(task) {
     if (S.saving || !S.data) return;
     var ids = C.stepsToTick(task.lesson);
-    var points = C.openPoints(task.lesson);
+    var points = C.donePoints(task.lesson, stars()); // an old task finished: with its bonus
     var wasPassed = !!(stars() && stars().passed);
     S.saving = true;
     S.failed = null;
