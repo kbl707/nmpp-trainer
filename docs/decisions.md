@@ -605,3 +605,15 @@ every part built so far, and with it accepted the advisor's two proposals:
 
 Not decided: one look and one door for the trainer (steps 2–3 of the plan),
 the rewards, the old pages, a parent's override for a trainer stop.
+
+**Amendment 2026-12-15 (operator, first) — the day follows the school timetable.**
+On the first day without old work on the path, L's day showed two stops while
+her school day had five lessons: her teacher had not posted the new week, and
+last week's unfinished lessons waited as bonus work. The operator's word: for
+each subject on that weekday the child sees the next open lesson of that
+subject, oldest first, one lesson per timetable slot, as maths already works
+(brief `ORDER-3-day-by-timetable`, school-sync; `in_order` in
+`config/plan.json` now lists every timetabled subject). Catching up therefore
+happens on the path again, at the school's pace; what still waits beyond the
+day's slots stays bonus work with its 5 stars.
+
