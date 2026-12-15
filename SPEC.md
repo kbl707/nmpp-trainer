@@ -949,8 +949,10 @@ titles that open (ninth amendment, brief `USE-1-give-back-any-order`), and
 (decision #15, first amendment, brief `VOICE-1-listen-button`), and the
 parents' switch that turns a recording off and on (decision #15, third
 amendment, brief `VOICE-4-switch-off`), and where a recording can be found
-and played: the child's list „Pamokos su balsu“ and the parents' „▶ Klausyti“
-(decision #15, brief `VOICE-7-find-recordings`). The builder
+and played: the parents' „▶ Klausyti“ (decision #15, brief
+`VOICE-7-find-recordings`), and a recording that lives in its lesson: an old
+lesson with a recording not heard is on the day's path, and the child's list
+„Pamokos su balsu“ is gone (brief `UNIFY-4-recording-in-lesson`). The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 `PLAN-8`).
 
@@ -984,11 +986,11 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   code in the mock either. In every mock variant that has the day's nature
   lesson (`<who>3`) that lesson has a made-up recording
   (`PlanCore.mockMedia`), and so have two old lessons (`later`): `<who>6`,
-  not heard, and `<who>7`, heard the day before; neither is on the day's
-  path at the start, so the child's list „Pamokos su balsu“ shows „2 naujos“.
+  not heard, which therefore stands on the day's path before the day's star,
+  and `<who>7`, heard the day before, which is old work like any other.
   Every one plays `planas/mock-media.mp4`, a 3-second
   plain-colour clip of about 2 KB with no sound and no content, so the
-  „Klausyk“ button, the list, the player, the heard state (play it to the
+  „Klausyk“ button, the 🎧 mark on the path, the player, the heard state (play it to the
   end) and the parents' line and „▶ Klausyti“ can be seen without a sign-in. The mock answers
   `plan_media_set` in memory (`PlanCore.mockMediaSet`); in `mock=back` that
   recording starts switched off, so the child's task screen without
@@ -1249,14 +1251,24 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   first line. It goes to the day's path, as a press on the dots does; the
   dots stay as the progress row. It is a real button (keyboard, focus ring),
   at least 44 px high, in the page's accent colour in both children's themes.
-  The recordings list keeps its own „Atgal“.
 - **What a day holds** (`PlanCore.dayTasks`), in order: (1) returned tasks —
   any lesson with a step `returned`, whatever its lane; (2) the day's own —
-  `today` lessons in server order; (3) old tasks done on this day — `later`
+  `today` lessons in server order; (2a) old lessons held by their recording
+  (brief `UNIFY-4-recording-in-lesson`, `PlanCore.voiceHeld`), in server
+  order — a `later` lesson whose recording the child is offered (on, its
+  address not expired: `PlanCore.mediaByLesson`) and not yet heard, or heard
+  on the viewed day by the device's date, while the lesson is not done or
+  was done on the viewed day (then its stop stays where it stood, done); on a
+  later day a heard one is old work like any other. Such an item is marked
+  `voice`: it keeps „Iš anksčiau“, needs no press of „Dar vienas senas
+  darbas“, takes none of its places (`PlanCore.oldPlace`) and is never
+  offered by it, since it is in the list already; (3) old tasks done on
+  this day — `later`
   lessons with no open step whose latest `ticked_at` falls on the viewed day
   by the device's date; (4) every pool task put off on this day, in pool
   order; (5) more pool tasks, in pool order, while fewer than `extra` old
-  tasks are in the list. So a day with no press holds no open old task:
+  tasks (not counting those held by a recording) are in the list. Until
+  `plan_media_day` answers, or when it fails, no lesson is held. So a day with no press holds no open old task:
   catching up is the child's choice, after the day (brief
   `UNIFY-3-old-work-bonus`); the waiting work stays in the parents' view and
   the evening mail. `extra` is the number of presses of the end screen's
@@ -1280,9 +1292,13 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   „KBL treniruotė · subject“ — with the lesson number when the lesson has
   one, „Matematika · 61 pamoka“ (`PlanCore.pathName`), and title; „Iš
   anksčiau“ before an old one's
-  title; a done stop ticked, a skipped one „ne šiandien“), the day's star
+  title; 🎧 before the second line of a stop whose lesson — of today or old
+  — has a recording the child is offered and has not heard, hidden from
+  screen readers, which hear „su įrašu“ there instead (`stopInfo(…).voice`);
+  a done stop ticked, a skipped one „ne šiandien“), the day's star
   („+10 ⭐ už visą dieną“, lit when the day is passed) after the returned
-  tasks and the day's own, with the old tasks (taken from the end screen,
+  tasks, the day's own and the old lessons held by their recording, with
+  the old tasks (taken from the end screen,
   done today, put off) after it (`PlanCore.finIndex`; brief
   `UNIFY-3-old-work-bonus`), and one button: „Pradėti“ before the first
   task, „Toliau“ after.
@@ -1296,8 +1312,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   suggested stop (`now`) keeps its ring highlight, the other open stops are
   in full colour, „ne šiandien“ stays quieter. A stop is as high as its row
   (never under 64 px for `h`, 76 px for `l`), has a visible focus ring, and
-  its accessible name says the stop's name, its second line and „atidaryti
-  užduotį“.
+  its accessible name says the stop's name, „su įrašu“ when it carries 🎧,
+  its second line and „atidaryti užduotį“.
 - **A task**: the top line (subject, number, kind, „apie N min“; „Iš
   anksčiau“ first on an old task), the due date of a hand-in as a pill („iki
   šiandien“, „iki rytojaus“, „iki gruodžio 7 d.“; a past date is not shown),
@@ -1368,26 +1384,18 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     A recording a parent switched off (`off`) is not offered: no „Klausyk“
     for it; when the lesson has a second recording that is on, that one is
     offered in its place (`PlanCore.mediaByLesson`).
-  - **„Pamokos su balsu“** (brief `VOICE-7-find-recordings`): a recording
-    plays in two places for the child — its lesson's task screen (above) and
-    this list — and in the parents' view. On the day's plan, under the path
-    and above its main button (on the end screen, above „Dar vienas senas
-    darbas“), one quiet row: a headphones sign and „Pamokos su balsu“, with
-    the number not yet heard when there is one, „Pamokos su balsu · 2
-    naujos“ (1 „nauja“, 2–9 „naujos“, 10–20 „naujų“; `PlanCore.plural`,
-    `PlanCore.voiceRowText`). No row when no recording of the day is on or
-    `plan_media_day` failed. Its press opens a screen of its own titled
-    „Pamokos su balsu“: one item per recording that is on, whatever its
-    lesson's lane, the ones not heard first, then the heard ones, each group
-    in the server's order (`PlanCore.voiceList`); an item shows the
-    recording's `title` (else its lesson's) and the task screen's button
-    (`PlanCore.voiceItem`). A press plays it there with the same player (one
-    player on the page at a time; a second press starts it again;
-    „Uždaryti“; the failed line). Its end calls `plan_media_heard` exactly as
-    on the task screen, and the item moves to the heard ones and the row's
-    number goes down, without a reload. „Atgal“ returns to the day's plan;
-    leaving the list in any way stops the player. Listening there ticks no
-    step, moves no stars and does not change the path.
+  - **A recording lives in its lesson** (brief
+    `UNIFY-4-recording-in-lesson`, replacing the child's list of
+    `VOICE-7-find-recordings`): the child plays a recording only on its
+    lesson's task screen; there is no row „Pamokos su balsu“ on the day's
+    plan or the end screen and no list screen. A lesson with a recording not
+    heard is never hidden: an old one stands on the path before the day's
+    star (What a day holds, (2a)), and every such stop carries 🎧. Once it
+    is heard the button reads „✓ Išklausyta · klausyti dar kartą“ on its
+    task screen and the mark goes; the old lesson's stop stays for the rest
+    of that day while the lesson is not done. The day's ten do not wait for
+    such a stop (it is not the day's own work); the end screen does, as for
+    any stop on the path, and a lesson has no „Ne šiandien“.
   Every link opens in a new tab (`rel="noopener"`, https only); after the main
   link was opened, „Atidaryti dar kartą“ stays as a small link. When the task
   has a main link (the address its main button opens: a lesson's `post` link
@@ -1416,7 +1424,7 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   points plus the old-work bonus (`PlanCore.oldReward`: `stars.old_bonus`, 5
   when the server does not send it). The end screen comes when every task of
   the list is done or put off, so when the day's own (and returned) tasks
-  are done; after an old task taken from it is done it comes again with the
+  and the old lessons held by their recording are done; after an old task taken from it is done it comes again with the
   next offer. A day with no lessons of its own shows the end screen at once
   (no day's ten), with the offer. With skipped tasks:
   „Beveik viskas.“ and each skipped task with „Daryti dabar“ (which also

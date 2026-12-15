@@ -305,32 +305,52 @@
 
   // ---- what a day holds ----
 
+  // An old lesson that stands on the day's path because of its recording
+  // (brief UNIFY-4-recording-in-lesson): a `later` lesson with steps whose
+  // recording the child is offered (`media`: lesson id -> entry, as
+  // mediaByLesson makes it, so a recording that is off or whose address
+  // expired is not in it) and that recording is not heard, or was heard on
+  // `dayIso` (the device's date); and the lesson is not done, or was done on
+  // `dayIso` (then its stop stays where it stood, done, for the rest of the
+  // day). On a later day a heard one is old work like any other.
+  function voiceHeld(lesson, dayIso, media) {
+    if (laneOf(lesson) !== "later" || !(lesson.steps || []).length) return false;
+    var e = mediaFor(media, lesson);
+    if (!e) return false;
+    if (e.heard_at && isoOfStamp(e.heard_at) !== dayIso) return false;
+    return !taskDone(lesson) || latestTickDay(lesson) === dayIso;
+  }
+
   // In order: returned tasks (any lane but parent); the day's own (`today`,
-  // server order); old tasks done on this day (`later`, nothing open, latest
-  // ticked_at on `dayIso` by the device's date); then every pool task put off
-  // on this day (`putOff`, id -> true), in pool order; then pool tasks not yet
-  // in the list, in pool order, while fewer than `extra` old tasks are in the
-  // list (`extra`: the presses of „Dar vienas senas darbas“; no press, no
-  // open old task: brief UNIFY-3-old-work-bonus). A place taken by a put-off
-  // task is not handed out again. `parent` lessons never. Each item: {id,
-  // lesson, old, returned}.
-  function dayTasks(lessons, dayIso, extra, putOff) {
+  // server order); old lessons held on the path by their recording
+  // (voiceHeld, server order; `voice` true: they stand before the day's star
+  // and take no old place); old tasks done on this day (`later`, nothing open,
+  // latest ticked_at on `dayIso` by the device's date); then every pool task
+  // put off on this day (`putOff`, id -> true), in pool order; then pool tasks
+  // not yet in the list, in pool order, while fewer than `extra` old tasks are
+  // in the list (`extra`: the presses of „Dar vienas senas darbas“; no press,
+  // no open old task: brief UNIFY-3-old-work-bonus). A place taken by a
+  // put-off task is not handed out again. `parent` lessons never. `media`:
+  // lesson id -> the recording the child is offered (mediaByLesson), or
+  // nothing. Each item: {id, lesson, old, returned, voice}.
+  function dayTasks(lessons, dayIso, extra, putOff, media) {
     var out = [], seen = {};
-    function add(l, old, returned) {
+    function add(l, old, returned, voice) {
       var id = String(l.id);
       if (seen[id]) return;
       seen[id] = true;
-      out.push({ id: id, lesson: l, old: old, returned: returned });
+      out.push({ id: id, lesson: l, old: old, returned: returned, voice: !!voice });
     }
     var mine = (lessons || []).filter(function (l) { return laneOf(l) !== "parent"; });
     mine.forEach(function (l) { if (lessonReturned(l)) add(l, laneOf(l) === "later", true); });
     mine.forEach(function (l) { if (laneOf(l) === "today") add(l, false, false); });
+    mine.forEach(function (l) { if (voiceHeld(l, dayIso, media)) add(l, true, false, true); });
     mine.forEach(function (l) {
       if (laneOf(l) === "later" && (l.steps || []).length && taskDone(l) && latestTickDay(l) === dayIso) add(l, true, false);
     });
     var pool = oldPool(mine);
     pool.forEach(function (l) { if (putOff && putOff[String(l.id)] === true) add(l, true, false); });
-    var olds = out.filter(function (t) { return t.old; }).length;
+    var olds = out.filter(oldPlace).length;
     var places = Math.max(0, +extra || 0);
     pool.forEach(function (l) {
       if (olds < places && !seen[String(l.id)]) { add(l, true, false); olds++; }
@@ -338,9 +358,14 @@
     return out;
   }
 
+  // Does the item take one of the old places („Dar vienas senas darbas“)? An
+  // old task does; one held on the path by its recording does not.
+  function oldPlace(t) { return !!t && !!t.old && !t.voice; }
+
   // The old task the end screen's button would add, or null: the first pool
   // task not in the list, which is the one dayTasks adds after the press
-  // (extraAfterPress).
+  // (extraAfterPress). A lesson held on the path by its recording is in the
+  // list, so it is never offered.
   function nextOld(lessons, tasks) {
     var seen = {};
     (tasks || []).forEach(function (t) { seen[t.id] = true; });
@@ -351,18 +376,20 @@
   // `extra` after one press of „Dar vienas senas darbas“: one more place, and
   // always one more than the old tasks already in the list (done today, put
   // off, returned, or taken on another device), so the offered task is added.
+  // A lesson held on the path by its recording is not counted.
   function extraAfterPress(extra, tasks) {
-    var olds = (tasks || []).filter(function (t) { return t.old; }).length;
+    var olds = (tasks || []).filter(oldPlace).length;
     return Math.min(99, Math.max((+extra || 0) + 1, olds + 1));
   }
 
   // Where the day's star („+10 ⭐ už visą dieną“) stands on the path: after
-  // the returned tasks and the day's own, before the old tasks (taken, done
-  // today, put off). dayTasks puts those last, so it is the first old task
-  // that was not handed back; the list's length when there is none.
+  // the returned tasks, the day's own and the old lessons held by their
+  // recording, before the old tasks (taken, done today, put off). dayTasks
+  // puts those last, so it is the first old task that was not handed back and
+  // not held by its recording; the list's length when there is none.
   function finIndex(tasks) {
     var ts = tasks || [];
-    for (var i = 0; i < ts.length; i++) if (ts[i].old && !ts[i].returned) return i;
+    for (var i = 0; i < ts.length; i++) if (ts[i].old && !ts[i].returned && !ts[i].voice) return i;
     return ts.length;
   }
 
@@ -385,17 +412,23 @@
     });
   }
 
-  // A stop of the day's path: {opens, name, sub, label}. Every stop whose
-  // task is not done opens that task (any order; the path's order is only the
-  // suggestion); a done stop does not. `label` is the button's accessible
-  // name: the stop's name, its second line, and that it opens the task.
-  function stopInfo(task, state) {
+  // A stop of the day's path: {opens, name, sub, voice, label}. Every stop
+  // whose task is not done opens that task (any order; the path's order is
+  // only the suggestion); a done stop does not. `voice`: its lesson has a
+  // recording the child is offered and has not heard (`media`, as
+  // mediaByLesson makes it): the path shows 🎧 before the second line, and a
+  // screen reader hears VOICE_MARK there instead. `label` is the button's
+  // accessible name: the stop's name, „su įrašu“, its second line, and that
+  // it opens the task.
+  function stopInfo(task, state, media) {
     var l = task && task.lesson;
     var name = pathName(l);
     var sub = state === "skip" ? "ne šiandien" : (task && task.old ? "Iš anksčiau · " : "") + ((l && l.title) || "");
     var opens = state !== "done";
-    return { opens: opens, name: name, sub: sub,
-      label: opens ? [name, sub, "atidaryti užduotį"].filter(Boolean).join(", ") : "" };
+    var e = mediaFor(media, l);
+    var voice = !!e && !e.heard_at;
+    return { opens: opens, name: name, sub: sub, voice: voice,
+      label: opens ? [name, voice ? VOICE_MARK : "", sub, "atidaryti užduotį"].filter(Boolean).join(", ") : "" };
   }
 
   // ---- a task screen ----
@@ -1192,51 +1225,23 @@
     return { rows: rows, alone: alone };
   }
 
-  // ---- finding a recording (brief VOICE-7) ----
+  // ---- where a recording is played (briefs VOICE-7, UNIFY-4) ----
   //
-  // The child's path carries one quiet row „Pamokos su balsu“ (with the number
-  // not yet heard) that opens a list of every recording that is on, whatever
-  // its lesson's lane. The parents' view plays a recording too, on or off; the
-  // end of a recording counts as heard only on the child's screens.
+  // The child plays a recording on its lesson's own task screen; a lesson
+  // with a recording not heard is never hidden (dayTasks, voiceHeld) and its
+  // stop on the path carries 🎧 („su įrašu“ for a screen reader). The parents'
+  // view plays a recording too, on or off; the end of a recording counts as
+  // heard only on the child's task screen.
 
-  var VOICE_TITLE = "Pamokos su balsu";
+  var VOICE_MARK = "su įrašu";
+  var VOICE_SIGN = "🎧";
   var PARENT_LISTEN = "▶ Klausyti";
 
-  // The recordings the child is offered in the list: every one that is on,
-  // the ones not heard first, then the heard ones, each group in the
-  // server's order. `res`: plan_media_day's answer or a list from mediaList.
-  function voiceList(res) {
-    var on = mediaList(res).filter(function (m) { return !m.off; });
-    return on.filter(function (m) { return !m.heard_at; })
-      .concat(on.filter(function (m) { return !!m.heard_at; }));
-  }
-
-  // The row's words on the path: null when there is no recording that is on
-  // (or plan_media_day failed); „Pamokos su balsu“, and with the number not
-  // yet heard „Pamokos su balsu · 2 naujos“.
-  function voiceRowText(res) {
-    var list = voiceList(res);
-    if (!list.length) return null;
-    var n = list.filter(function (m) { return !m.heard_at; }).length;
-    return n ? VOICE_TITLE + " · " + n + " " + plural(n, ["nauja", "naujos", "naujų"]) : VOICE_TITLE;
-  }
-
-  // One item of the list: the recording's title (else its lesson's), and the
-  // same button as the task screen.
-  function voiceItem(entry, lessons) {
-    if (!entry) return null;
-    var title = entry.title && entry.title.trim();
-    if (!title) {
-      (lessons || []).forEach(function (l) { if (!title && String(l.id) === entry.lesson_id && l.title) title = l.title; });
-    }
-    return { id: entry.id, title: title || VOICE_TITLE, text: listenText(entry), heard: !!entry.heard_at };
-  }
-
-  // What the end of a recording does, by where it plays: on the child's
-  // screens (the task screen, the list) it is heard (plan_media_heard); in the
-  // parents' view nothing — „heard“ means the child heard it.
+  // What the end of a recording does, by where it plays: on the child's task
+  // screen it is heard (plan_media_heard); in the parents' view nothing —
+  // „heard“ means the child heard it.
   function endOf(where) {
-    return where === "task" || where === "list" ? "heard" : null;
+    return where === "task" ? "heard" : null;
   }
 
   // The parents' play button beside „Tekstas“, for a recording on or off.
@@ -1486,8 +1491,8 @@
     mediaParentView: mediaParentView, mediaPlaces: mediaPlaces, mockMedia: mockMedia,
     mediaList: mediaList, mediaAllByLesson: mediaAllByLesson, mediaSetOff: mediaSetOff,
     mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
-    VOICE_TITLE: VOICE_TITLE, PARENT_LISTEN: PARENT_LISTEN, voiceList: voiceList, voiceRowText: voiceRowText,
-    voiceItem: voiceItem, endOf: endOf, parentListen: parentListen,
+    VOICE_MARK: VOICE_MARK, VOICE_SIGN: VOICE_SIGN, PARENT_LISTEN: PARENT_LISTEN, endOf: endOf, parentListen: parentListen,
+    voiceHeld: voiceHeld, oldPlace: oldPlace,
     mockDay: mockDay, mockTrainerDone: mockTrainerDone,
   };
 })(typeof window !== "undefined" ? window : this);
