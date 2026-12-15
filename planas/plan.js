@@ -533,38 +533,48 @@
 
   var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir paspausk dar kartą.";
 
-  // The task's main link was opened (the main button or the title): the next
-  // press is „Padariau“ / „Įkėliau“ (after the link has opened); a trainer
-  // task keeps „Pradėti“ and shows its line (PlanCore.taskView).
+  // One of the task's links was opened (the main button, the title or, on a
+  // task that is not a trainer, a small link): „Padariau“ / „Įkėliau“ becomes
+  // the main button (after the link has opened); a trainer task keeps
+  // „Pradėti“ and shows its line (PlanCore.taskView).
   function markOpened(task) {
     S.opened[task.id] = true;
     if (mock) mock.opened(task.id);
     setTimeout(function () { hold(); render(); }, 0);
   }
 
-  function actButton(task, act) {
+  // A task's button: `quiet` is the second one, beside the main button.
+  function actButton(task, act, quiet) {
     var b;
     if (act.act === "open") {
-      b = el("a", "dbtn", act.text);
+      b = el("a", quiet ? "dbtn sec" : "dbtn", act.text);
       b.href = act.url;
       b.target = "_blank";
       b.rel = "noopener";
       b.addEventListener("click", function () { markOpened(task); });
       return b;
     }
-    b = el("button", act.act === "skip" ? "dbtn sec" : "dbtn", act.text);
+    b = el("button", quiet ? "dbtn sec" : "dbtn", act.text);
     b.type = "button";
-    if (act.act === "skip") {
-      b.addEventListener("click", function () { putOff(task); go("plan", null); });
-    } else {
-      b.disabled = S.saving;
-      b.addEventListener("click", function () { onDone(task); });
-    }
+    b.disabled = S.saving;
+    b.addEventListener("click", function () { onDone(task); });
     return b;
+  }
+
+  // „← Šiandienos planas“ at the top left of a task and of the stars screen:
+  // the day's path, as a press on the dots (brief UNIFY-2-task-buttons).
+  function backToDay(box) {
+    var b = el("button", "dback");
+    b.type = "button";
+    b.appendChild(hidden(el("span", "dback-arrow", "←")));
+    b.appendChild(document.createTextNode("Šiandienos planas"));
+    b.addEventListener("click", function () { go("plan", null); });
+    box.appendChild(b);
   }
 
   function taskScreen(box, task) {
     var v = C.taskView(task, P.day, !!S.opened[task.id]);
+    backToDay(box);
     var stage = el("div", "stage");
     var meta = el("p", "qmeta", v.top.join(" · "));
     if (v.due) meta.appendChild(el("span", "qdue", v.due));
@@ -612,6 +622,9 @@
         a.href = k.url;
         a.target = "_blank";
         a.rel = "noopener";
+        // any link of the task counts as opened; a trainer task's stays as
+        // UNIFY-1 left it (only its button and title)
+        if (v.kind !== "trainer") a.addEventListener("click", function () { markOpened(task); });
         row.appendChild(a);
       });
       stage.appendChild(row);
@@ -631,21 +644,28 @@
     if (v.main || v.second) {
       var acts = el("div", "dacts");
       if (v.main) acts.appendChild(actButton(task, v.main));
-      if (v.second) acts.appendChild(actButton(task, v.second));
+      if (v.second) acts.appendChild(actButton(task, v.second, true));
       box.appendChild(acts);
     }
     // a trainer task: the stop marks itself when the set is finished
     if (v.wait) box.appendChild(el("p", "qwait", v.wait));
-    if (S.opened[task.id] && v.main && v.main.act === "done") {
-      var link = C.safeLinks(task.lesson.links).filter(function (k) { return k.kind === "post"; })[0] ||
-        (v.kind === "handin" ? { url: C.CLASSROOM_TODO } : C.safeLinks(task.lesson.links)[0]);
-      if (link) {
-        var again = el("a", "qskip again", "Atidaryti dar kartą");
-        again.href = link.url;
+    // quiet links under the buttons: „Atidaryti dar kartą“, a hand-in's „Ne šiandien“
+    if (v.again || v.skip) {
+      var more = el("div", "dmore");
+      if (v.again) {
+        var again = el("a", "qskip", "Atidaryti dar kartą");
+        again.href = v.again;
         again.target = "_blank";
         again.rel = "noopener";
-        box.appendChild(again);
+        more.appendChild(again);
       }
+      if (v.skip) {
+        var skip = el("button", "qskip", v.skip.text);
+        skip.type = "button";
+        skip.addEventListener("click", function () { putOff(task); go("plan", null); });
+        more.appendChild(skip);
+      }
+      box.appendChild(more);
     }
   }
 
@@ -919,6 +939,7 @@
   // ---- the stars screen ----
 
   function starsScreen(box) {
+    backToDay(box);
     var head = el("div", "dhead");
     head.appendChild(sticker(C.characterSticker(P.who, "stars"), "big"));
     head.appendChild(el("h1", "qtitle", "Mano žvaigždutės"));

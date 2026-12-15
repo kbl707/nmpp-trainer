@@ -434,17 +434,18 @@ test("taskView: the main button of each kind, with and without links", () => {
   eq(plain(x.main), { act: "open", text: "Atidaryti pamok\u0105", url: post.url });
   eq(x.links.map((k) => k.url), [vid.url, pdf.url]);
   eq(plain(x.steps), ["Vadov\u0117lis, p. 4", "Pratybos"]);
-  assert.strictEqual(x.second, null);
+  eq(plain(x.second), { act: "done", text: "Padariau" });
   assert.strictEqual(x.points, 4);
   assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1, { links: [vid, pdf] }), false).main.url, vid.url);
   eq(plain(v(L("l", "matematika", "lesson", "today", S1, { links: [vid] }), true).main), { act: "done", text: "Padariau" });
   eq(plain(v(L("l", "matematika", "lesson", "today", S1), false).main), { act: "done", text: "Padariau" });
 
-  // a hand-in: Classroom (its own page, else the to-do list), then \u201E\u012Ek\u0117liau\u201C; \u201ENe \u0161iandien\u201C beside
+  // a hand-in: Classroom (its own page, else the to-do list), \u201E\u012Ek\u0117liau\u201C beside it; \u201ENe \u0161iandien\u201C a link under
   const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" }, note: "Para\u0161yk tekst\u0105." };
   x = v(L("h", "lietuviu", "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], Object.assign({ links: [pdf, post] }, H)), false);
   eq(plain(x.main), { act: "open", text: "Atidaryti Classroom", url: post.url });
-  eq(plain(x.second), { act: "skip", text: "Ne \u0161iandien" });
+  eq(plain(x.second), { act: "done", text: "\u012Ek\u0117liau" });
+  eq(plain(x.skip), { act: "skip", text: "Ne \u0161iandien" });
   eq(x.links.map((k) => k.url), [pdf.url]);
   assert.strictEqual(x.note, "Para\u0161yk tekst\u0105.");
   eq(plain(x.steps), []);
@@ -1655,7 +1656,7 @@ test("taskView: a trainer task opens the trainer, never „Padariau“, and says
   }
 });
 
-test("taskView: a lesson, a hand-in and an Eduka task are as before (no line)", () => {
+test("taskView: a lesson, a hand-in and an Eduka task have no trainer line", () => {
   const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
   const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
   const S1 = [step("s1", "child", "open"), step("s2", "parent", "open")];
@@ -1666,7 +1667,7 @@ test("taskView: a lesson, a hand-in and an Eduka task are as before (no line)", 
   const hand = L("h", "lietuviu", "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], Object.assign({ links: [post] }, H));
   eq(plain(v(hand, false).main), { act: "open", text: "Atidaryti Classroom", url: post.url });
   eq(plain(v(hand, true).main), { act: "done", text: "Įkėliau" });
-  eq(plain(v(hand, true).second), { act: "skip", text: "Ne šiandien" });
+  eq(plain(v(hand, true).skip), { act: "skip", text: "Ne šiandien" });
   const ed = L("e", "lietuviu", "lesson", "today", [step("e1", "auto", "open", { kind: "eduka" })], { source: "eduka", links: [post] });
   eq(plain(v(ed, false).main), { act: "open", text: "Pradėti", url: post.url });
   eq(plain(v(ed, true).main), { act: "done", text: "Padariau" });
@@ -1727,4 +1728,89 @@ test("the mock's re-read: a trainer stop whose link was opened comes back auto_d
   assert.strictEqual(C.mockTrainerDone(t, { t: true }), 1);
   assert.strictEqual(t[0].steps[0].state, "auto_done");
   assert.strictEqual(t[0].steps[0].ticked_at, "2026-12-09T08:00:00Z");
+});
+
+// ---- UNIFY-2-task-buttons: „Padariau“ always there, a hand-in's „Ne šiandien“ as a link ----
+
+test("taskView: each task kind, opened and not opened, with and without links", () => {
+  const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const vid = { label: "Vaizdo pamoka", url: "https://example.org/v", kind: "video" };
+  const S1 = [step("s1", "child", "open"), step("s2", "parent", "open")];
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  const HS = [step("h1", "auto", "open", { kind: "hand_in" })];
+  const ES = [step("e1", "auto", "open", { kind: "eduka" })];
+  const view = (x) => plain({ main: x.main, second: x.second, skip: x.skip, again: x.again });
+  const done = { act: "done", text: "Padariau" };
+  const upl = { act: "done", text: "Įkėliau" };
+  const skip = { act: "skip", text: "Ne šiandien" };
+  const cases = [
+    // [name, lesson, not opened, opened]
+    ["lesson with links", L("l", "matematika", "lesson", "today", S1, { links: [vid, post] }),
+      { main: { act: "open", text: "Atidaryti pamoką", url: post.url }, second: done, skip: null, again: null },
+      { main: done, second: null, skip: null, again: post.url }],
+    ["lesson, one link", L("l", "matematika", "lesson", "today", S1, { links: [vid] }),
+      { main: { act: "open", text: "Atidaryti pamoką", url: vid.url }, second: done, skip: null, again: null },
+      { main: done, second: null, skip: null, again: vid.url }],
+    ["lesson, no link", L("l", "matematika", "lesson", "today", S1),
+      { main: done, second: null, skip: null, again: null },
+      { main: done, second: null, skip: null, again: null }],
+    ["hand-in with links", L("h", "lietuviu", "homework", "today", HS, Object.assign({ links: [vid, post] }, H)),
+      { main: { act: "open", text: "Atidaryti Classroom", url: post.url }, second: upl, skip: skip, again: null },
+      { main: upl, second: null, skip: skip, again: post.url }],
+    ["hand-in, no link", L("h", "lietuviu", "homework", "today", HS, H),
+      { main: { act: "open", text: "Atidaryti Classroom", url: C.CLASSROOM_TODO }, second: upl, skip: skip, again: null },
+      { main: upl, second: null, skip: skip, again: C.CLASSROOM_TODO }],
+    ["eduka", L("e", "lietuviu", "lesson", "today", ES, { source: "eduka", links: [vid] }),
+      { main: { act: "open", text: "Pradėti", url: vid.url }, second: done, skip: null, again: null },
+      { main: done, second: null, skip: null, again: vid.url }],
+    ["eduka, no link", L("e", "lietuviu", "lesson", "today", ES, { source: "eduka" }),
+      { main: done, second: null, skip: null, again: null },
+      { main: done, second: null, skip: null, again: null }],
+  ];
+  for (const [name, lesson, before, after] of cases) {
+    eq(view(v(lesson, false)), before, name + " not opened");
+    eq(view(v(lesson, true)), after, name + " opened");
+  }
+  // „Ne šiandien“ is never a button beside the main one, and only a hand-in has it
+  for (const [name, lesson] of cases) for (const o of [false, true]) {
+    const x = v(lesson, o);
+    assert.notStrictEqual(x.main && x.main.act, "skip", name);
+    assert.notStrictEqual(x.second && x.second.act, "skip", name);
+    assert.strictEqual(!!x.skip, C.taskKind(lesson) === "handin", name);
+  }
+});
+
+test("taskView: a trainer task is unchanged — no „Padariau“, no „Ne šiandien“, no „Atidaryti dar kartą“", () => {
+  const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
+  for (const lesson of [
+    L("t", "matematika", "trainer", "today", [trainerStep("t1", "open")], { links: [TLINK] }),
+    L("t", "matematika", "trainer", "today", [trainerStep("t1", "open")]),
+  ]) {
+    for (const o of [false, true]) {
+      const x = v(lesson, o);
+      assert.strictEqual(x.second, null);
+      assert.strictEqual(x.skip, null);
+      assert.strictEqual(x.again, null);
+      assert.notStrictEqual(x.main && x.main.act, "done");
+    }
+  }
+});
+
+test("taskView: the mock day holds a lesson with two links, a hand-in, an Eduka task and a task with no link", () => {
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+    const ts = C.dayTasks(d.lessons, DAYX, 0);
+    const kinds = ts.map((t) => [C.taskKind(t.lesson), C.safeLinks(t.lesson.links).length]);
+    assert.ok(kinds.some(([k, n]) => k === "lesson" && n >= 2), who);
+    assert.ok(kinds.some(([k]) => k === "handin"), who);
+    assert.ok(kinds.some(([k]) => k === "eduka"), who);
+    assert.ok(kinds.some(([k, n]) => k !== "trainer" && n === 0), who);
+    // every task that is not a trainer can be marked done before any link was opened
+    for (const t of ts) {
+      if (C.taskKind(t.lesson) === "trainer") continue;
+      const x = C.taskView(t, DAYX, false);
+      assert.ok((x.main && x.main.act === "done") || (x.second && x.second.act === "done"), t.id);
+    }
+  }
 });

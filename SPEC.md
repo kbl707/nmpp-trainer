@@ -1241,6 +1241,12 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   žvaigždutės“. The switch between the children, the date row, the sound
   button and the parents' button are gone from the child's view; they are the
   address (14.1).
+- **The way back** (brief `UNIFY-2-task-buttons`): every task screen and the
+  stars screen show „← Šiandienos planas“ at the top left, above the task's
+  first line. It goes to the day's path, as a press on the dots does; the
+  dots stay as the progress row. It is a real button (keyboard, focus ring),
+  at least 44 px high, in the page's accent colour in both children's themes.
+  The recordings list keeps its own „Atgal“.
 - **What a day holds** (`PlanCore.dayTasks`), in order: (1) returned tasks —
   any lesson with a step `returned`, whatever its lane; (2) the day's own —
   `today` lessons in server order; (3) old tasks done on this day — `later`
@@ -1285,12 +1291,28 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   anksčiau“ first on an old task), the due date of a hand-in as a pill („iki
   šiandien“, „iki rytojaus“, „iki gruodžio 7 d.“; a past date is not shown),
   the sticker and title in one row, then by kind:
+  - **the buttons of a lesson, a hand-in and an Eduka task** (brief
+    `UNIFY-2-task-buttons`; `taskView(…).main`, `.second`, `.again`,
+    `.skip`): before any of the task's links was opened on this visit, the
+    main button opens the main link and „Padariau“ (a hand-in: „Įkėliau“)
+    stands beside it as the second, quiet button. Opening **any** link of
+    the task counts as opened: the main button, the title or one of the
+    small link buttons. After that „Padariau“ / „Įkėliau“ is the main button
+    and „Atidaryti dar kartą“ (the main link again) a quiet link under it. A
+    task with no link shows „Padariau“ at once. A hand-in's „Ne šiandien“ is
+    a small text link under the buttons, before and after, and puts the task
+    off as before. A new screen holds taps for a moment (`S.holdUntil`), so
+    a second tap never lands on a button that just appeared, the second
+    button included. A child can so press „Padariau“ without opening
+    anything: a parent confirms child steps, and a reader confirms or hands
+    back hand-ins and Eduka tasks;
   - a lesson: its steps as a numbered list and its links as small buttons;
-    main button „Atidaryti pamoką“ (the `post` link, or the first link), then
-    „Padariau“; with no link, „Padariau“ at once;
+    main button „Atidaryti pamoką“ (the `post` link, or the first link) with
+    „Padariau“ beside it;
   - a hand-in: the note (six lines; „Skaityti visą“ opens the rest in place)
     and its links; main button „Atidaryti Classroom“ (the `post` link, else
-    the Classroom to-do list), then „Įkėliau“, with „Ne šiandien“ beside it;
+    the Classroom to-do list) with „Įkėliau“ beside it, and „Ne šiandien“ as
+    a link under them;
     a hand-in a reader returned shows the character and „Classroom dar nemato
     tavo darbo. Įkelk dar kartą.“;
   - a trainer task: „Pradėti“ only opens the trainer's link, before and
@@ -1305,7 +1327,7 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     moves on as after „Padariau“: „Puiku!“ with its points, then the day's
     plan, where its stop is ticked. A trainer step `ticked` before this
     change shows as before (done on the path);
-  - an Eduka task: „Pradėti“ opens its link, then „Padariau“;
+  - an Eduka task: „Pradėti“ opens its link, with „Padariau“ beside it;
   - any task with a step a parent gave back (`returned_by: "parent"`) shows
     the character `back` and „Tėvai grąžino šį darbą. Pabaik jį ir pažymėk
     dar kartą.“ (`taskView(…).back`); on a hand-in a reader also returned,
@@ -1361,7 +1383,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   or first link, a hand-in's `post` link or the Classroom to-do list, a
   trainer or Eduka task's link; `taskView(…).titleUrl`), the title (still
   the `h1`, underlined) is a link to it in a new tab and counts as opened
-  exactly like the main button; with no link the title is plain text. „Padariau“ /
+  exactly like the main button (so does a small link button of a task that
+  is not a trainer); with no link the title is plain text. „Padariau“ /
   „Įkėliau“ calls `plan_tick` for every open step of the lesson, whatever its
   `confirm`, except a step of kind `trainer` (`PlanCore.stepsToTick`; only the
   trainer's result marks it); then the band „Puiku!“ with the next reward sticker and „+N ⭐“

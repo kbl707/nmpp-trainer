@@ -433,12 +433,17 @@
   // itself (brief UNIFY-1-trainer-link).
   var TRAINER_WAIT = "Kai baigsi užduotis, sustojimas pasižymės pats.";
 
-  // What a task screen shows. `opened`: its main link was opened on this
-  // visit. main/second: {act: open | done | skip, text, url}, or null for no
-  // button. titleUrl: the main link (the same address the main button opens),
-  // or null; the title links to it. back: the returned line (backLine), or "".
-  // wait: the trainer's line (TRAINER_WAIT), or "". A trainer task never has
-  // „Padariau“: its button only opens the trainer, before and after.
+  // What a task screen shows. `opened`: one of its links (the main button,
+  // the title or a small link) was opened on this visit. main/second:
+  // {act: open | done, text, url}, or null for no button; second is the quiet
+  // „Padariau“ / „Įkėliau“ beside the main button until a link was opened
+  // (brief UNIFY-2-task-buttons). skip: a hand-in's „Ne šiandien“, a small
+  // text link under the buttons, or null. again: the address of „Atidaryti dar
+  // kartą“ (the main link, once opened), or null. titleUrl: the main link (the
+  // same address the main button opens), or null; the title links to it.
+  // back: the returned line (backLine), or "". wait: the trainer's line
+  // (TRAINER_WAIT), or "". A trainer task never has „Padariau“: its button
+  // only opens the trainer, before and after.
   function taskView(task, dayIso, opened) {
     var l = task.lesson;
     var kind = taskKind(l);
@@ -453,20 +458,27 @@
     var mins = typeof l.minutes === "number" && isFinite(l.minutes) && l.minutes > 0 ? l.minutes : null;
     if (mins != null) top.push("apie " + mins + " min");
 
-    var main = null, second = null, mainLink = null;
-    if (kind === "handin") {
-      mainLink = post ? post.url : CLASSROOM_TODO;
-      main = opened ? { act: "done", text: "Įkėliau" } : { act: "open", text: "Atidaryti Classroom", url: mainLink };
-      second = { act: "skip", text: "Ne šiandien" };
-    } else if (kind === "trainer") {
+    var main = null, second = null, skip = null, again = null, mainLink = null;
+    if (kind === "trainer") {
       var tr = post || links[0] || null;
       mainLink = tr ? tr.url : null;
       main = tr ? { act: "open", text: "Pradėti", url: tr.url } : null;
     } else {
+      // a lesson, a hand-in, an Eduka task: the link first and „Padariau“ /
+      // „Įkėliau“ quiet beside it; once any link was opened, „Padariau“ /
+      // „Įkėliau“ is the main button and „Atidaryti dar kartą“ a quiet link
       var first = post || links[0] || null;
-      mainLink = first ? first.url : null;
-      var openText = kind === "lesson" ? "Atidaryti pamoką" : "Pradėti";
-      main = first && !opened ? { act: "open", text: openText, url: first.url } : { act: "done", text: "Padariau" };
+      var openText = kind === "handin" ? "Atidaryti Classroom" : kind === "lesson" ? "Atidaryti pamoką" : "Pradėti";
+      var done = { act: "done", text: kind === "handin" ? "Įkėliau" : "Padariau" };
+      mainLink = kind === "handin" ? (post ? post.url : CLASSROOM_TODO) : first ? first.url : null;
+      if (mainLink && !opened) {
+        main = { act: "open", text: openText, url: mainLink };
+        second = done;
+      } else {
+        main = done;
+        again = mainLink;
+      }
+      if (kind === "handin") skip = { act: "skip", text: "Ne šiandien" };
     }
     var rest = links.filter(function (k) { return k.url !== mainLink; });
     var steps = kind === "lesson" || kind === "eduka"
@@ -477,7 +489,7 @@
     return {
       kind: kind, top: top, due: duePill(l, dayIso), title: noDot(l.title),
       titleUrl: mainLink, steps: steps, note: note, noteLong: noteLong(note), links: rest,
-      main: main, second: second, points: openPoints(l),
+      main: main, second: second, skip: skip, again: again, points: openPoints(l),
       returned: !!back, back: back, wait: wait,
     };
   }

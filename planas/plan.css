@@ -122,6 +122,24 @@ button { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 
+/* „← Šiandienos planas“: top left of a task and of the stars screen */
+.dback {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin: -8px 0 10px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 18px;
+  cursor: pointer;
+}
+body.who-l .dback { font-size: 19px; }
+.dback:active { color: var(--accent-dark); }
+.dback-arrow { margin-right: 8px; }
+
 /* ---- shared parts of the child's screens ---- */
 
 .stage { min-height: 300px; }
@@ -227,7 +245,9 @@ body.who-l .qmeta { font-size: 18px; }
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.qskip.again { margin-top: 6px; font-size: 16px; }
+/* under a task's buttons: „Atidaryti dar kartą“ and a hand-in's „Ne šiandien“ */
+.dmore { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; margin-top: 6px; }
+.dmore .qskip { font-size: 16px; }
 /* a trainer task: the stop marks itself when the set is finished */
 .qwait { margin: 12px 0 0; color: var(--soft); font-size: 17px; line-height: 1.4; }
 
