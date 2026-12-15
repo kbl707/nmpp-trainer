@@ -228,6 +228,8 @@ body.who-l .qmeta { font-size: 18px; }
   cursor: pointer;
 }
 .qskip.again { margin-top: 6px; font-size: 16px; }
+/* a trainer task: the stop marks itself when the set is finished */
+.qwait { margin: 12px 0 0; color: var(--soft); font-size: 17px; line-height: 1.4; }
 
 /* the main button: chunky, with an edge that goes down when pressed */
 .dacts {

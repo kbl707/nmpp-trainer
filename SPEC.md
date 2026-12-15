@@ -991,7 +991,11 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   `plan_media_set` in memory (`PlanCore.mockMediaSet`); in `mock=back` that
   recording starts switched off, so the child's task screen without
   „Klausyk“ and the parents' „Įjungti“ can be seen; in the others it starts
-  on.
+  on. After the link of a mock trainer stop was opened (its button or its
+  title), the mock's next `plan_day` answers with that card's trainer steps
+  `auto_done`, as the trigger `plan_trainer_done` would after the set was
+  saved (`PlanCore.mockTrainerDone`), so coming back to the tab shows the stop
+  done without a database (brief `UNIFY-1-trainer-link`).
 - `#patvirtinti` opens the parents' view; leaving that hash, or its
   „Uždaryti“ button, closes it and brings the child's page back as it was.
   Its „H“ / „L“ buttons go to the same address with only `who` changed
@@ -1169,7 +1173,7 @@ All `security definer` with an explicit `search_path`; execute is revoked from
 then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`, then
 `2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
-`2026-12-11-plan-8-media-off.sql`.
+`2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1185,6 +1189,7 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 | `plan_media_set(p_token, p_media, p_off) → jsonb` | yes | „Išjungti“ / „Įjungti“ in the parents' view (brief `VOICE-4-switch-off`): the device token only, no parent code (it moves no stars). Sets the recording's `off` to `p_off`; `heard_at` is not touched. `{"ok":true,"off":…}`, `{"error":"none"}` for an unknown id or a null `p_off`, or `{"error":"auth"}`. |
 | `plan_media_heard(p_token, p_media) → jsonb` | yes | The recording was played to its end: `heard_at = now()` only while it is null. `{"ok":true,"heard_at":…}`, `{"error":"none"}` for an unknown id, or `{"error":"auth"}`. |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
+| `plan_trainer_done()` (trigger `plan_trainer_done` on `results`, after insert, for each row) | no | A finished trainer set marks its plan stop done at once (brief `UNIFY-1-trainer-link`). Acts only on a row with `interrupted = false`. Reads the learner from `task_sets` by the row's `task_set_id` (never the row's own `learner`, which the client writes), then that learner's card in `plan_lessons` with `kind = 'trainer'` and `ext_key = 'trainer:' \|\| <set id>`, and on it the steps of kind `trainer` that are `open` or `ticked`: those become `auto_done` (`ticked_at` and every other column stay; `approved` and `auto_done` steps are not touched), and when any changed the card's day is synced (`plan_day_sync`), so the day's ten come with it. No card or no such step: nothing happens. It never fails the insert: everything runs in a block that catches any error and raises only a warning, and the row is returned unchanged. Execute is revoked from `public`, `anon` and `authenticated`. |
 | `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
 
 `plan_put_day` takes an array of lessons:
@@ -1288,7 +1293,19 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     the Classroom to-do list), then „Įkėliau“, with „Ne šiandien“ beside it;
     a hand-in a reader returned shows the character and „Classroom dar nemato
     tavo darbo. Įkelk dar kartą.“;
-  - a trainer or Eduka task: „Pradėti“ opens its link, then „Padariau“;
+  - a trainer task: „Pradėti“ only opens the trainer's link, before and
+    after it was opened; there is no „Padariau“. The stop follows the
+    trainer's result (the trigger `plan_trainer_done`, 14.4) and nothing
+    else: once the link was opened on this visit and a step is still open,
+    one quiet line stands under the button, „Kai baigsi užduotis, sustojimas
+    pasižymės pats.“ (`taskView(…).wait`); a trainer card with no link shows
+    the title and that line, and no button. The page already reads the day
+    again when the child comes back to its tab; when the trainer task on
+    screen is done after that read (`PlanCore.finishedByRead`), the child
+    moves on as after „Padariau“: „Puiku!“ with its points, then the day's
+    plan, where its stop is ticked. A trainer step `ticked` before this
+    change shows as before (done on the path);
+  - an Eduka task: „Pradėti“ opens its link, then „Padariau“;
   - any task with a step a parent gave back (`returned_by: "parent"`) shows
     the character `back` and „Tėvai grąžino šį darbą. Pabaik jį ir pažymėk
     dar kartą.“ (`taskView(…).back`); on a hand-in a reader also returned,
@@ -1346,7 +1363,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   the `h1`, underlined) is a link to it in a new tab and counts as opened
   exactly like the main button; with no link the title is plain text. „Padariau“ /
   „Įkėliau“ calls `plan_tick` for every open step of the lesson, whatever its
-  `confirm`; then the band „Puiku!“ with the next reward sticker and „+N ⭐“
+  `confirm`, except a step of kind `trainer` (`PlanCore.stepsToTick`; only the
+  trainer's result marks it); then the band „Puiku!“ with the next reward sticker and „+N ⭐“
   (the points just ticked) for 1.3 s and a short sound made in code, then the
   day's plan. A failed save keeps the task open with the calm line „Nepavyko
   išsaugoti. Patikrink internetą ir paspausk dar kartą.“ „Ne šiandien“ moves

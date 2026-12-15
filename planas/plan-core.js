@@ -428,10 +428,17 @@
     return "";
   }
 
+  // Under a trainer task's button once its link was opened (or when it has no
+  // link) while a step is still open: the trainer's result marks the stop
+  // itself (brief UNIFY-1-trainer-link).
+  var TRAINER_WAIT = "Kai baigsi užduotis, sustojimas pasižymės pats.";
+
   // What a task screen shows. `opened`: its main link was opened on this
-  // visit. main/second: {act: open | done | skip, text, url}. titleUrl: the
-  // main link (the same address the main button opens), or null; the title
-  // links to it. back: the returned line (backLine), or "".
+  // visit. main/second: {act: open | done | skip, text, url}, or null for no
+  // button. titleUrl: the main link (the same address the main button opens),
+  // or null; the title links to it. back: the returned line (backLine), or "".
+  // wait: the trainer's line (TRAINER_WAIT), or "". A trainer task never has
+  // „Padariau“: its button only opens the trainer, before and after.
   function taskView(task, dayIso, opened) {
     var l = task.lesson;
     var kind = taskKind(l);
@@ -451,6 +458,10 @@
       mainLink = post ? post.url : CLASSROOM_TODO;
       main = opened ? { act: "done", text: "Įkėliau" } : { act: "open", text: "Atidaryti Classroom", url: mainLink };
       second = { act: "skip", text: "Ne šiandien" };
+    } else if (kind === "trainer") {
+      var tr = post || links[0] || null;
+      mainLink = tr ? tr.url : null;
+      main = tr ? { act: "open", text: "Pradėti", url: tr.url } : null;
     } else {
       var first = post || links[0] || null;
       mainLink = first ? first.url : null;
@@ -462,11 +473,12 @@
       ? (l.steps || []).map(function (s) { return noDot(s.label); }).filter(Boolean) : [];
     var note = typeof l.note === "string" ? l.note.trim() : "";
     var back = backLine(task, kind);
+    var wait = kind === "trainer" && (opened || !mainLink) && openSteps(l) > 0 ? TRAINER_WAIT : "";
     return {
       kind: kind, top: top, due: duePill(l, dayIso), title: noDot(l.title),
       titleUrl: mainLink, steps: steps, note: note, noteLong: noteLong(note), links: rest,
       main: main, second: second, points: openPoints(l),
-      returned: !!back, back: back,
+      returned: !!back, back: back, wait: wait,
     };
   }
 
@@ -578,9 +590,27 @@
 
   // ---- „Padariau“: the open steps of a task, ticked one by one ----
 
-  // The step ids a „Padariau“ ticks.
+  // The step ids a „Padariau“ ticks: every open step but a trainer step,
+  // which only the trainer's result marks (brief UNIFY-1-trainer-link).
   function stepsToTick(lesson) {
-    return (lesson && lesson.steps || []).filter(isOpen).map(function (s) { return s.id; });
+    return (lesson && lesson.steps || []).filter(function (s) { return isOpen(s) && s.kind !== "trainer"; })
+      .map(function (s) { return s.id; });
+  }
+
+  // After the day was read again: did the task on screen finish without a
+  // press? Only a trainer task does (its result marked its step on the
+  // server, brief UNIFY-1-trainer-link). Returns the points it brought (the
+  // points of its steps that were open before), or null when it did not.
+  function finishedByRead(before, after, taskId) {
+    function find(data) {
+      var hit = null;
+      (data && data.lessons || []).forEach(function (l) { if (String(l.id) === String(taskId)) hit = l; });
+      return hit;
+    }
+    var a = find(before), b = find(after);
+    if (!a || !b || taskKind(b) !== "trainer") return null;
+    if (openSteps(a) === 0 || openSteps(b) > 0) return null;
+    return openPoints(a);
   }
 
   // A lesson list with one step swapped for another copy of it.
@@ -1263,6 +1293,24 @@
     ];
   }
 
+  // The mock's stand-in for the trigger on `results` (brief
+  // UNIFY-1-trainer-link): in the trainer cards whose link was opened
+  // (`opened`: task id -> true), the trainer steps that are open or ticked
+  // become auto_done; ticked_at stays. Changes `lessons` in place; returns
+  // how many steps changed.
+  function mockTrainerDone(lessons, opened) {
+    var n = 0;
+    (lessons || []).forEach(function (l) {
+      if (l.kind !== "trainer" || !(opened && opened[String(l.id)])) return;
+      (l.steps || []).forEach(function (s) {
+        if (s.kind === "trainer" && (s.state === "open" || s.state === "ticked")) {
+          s.state = "auto_done"; s.returned = false; s.returned_by = null; n++;
+        }
+      });
+    });
+    return n;
+  }
+
   function tickAll(lesson, nowIso) {
     lesson.steps.forEach(function (s) {
       if (s.state === "open") { s.state = "ticked"; s.ticked_at = nowIso; s.returned = false; s.returned_by = null; }
@@ -1342,11 +1390,11 @@
     IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,
-    taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO,
+    taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO, TRAINER_WAIT: TRAINER_WAIT,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
     oldWeekCount: oldWeekCount, oldRow: oldRow,
-    stepsToTick: stepsToTick, replaceStep: replaceStep, tickSaved: tickSaved, readOutcome: readOutcome,
+    stepsToTick: stepsToTick, finishedByRead: finishedByRead, replaceStep: replaceStep, tickSaved: tickSaved, readOutcome: readOutcome,
     rowLink: rowLink, rowLinkText: rowLinkText, rowSmall: rowSmall,
     approvable: approvable, approvalGroups: approvalGroups, earlierTitle: earlierTitle,
     approvedOn: approvedOn, uploadOpen: uploadOpen, uploadsOf: uploadsOf, uploadRows: uploadRows,
@@ -1363,6 +1411,6 @@
     mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
     VOICE_TITLE: VOICE_TITLE, PARENT_LISTEN: PARENT_LISTEN, voiceList: voiceList, voiceRowText: voiceRowText,
     voiceItem: voiceItem, endOf: endOf, parentListen: parentListen,
-    mockDay: mockDay,
+    mockDay: mockDay, mockTrainerDone: mockTrainerDone,
   };
 })(typeof window !== "undefined" ? window : this);
