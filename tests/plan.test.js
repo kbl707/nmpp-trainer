@@ -456,12 +456,13 @@ test("taskView: the main button of each kind, with and without links", () => {
   // a returned task that is not a hand-in has no Classroom line
   assert.strictEqual(v(L("l", "matematika", "lesson", "today", S1), false, { returned: true }).returned, false);
 
-  // a trainer or Eduka task: \u201EPrad\u0117ti\u201C opens its link, then \u201EPadariau\u201C
+  // a trainer task: \u201EPrad\u0117ti\u201C opens its link, before and after (UNIFY-1: no \u201EPadariau\u201C)
   const tr = L("t", "matematika", "trainer", "today", [step("t1", "auto", "open")], { links: [{ label: "x", url: "https://example.org/t", kind: "other" }] });
   eq(plain(v(tr, false).main), { act: "open", text: "Prad\u0117ti", url: "https://example.org/t" });
-  eq(plain(v(tr, true).main), { act: "done", text: "Padariau" });
+  eq(plain(v(tr, true).main), { act: "open", text: "Prad\u0117ti", url: "https://example.org/t" });
   eq(plain(v(tr, false).steps), []);
-  eq(plain(v(L("t", "matematika", "trainer", "today", []), false).main), { act: "done", text: "Padariau" });
+  assert.strictEqual(v(L("t", "matematika", "trainer", "today", []), false).main, null);
+  // an Eduka task: \u201EPrad\u0117ti\u201C opens its link, then \u201EPadariau\u201C
   const ed = L("e", "lietuviu", "lesson", "today", [step("e1", "auto", "open", { label: "Eduka: \u201E\u017Dod\u017Eiai\u201C" })], { source: "eduka", links: [vid] });
   eq(plain(v(ed, false).main), { act: "open", text: "Prad\u0117ti", url: vid.url });
   eq(plain(v(ed, false).steps), ["Eduka: \u201E\u017Dod\u017Eiai\u201C"]);
@@ -1587,4 +1588,143 @@ test("mock: two made-up recordings on old work, one heard, so both parts can be 
   assert.strictEqual(C.voiceRowText(mb), "Pamokos su balsu · 1 nauja");
   eq(Object.keys(C.mediaAllByLesson(mb)), ["h3", "h6", "h7"]);
   eq(plain(C.mockMedia([], "1", DAYX)), { media: [] });
+});
+
+// ---- a finished set marks its plan stop (brief UNIFY-1-trainer-link) ----
+
+const TLINK = { label: "Treniruotė", url: "https://example.org/t", kind: "other" };
+const trainerStep = (id, state, extra) => step(id, "auto", state, Object.assign({ kind: "trainer", points: 5 }, extra || {}));
+
+test("stepsToTick: a trainer step is never ticked; every other open step is, auto ones too", () => {
+  // a trainer step alone
+  eq(plain(C.stepsToTick(L("t", "matematika", "trainer", "today", [trainerStep("t1", "open")]))), []);
+  // a trainer step beside other steps
+  eq(plain(C.stepsToTick(L("t", "matematika", "trainer", "today", [
+    trainerStep("t1", "open"), step("t2", "child", "open"), trainerStep("t3", "ticked"), step("t4", "auto", "open")]))), ["t2", "t4"]);
+  // hand-in and Eduka auto steps are still ticked
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  eq(plain(C.stepsToTick(L("h", "lietuviu", "homework", "today", [
+    step("h1", "parent", "open"), step("h2", "auto", "open", { kind: "hand_in" })], H))), ["h1", "h2"]);
+  eq(plain(C.stepsToTick(L("e", "lietuviu", "lesson", "today", [step("e1", "auto", "open", { kind: "eduka" })], { source: "eduka" }))), ["e1"]);
+  // the mock's day: only the trainer card loses its tick
+  const d = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+  for (const l of d.lessons) {
+    const want = l.steps.filter((s) => s.state === "open" && s.kind !== "trainer").map((s) => s.id);
+    eq(plain(C.stepsToTick(l)), plain(want), l.id);
+  }
+  eq(plain(C.stepsToTick(d.lessons.find((l) => l.kind === "trainer"))), []);
+});
+
+test("taskView: a trainer task opens the trainer, never „Padariau“, and says the stop marks itself", () => {
+  const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
+  const open = { act: "open", text: "Pradėti", url: TLINK.url };
+  const tr = L("t", "matematika", "trainer", "today", [trainerStep("t1", "open")], { links: [TLINK] });
+  // not opened yet: the button, no line
+  let x = v(tr, false);
+  eq(plain(x.main), open);
+  assert.strictEqual(x.second, null);
+  assert.strictEqual(x.wait, "");
+  assert.strictEqual(x.titleUrl, TLINK.url);
+  // opened on this visit, the step still open: the same button and the line
+  x = v(tr, true);
+  eq(plain(x.main), open);
+  assert.strictEqual(x.wait, "Kai baigsi užduotis, sustojimas pasižymės pats.");
+  assert.strictEqual(x.wait, C.TRAINER_WAIT);
+  // opened, and the step was marked by the result (or ticked before): no line
+  for (const st of ["auto_done", "ticked", "approved"]) {
+    x = v(L("t", "matematika", "trainer", "today", [trainerStep("t1", st)], { links: [TLINK] }), true);
+    eq(plain(x.main), open, st);
+    assert.strictEqual(x.wait, "", st);
+  }
+  // no link: the title and the line, no button
+  x = v(L("t", "matematika", "trainer", "today", [trainerStep("t1", "open")]), false);
+  assert.strictEqual(x.main, null);
+  assert.strictEqual(x.second, null);
+  assert.strictEqual(x.titleUrl, null);
+  assert.strictEqual(x.wait, C.TRAINER_WAIT);
+  // never a done act, opened or not, on every mock trainer
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+    for (const t of C.dayTasks(d.lessons, DAYX, 0).filter((t) => C.taskKind(t.lesson) === "trainer")) {
+      for (const opened of [false, true]) {
+        const y = C.taskView(t, DAYX, opened);
+        assert.notStrictEqual(y.main && y.main.act, "done");
+        assert.strictEqual(y.second, null);
+      }
+    }
+  }
+});
+
+test("taskView: a lesson, a hand-in and an Eduka task are as before (no line)", () => {
+  const v = (lesson, opened) => C.taskView({ id: lesson.id, lesson, old: false, returned: false }, DAYX, opened);
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const S1 = [step("s1", "child", "open"), step("s2", "parent", "open")];
+  const lesson = L("l", "matematika", "lesson", "today", S1, { links: [post] });
+  eq(plain(v(lesson, false).main), { act: "open", text: "Atidaryti pamoką", url: post.url });
+  eq(plain(v(lesson, true).main), { act: "done", text: "Padariau" });
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" } };
+  const hand = L("h", "lietuviu", "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], Object.assign({ links: [post] }, H));
+  eq(plain(v(hand, false).main), { act: "open", text: "Atidaryti Classroom", url: post.url });
+  eq(plain(v(hand, true).main), { act: "done", text: "Įkėliau" });
+  eq(plain(v(hand, true).second), { act: "skip", text: "Ne šiandien" });
+  const ed = L("e", "lietuviu", "lesson", "today", [step("e1", "auto", "open", { kind: "eduka" })], { source: "eduka", links: [post] });
+  eq(plain(v(ed, false).main), { act: "open", text: "Pradėti", url: post.url });
+  eq(plain(v(ed, true).main), { act: "done", text: "Padariau" });
+  for (const l of [lesson, hand, ed]) for (const o of [false, true]) assert.strictEqual(v(l, o).wait, "", l.id);
+});
+
+test("finishedByRead: a trainer task on screen that the re-read shows done moves on with its points", () => {
+  const day = (state, extra) => ({ lessons: [
+    L("t", "matematika", "trainer", "today", [trainerStep("t1", state)], { links: [TLINK] }),
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "open", { points: 2 })]),
+  ].concat(extra || []) });
+  assert.strictEqual(C.finishedByRead(day("open"), day("auto_done"), "t"), 5);
+  assert.strictEqual(C.finishedByRead(day("open"), day("open"), "t"), null);
+  // already done before (ticked before this change, or marked earlier): nothing to move on
+  assert.strictEqual(C.finishedByRead(day("ticked"), day("auto_done"), "t"), null);
+  assert.strictEqual(C.finishedByRead(day("auto_done"), day("auto_done"), "t"), null);
+  // only a trainer task: another task that changed on the server is left as it is
+  const before = day("open"), after = day("open");
+  after.lessons[1] = L("a", "matematika", "lesson", "today", [step("a1", "child", "approved", { points: 2 })]);
+  assert.strictEqual(C.finishedByRead(before, after, "a"), null);
+  // a task that is gone, or no day yet
+  assert.strictEqual(C.finishedByRead(day("open"), { lessons: [] }, "t"), null);
+  assert.strictEqual(C.finishedByRead(null, day("auto_done"), "t"), null);
+});
+
+test("the mock's re-read: a trainer stop whose link was opened comes back auto_done", () => {
+  const now = Date.parse("2026-12-09T09:00:00Z");
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", now);
+    const tr = d.lessons.find((l) => l.kind === "trainer");
+    const others = JSON.stringify(d.lessons.filter((l) => l !== tr));
+    // nothing opened: nothing changes
+    assert.strictEqual(C.mockTrainerDone(d.lessons, {}), 0);
+    assert.strictEqual(tr.steps[0].state, "open");
+    // another task opened: nothing changes
+    assert.strictEqual(C.mockTrainerDone(d.lessons, { [who + "1"]: true }), 0);
+    // the trainer's link opened: its step is auto_done, the rest as it was
+    const before = { lessons: JSON.parse(JSON.stringify(d.lessons)) };
+    const pathBefore = C.taskStates(C.dayTasks(d.lessons, DAYX, 0), {});
+    assert.strictEqual(C.mockTrainerDone(d.lessons, { [tr.id]: true }), 1);
+    eq(tr.steps.map((s) => s.state), ["auto_done"]);
+    assert.strictEqual(tr.steps[0].ticked_at, null);
+    assert.strictEqual(JSON.stringify(d.lessons.filter((l) => l !== tr)), others);
+    // the path shows the stop done, the child moves on, its points count
+    const ts = C.dayTasks(d.lessons, DAYX, 0);
+    const i = ts.findIndex((t) => t.id === tr.id);
+    assert.strictEqual(pathBefore[i], "next");
+    assert.strictEqual(C.taskStates(ts, {})[i], "done");
+    assert.strictEqual(C.stopInfo(ts[i], "done").opens, false);
+    assert.notStrictEqual(ts[C.currentTask(ts, {})].id, tr.id);
+    assert.strictEqual(C.starsOf({ lessons: d.lessons }).today, C.starsOf(before).today + 5);
+    assert.strictEqual(C.finishedByRead(before, { lessons: d.lessons }, tr.id), 5);
+    // a second re-read changes nothing more
+    assert.strictEqual(C.mockTrainerDone(d.lessons, { [tr.id]: true }), 0);
+  }
+  // a ticked trainer step (from before) also becomes auto_done, ticked_at kept
+  const t = [L("t", "matematika", "trainer", "today", [trainerStep("t1", "ticked", { ticked_at: "2026-12-09T08:00:00Z" })])];
+  assert.strictEqual(C.mockTrainerDone(t, { t: true }), 1);
+  assert.strictEqual(t[0].steps[0].state, "auto_done");
+  assert.strictEqual(t[0].steps[0].ticked_at, "2026-12-09T08:00:00Z");
 });

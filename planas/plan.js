@@ -219,6 +219,7 @@
       st.old_week = earlierOld + C.oldWeekCount({ lessons: day.lessons }, P.day);
       return st;
     }
+    var trainerOpened = {}; // task id -> its trainer link was opened (markOpened)
     var heard = {}; // recording id -> heard_at, in memory
     var offs = {};  // recording id -> switched off, in memory (plan_media_set)
     function codeError(code) {
@@ -228,7 +229,11 @@
       return null;
     }
     return {
+      // not a call: the page tells the mock a trainer link was opened, so
+      // the next plan_day answers as if the set was finished (the trigger)
+      opened: function (id) { trainerOpened[String(id)] = true; },
       plan_day: function () {
+        C.mockTrainerDone(day.lessons, trainerOpened);
         var p = C.progress(day.lessons);
         day.progress = { done: p.done, total: p.total };
         day.waiting = p.waiting;
@@ -529,9 +534,11 @@
   var SAVE_FAILED = "Nepavyko išsaugoti. Patikrink internetą ir paspausk dar kartą.";
 
   // The task's main link was opened (the main button or the title): the next
-  // press is „Padariau“ / „Įkėliau“ (after the link has opened).
+  // press is „Padariau“ / „Įkėliau“ (after the link has opened); a trainer
+  // task keeps „Pradėti“ and shows its line (PlanCore.taskView).
   function markOpened(task) {
     S.opened[task.id] = true;
+    if (mock) mock.opened(task.id);
     setTimeout(function () { hold(); render(); }, 0);
   }
 
@@ -621,11 +628,15 @@
       return;
     }
     if (S.failed === task.id) box.appendChild(el("p", "msg calm", SAVE_FAILED));
-    var acts = el("div", "dacts");
-    acts.appendChild(actButton(task, v.main));
-    if (v.second) acts.appendChild(actButton(task, v.second));
-    box.appendChild(acts);
-    if (S.opened[task.id] && v.main.act === "done") {
+    if (v.main || v.second) {
+      var acts = el("div", "dacts");
+      if (v.main) acts.appendChild(actButton(task, v.main));
+      if (v.second) acts.appendChild(actButton(task, v.second));
+      box.appendChild(acts);
+    }
+    // a trainer task: the stop marks itself when the set is finished
+    if (v.wait) box.appendChild(el("p", "qwait", v.wait));
+    if (S.opened[task.id] && v.main && v.main.act === "done") {
       var link = C.safeLinks(task.lesson.links).filter(function (k) { return k.kind === "post"; })[0] ||
         (v.kind === "handin" ? { url: C.CLASSROOM_TODO } : C.safeLinks(task.lesson.links)[0]);
       if (link) {
@@ -855,6 +866,19 @@
       .then(apply, function () { apply(null); });
   }
 
+  // A task just finished: „Puiku!“ with its points for a moment, the sounds,
+  // then the day's plan.
+  function celebrate(points, wasPassed) {
+    S.band = { points: points, n: S.rewards++ };
+    SOUNDS.done();
+    if (!wasPassed && stars() && stars().passed) setTimeout(SOUNDS.day, 350);
+    render();
+    setTimeout(function () {
+      S.band = null;
+      go("plan", null);
+    }, BAND_MS);
+  }
+
   // „Padariau“ / „Įkėliau“: plan_tick on every open step of the task, one by
   // one; then „Puiku!“ for a moment and the day's plan. A failed save says so
   // and keeps the task open; the day is read again to show what was saved.
@@ -880,15 +904,8 @@
     }, Promise.resolve()).then(function () {
       S.saving = false;
       S.pending--;
-      S.band = { points: points, n: S.rewards++ };
-      SOUNDS.done();
-      if (!wasPassed && stars() && stars().passed) setTimeout(SOUNDS.day, 350);
-      render();
+      celebrate(points, wasPassed);
       load(); // the week's stars, the old tasks, the day's ten
-      setTimeout(function () {
-        S.band = null;
-        go("plan", null);
-      }, BAND_MS);
     }).catch(function (e) {
       S.saving = false;
       S.pending--;
@@ -1552,10 +1569,15 @@
       var out = C.readOutcome(sent, S.seq, S.pending);
       if (out === "again") { load(); return; }
       if (out === "drop") return; // the tick's own flow reads again
+      // a trainer task on screen whose set was finished meanwhile: it is done
+      // now, and the child moves on as after „Padariau“
+      var fin = S.screen === "task" && S.cur && !S.panelOpen && !S.band ? C.finishedByRead(S.data, res, S.cur) : null;
+      var wasPassed = !!(stars() && stars().passed);
       S.data = res;
       S.offline = false;
       S.lastAt = Date.now();
-      render();
+      if (fin != null) celebrate(fin, wasPassed);
+      else render();
       loadMedia(); // after the day: whatever it answers, the day stays as it is
     }).catch(function () {
       S.loading = false;
