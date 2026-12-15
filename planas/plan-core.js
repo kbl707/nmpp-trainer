@@ -42,6 +42,7 @@
   var IN_ORDER_SUBJECTS = ["matematika"];
   var CLASSROOM_TODO = "https://classroom.google.com/a/not-turned-in/all";
   var DAY_BONUS = 10; // only for the mock and for an older server; the server's own is in plan_day
+  var OLD_BONUS = 5;  // the same for the old-work bonus; the server's own is plan_day's old_bonus
   var STALE_MS = 36 * 60 * 60 * 1000;
   var WEEK_GOAL = 5; // old tasks a week
   var NOTE_LINES = 6;
@@ -308,9 +309,11 @@
   // server order); old tasks done on this day (`later`, nothing open, latest
   // ticked_at on `dayIso` by the device's date); then every pool task put off
   // on this day (`putOff`, id -> true), in pool order; then pool tasks not yet
-  // in the list, in pool order, while fewer than 1 + extra old tasks are in
-  // the list. A place taken by a put-off task is not handed out again.
-  // `parent` lessons never. Each item: {id, lesson, old, returned}.
+  // in the list, in pool order, while fewer than `extra` old tasks are in the
+  // list (`extra`: the presses of „Dar vienas senas darbas“; no press, no
+  // open old task: brief UNIFY-3-old-work-bonus). A place taken by a put-off
+  // task is not handed out again. `parent` lessons never. Each item: {id,
+  // lesson, old, returned}.
   function dayTasks(lessons, dayIso, extra, putOff) {
     var out = [], seen = {};
     function add(l, old, returned) {
@@ -328,7 +331,7 @@
     var pool = oldPool(mine);
     pool.forEach(function (l) { if (putOff && putOff[String(l.id)] === true) add(l, true, false); });
     var olds = out.filter(function (t) { return t.old; }).length;
-    var places = 1 + Math.max(0, +extra || 0);
+    var places = Math.max(0, +extra || 0);
     pool.forEach(function (l) {
       if (olds < places && !seen[String(l.id)]) { add(l, true, false); olds++; }
     });
@@ -336,12 +339,31 @@
   }
 
   // The old task the end screen's button would add, or null: the first pool
-  // task not in the list, which is the one dayTasks adds with extra + 1.
+  // task not in the list, which is the one dayTasks adds after the press
+  // (extraAfterPress).
   function nextOld(lessons, tasks) {
     var seen = {};
     (tasks || []).forEach(function (t) { seen[t.id] = true; });
     return oldPool((lessons || []).filter(function (l) { return laneOf(l) !== "parent"; }))
       .filter(function (l) { return !seen[String(l.id)]; })[0] || null;
+  }
+
+  // `extra` after one press of „Dar vienas senas darbas“: one more place, and
+  // always one more than the old tasks already in the list (done today, put
+  // off, returned, or taken on another device), so the offered task is added.
+  function extraAfterPress(extra, tasks) {
+    var olds = (tasks || []).filter(function (t) { return t.old; }).length;
+    return Math.min(99, Math.max((+extra || 0) + 1, olds + 1));
+  }
+
+  // Where the day's star („+10 ⭐ už visą dieną“) stands on the path: after
+  // the returned tasks and the day's own, before the old tasks (taken, done
+  // today, put off). dayTasks puts those last, so it is the first old task
+  // that was not handed back; the list's length when there is none.
+  function finIndex(tasks) {
+    var ts = tasks || [];
+    for (var i = 0; i < ts.length; i++) if (ts[i].old && !ts[i].returned) return i;
+    return ts.length;
   }
 
   // The first task not done and not skipped on this visit; -1 when none.
@@ -520,8 +542,20 @@
 
   // ---- points ----
 
+  // The old-work bonus: the server's old_bonus, 5 when it is missing.
+  function oldBonusOf(stars) {
+    return stars && typeof stars.old_bonus === "number" ? stars.old_bonus : OLD_BONUS;
+  }
+
+  // An old task (`later`) with at least one step and none open: it earns the
+  // old-work bonus (plan_day's old_done; brief UNIFY-3-old-work-bonus).
+  function oldDone(lesson) {
+    return !!lesson && laneOf(lesson) === "later" && (lesson.steps || []).length > 0 && taskDone(lesson);
+  }
+
   // The day's stars: the server's, or, from a server without them, what the
-  // lessons say (no week numbers then).
+  // lessons say (no week numbers then; every old task done counts the
+  // old-work bonus).
   function starsOf(data) {
     if (data && data.stars && typeof data.stars === "object") return data.stars;
     var lessons = data && data.lessons || [];
@@ -532,15 +566,18 @@
         if (s.state === "ticked") waiting += +s.points || 0;
         if (laneOf(l) === "today") { own++; if (isOpen(s)) ownOpen++; }
       });
+      if (oldDone(l)) today += OLD_BONUS;
     });
     var passed = own > 0 && ownOpen === 0;
     return { today: today + (passed ? DAY_BONUS : 0), week: null, waiting_week: waiting,
-      day_bonus: DAY_BONUS, passed: passed };
+      day_bonus: DAY_BONUS, old_bonus: OLD_BONUS, passed: passed };
   }
 
   // The stars after one step changed from `before` to `after`, on screen at
-  // once; `passed` is the day's new state (the server's day_passed).
-  function starsAfter(stars, before, after, passed) {
+  // once; `passed` is the day's new state (the server's day_passed); `old` is
+  // +1 when the change made an old task done, -1 when it made one not done
+  // (the old-work bonus and old_week follow it), else 0 or missing.
+  function starsAfter(stars, before, after, passed, old) {
     var s = {};
     Object.keys(stars || {}).forEach(function (k) { s[k] = stars[k]; });
     var p = +after.points || 0;
@@ -548,11 +585,30 @@
     var w = (before.state === "ticked" ? -p : 0) + (after.state === "ticked" ? p : 0);
     var bonus = +s.day_bonus || 0;
     var b = passed === !!s.passed ? 0 : (passed ? bonus : -bonus);
-    if (typeof s.today === "number") s.today += d + b;
-    if (typeof s.week === "number") s.week += d + b;
+    var o = old > 0 ? 1 : old < 0 ? -1 : 0;
+    var ob = o * oldBonusOf(stars);
+    if (typeof s.today === "number") s.today += d + b + ob;
+    if (typeof s.week === "number") s.week += d + b + ob;
     if (typeof s.waiting_week === "number") s.waiting_week += w;
+    if (typeof s.old_week === "number") s.old_week = Math.max(0, s.old_week + o);
     s.passed = !!passed;
     return s;
+  }
+
+  // The reward the end screen's „Dar vienas senas darbas“ shows for an old
+  // task: its open points plus the old-work bonus.
+  function oldReward(lesson, stars) {
+    return openPoints(lesson) + oldBonusOf(stars);
+  }
+
+  // The points „Puiku!“ shows after „Padariau“: the points of the open
+  // steps, plus the old-work bonus when the press finishes an old task (every
+  // open step is one the press ticks).
+  function donePoints(lesson, stars) {
+    var n = openPoints(lesson);
+    var open = openSteps(lesson);
+    if (lesson && laneOf(lesson) === "later" && open > 0 && stepsToTick(lesson).length === open) n += oldBonusOf(stars);
+    return n;
   }
 
   // The star counter: the week's stars, or today's when the week is not known.
@@ -622,7 +678,7 @@
     var a = find(before), b = find(after);
     if (!a || !b || taskKind(b) !== "trainer") return null;
     if (openSteps(a) === 0 || openSteps(b) > 0) return null;
-    return openPoints(a);
+    return openPoints(a) + (oldDone(b) ? oldBonusOf(after && after.stars) : 0);
   }
 
   // A lesson list with one step swapped for another copy of it.
@@ -655,7 +711,9 @@
     var d = {};
     Object.keys(data).forEach(function (k) { d[k] = data[k]; });
     d.lessons = replaceStep(data.lessons, server);
-    d.stars = starsAfter(st, hit.step, server, typeof res.day_passed === "boolean" ? res.day_passed : st.passed);
+    var now = findStep(d.lessons, server.id).lesson;
+    var old = (oldDone(now) ? 1 : 0) - (oldDone(hit.lesson) ? 1 : 0);
+    d.stars = starsAfter(st, hit.step, server, typeof res.day_passed === "boolean" ? res.day_passed : st.passed, old);
     return d;
   }
 
@@ -1330,24 +1388,29 @@
   }
 
   // The stars the server would give for the mock (the week's earlier days
-  // count MOCK_EARLIER points and two passed days, Monday and the day before).
+  // count MOCK_EARLIER points, two passed days, Monday and the day before, and
+  // after Monday one old task done earlier in the week with its old-work
+  // bonus). The old-work bonus of the day's old tasks done is in starsOf's
+  // `today`, as plan_day counts it (old_bonus).
   var MOCK_EARLIER = 24;
   function mockStars(lessons, day, nowMs) {
     var st = starsOf({ lessons: lessons });
     var mon = mondayOf(day);
+    var earlierOld = mon < day ? 1 : 0;
     var passed = [];
     if (mon < day) passed.push(mon);
     var prev = shiftDate(day, -1);
     if (prev > mon) passed.push(prev);
     if (st.passed) passed.push(day);
-    st.week = st.today + MOCK_EARLIER + 10 * (passed.length - (st.passed ? 1 : 0));
+    st.week = st.today + MOCK_EARLIER + 10 * (passed.length - (st.passed ? 1 : 0)) + st.old_bonus * earlierOld;
     st.passed_days = passed;
-    st.old_week = oldWeekCount({ lessons: lessons }, day) + (mon < day ? 1 : 0);
+    st.old_week = oldWeekCount({ lessons: lessons }, day) + earlierOld;
     return st;
   }
 
-  // variant: "1" a day at its start; "later" its own work done (one old task
-  // left in the day); "end" the day's list done, more old work in the pool;
+  // variant: "1" a day at its start (no old task on the path); "later" its
+  // own work done (the end screen, no old task done yet); "end" the day's
+  // own work and one old task done, more old work in the pool;
   // "done" the pool empty too; "returned" a hand-in the evening check did not
   // find, first; "back" the day's maths lesson ticked and one of its steps
   // given back by a parent („Grąžinti“), first; "stars" the stars screen;
@@ -1400,12 +1463,14 @@
     lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
     IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
+    extraAfterPress: extraAfterPress, finIndex: finIndex,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,
     taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO, TRAINER_WAIT: TRAINER_WAIT,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
     oldWeekCount: oldWeekCount, oldRow: oldRow,
+    oldBonusOf: oldBonusOf, oldDone: oldDone, oldReward: oldReward, donePoints: donePoints,
     stepsToTick: stepsToTick, finishedByRead: finishedByRead, replaceStep: replaceStep, tickSaved: tickSaved, readOutcome: readOutcome,
     rowLink: rowLink, rowLinkText: rowLinkText, rowSmall: rowSmall,
     approvable: approvable, approvalGroups: approvalGroups, earlierTitle: earlierTitle,

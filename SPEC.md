@@ -970,11 +970,13 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   calling the server (every kind of task: a lesson with links, one without,
   a trainer, an Eduka task, a hand-in with a long note and a due date, then
   one old task; for the parents' view also two `parent`-lane hand-ins, one
-  due on the viewed day and one whose steps are all confirmed). Other variants: `mock=later` the day's own work done, the old
-  task next; `mock=free` no lessons of its own; `mock=returned` a returned
+  due on the viewed day and one whose steps are all confirmed). Other variants: `mock=later` the day's own work done: the end
+  screen with its offer; `mock=free` no lessons of its own; `mock=returned` a returned
   hand-in first; `mock=back` the day's maths lesson marked done with its
   workbook step given back by a parent, first (and its other step still to
-  approve or give back in the parents' view); `mock=end` the end of the day with more old work in the pool;
+  approve or give back in the parents' view); `mock=end` the end of the day with one old task done (after the
+  day's star) and more old work in the pool; the mock answers `old_bonus`
+  and counts it as `plan_day` does;
   `mock=done` the end with the pool empty; `mock=stars` passed days and old
   work for the stars screen; `mock=empty` and `mock=stale` those states. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out
@@ -1173,13 +1175,14 @@ All `security definer` with an explicit `search_path`; execute is revoked from
 then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`, then
 `2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
-`2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`.
+`2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`, then
+`2026-12-15-plan-10-old-bonus.sql`.
 
 | Function | anon | Does |
 |---|---|---|
 | `plan_setup(p_setup, p_family, p_parent) → text` | yes | Sets both codes and signs every device out (14.3). Answers, checked in this order: `closed` (no setup hash is set), `weak` (a new code under 6 characters, or two equal codes; the setup code is not looked at and no attempt is spent), `locked`, `bad` (wrong setup code), `ok`. |
 | `plan_login(p_family, p_label) → text` | yes | Right code → a new token; wrong → null; locked → the word `locked`. |
-| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, lane, minutes, steps[], links[]}], progress{done,total}, waiting, updated_at, stars{today, week, waiting_week, day_bonus, passed, passed_days[], old_week}, uploads[{id, subject, kind, title, where, due, lane, day}]}`; lessons and steps in `sort` order. `uploads` = every lesson of the learner with `hand_in.state = "open"` on `p_day` or later that still has a step `open` or `ticked`, or no step at all (a hand-in whose steps are all `approved` or `auto_done` is not listed); due date ascending, no due date last. |
+| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, lane, minutes, steps[], links[]}], progress{done,total}, waiting, updated_at, stars{today, week, waiting_week, day_bonus, old_bonus, passed, passed_days[], old_week}, uploads[{id, subject, kind, title, where, due, lane, day}]}`; lessons and steps in `sort` order. **The old-work bonus** (brief `UNIFY-3-old-work-bonus`): one constant beside the day bonus, `c_old` = 5, the only place it is set; `old_bonus` is that constant. `old_done` = the learner's `later` lessons with at least one step, none open, whose latest `ticked_at` or `approved_at` falls in the week of `p_day` (`old_week` is their count). `week` also gains `c_old` for every lesson in `old_done`, so an old task done earlier in the same week counts too; `today` gains `c_old` for every lesson in `old_done` whose card sits on `p_day`. The bonus is counted, not stored: a step handed back or opened again takes its lesson out of `old_done` and the bonus goes with it. `plan_day_sync`, `plan_day_held` and `bonus_day` do not change: the day's ten still come from the day's own (`today`) work only. `uploads` = every lesson of the learner with `hand_in.state = "open"` on `p_day` or later that still has a step `open` or `ticked`, or no step at all (a hand-in whose steps are all `approved` or `auto_done` is not listed); due date ascending, no due date last. |
 | `plan_tick(p_token, p_step, p_on) → jsonb` | yes | Every step, whatever its `confirm`: `open` ↔ `ticked`. An `approved` or `auto_done` step is returned unchanged. Syncs the day; returns the step with `day_passed`. |
 | `plan_approve(p_token, p_parent, p_steps uuid[]) → jsonb` | yes | The listed `child` and `parent` steps that are `open` or `ticked` become `approved`, each with one `plan_points` row; their days are synced. `{"ok":true,"approved":n}` or `{"error":"auth" \| "code" \| "locked"}`. |
 | `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted, its day synced. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
@@ -1252,11 +1255,16 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   `today` lessons in server order; (3) old tasks done on this day — `later`
   lessons with no open step whose latest `ticked_at` falls on the viewed day
   by the device's date; (4) every pool task put off on this day, in pool
-  order; (5) more pool tasks, in pool order, while fewer than `1 + extra` old
-  tasks are in the list. `extra` grows by one each time the child presses the
-  end screen's button and is kept on the device per learner and day, so each
-  press is one more place, and a place taken by a put-off task is not handed
-  out again. `parent` lessons are never shown to the child.
+  order; (5) more pool tasks, in pool order, while fewer than `extra` old
+  tasks are in the list. So a day with no press holds no open old task:
+  catching up is the child's choice, after the day (brief
+  `UNIFY-3-old-work-bonus`); the waiting work stays in the parents' view and
+  the evening mail. `extra` is the number of presses of the end screen's
+  button, kept on the device per learner and day; a press sets it to one
+  more than before and never to less than one more than the old tasks
+  already in the list (`PlanCore.extraAfterPress`), so the offered task is
+  always added, and a place taken by a put-off task is not handed out again.
+  `parent` lessons are never shown to the child.
 - **The old pool** (`PlanCore.oldPool`): the `later` lessons with an open
   step, ranked: first a missed lesson of an in-order subject
   (`IN_ORDER_SUBJECTS`, today `matematika`: a `later` card that is not a
@@ -1272,9 +1280,12 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   „KBL treniruotė · subject“ — with the lesson number when the lesson has
   one, „Matematika · 61 pamoka“ (`PlanCore.pathName`), and title; „Iš
   anksčiau“ before an old one's
-  title; a done stop ticked, a skipped one „ne šiandien“), the last stop the
-  day's star („+10 ⭐ už visą dieną“, lit when the day is passed), and one
-  button: „Pradėti“ before the first task, „Toliau“ after.
+  title; a done stop ticked, a skipped one „ne šiandien“), the day's star
+  („+10 ⭐ už visą dieną“, lit when the day is passed) after the returned
+  tasks and the day's own, with the old tasks (taken from the end screen,
+  done today, put off) after it (`PlanCore.finIndex`; brief
+  `UNIFY-3-old-work-bonus`), and one button: „Pradėti“ before the first
+  task, „Toliau“ after.
   **Any order** (ninth amendment): every stop whose task is not done is one
   button, ring and label, that opens that task (`PlanCore.stopInfo`); a stop
   put off on this visit („ne šiandien“) is taken back first, as „Daryti
@@ -1388,7 +1399,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   „Įkėliau“ calls `plan_tick` for every open step of the lesson, whatever its
   `confirm`, except a step of kind `trainer` (`PlanCore.stepsToTick`; only the
   trainer's result marks it); then the band „Puiku!“ with the next reward sticker and „+N ⭐“
-  (the points just ticked) for 1.3 s and a short sound made in code, then the
+  (the points just ticked, and the old-work bonus when the press finishes an
+  old task, `PlanCore.donePoints`; a trainer task the re-read shows done the
+  same through `PlanCore.finishedByRead`) for 1.3 s and a short sound made in code, then the
   day's plan. A failed save keeps the task open with the calm line „Nepavyko
   išsaugoti. Patikrink internetą ir paspausk dar kartą.“ „Ne šiandien“ moves
   on without a tick, for this visit only; on an old task it holds for the
@@ -1399,13 +1412,25 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   done this week, from `stars.old_week`, else counted from the day's lessons),
   and one main button „Dar vienas senas darbas +N ⭐“ while the pool has a
   task not in the list; it opens the first such task, the one the press adds
-  to the list, never one put off or done that day. With skipped tasks:
+  to the list, never one put off or done that day. N is the task's open
+  points plus the old-work bonus (`PlanCore.oldReward`: `stars.old_bonus`, 5
+  when the server does not send it). The end screen comes when every task of
+  the list is done or put off, so when the day's own (and returned) tasks
+  are done; after an old task taken from it is done it comes again with the
+  next offer. A day with no lessons of its own shows the end screen at once
+  (no day's ten), with the offer. With skipped tasks:
   „Beveik viskas.“ and each skipped task with „Daryti dabar“ (which also
   takes an old task off the stored put-off list).
 - **„Mano žvaigždutės“**: „⭐ N šią savaitę“, the week row Pr A T K Pn Š from
   `stars.passed_days`, the old row, „Atgal“, and a small grey line „Lipdukai:
   Flaticon.com“ linking to `https://www.flaticon.com/`.
 - The day's ten depend on the day's own work only, as the server counts them.
+  **The old-work bonus** (brief `UNIFY-3-old-work-bonus`): an old task done
+  earns `stars.old_bonus` (5) on top of its own points, counted by the server
+  (14.4); on the page `PlanCore.starsAfter` adds it to `today`, `week` and
+  `old_week` when a press makes an old task done, and takes it away when one
+  is made not done, so the counter is right before the next read; a server
+  without `stars` (`PlanCore.starsOf`) counts it from the lessons.
   The child's view never says "waiting" or "we will check", and has no red
   counters or overdue numbers. A day with nothing for the child: „Šios dienos
   planas dar neparuoštas.“
