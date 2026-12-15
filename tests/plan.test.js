@@ -1178,9 +1178,9 @@ test("stopInfo: every stop not done opens its task, with a name that says so", (
   eq(plain(states), ["done", "now", "skip", "next"]);
   const info = ts.map((t, i) => plain(C.stopInfo(t, states[i])));
   eq(info.map((x) => x.opens), [false, true, true, true]);
-  eq(info[0], { opens: false, name: "Matematika · 61 pamoka", sub: "Trupmenos", label: "" });
+  eq(info[0], { opens: false, name: "Matematika · 61 pamoka", sub: "Trupmenos", voice: false, label: "" });
   eq(info[1].label, "Anglų kalba, Unit 6, atidaryti užduotį");
-  eq(info[2], { opens: true, name: "Gamtos mokslai · 27 pamoka", sub: "ne šiandien",
+  eq(info[2], { opens: true, name: "Gamtos mokslai · 27 pamoka", sub: "ne šiandien", voice: false,
     label: "Gamtos mokslai · 27 pamoka, ne šiandien, atidaryti užduotį" });
   eq(info[3].sub, "Iš anksčiau · Žodžiai");
   eq(info[3].label, "Lietuvių kalba, Iš anksčiau · Žodžiai, atidaryti užduotį");
@@ -1599,70 +1599,16 @@ test("mock: plan_media_set answers in memory, and mock=back starts with the reco
   eq(Object.keys(C.mediaAllByLesson(mb)), ["h3", "h6", "h7"]);
 });
 
-// ---- VOICE-7: a recording is easy to find, for the child and for the parents ----
+// ---- VOICE-7 (the parents' part) ----
 
 const REC = (id, extra) => MEDIA(Object.assign({ id, lesson_id: "l-" + id, title: "Įrašas " + id }, extra || {})).media[0];
 const HEARD = "2026-12-10T15:30:00Z";
 
-test("voice row: its words for none, a failed call, 0, 1, 2 and 10 not heard", () => {
-  // no recording, or plan_media_day failed: no row
-  for (const res of [null, undefined, { error: "auth" }, {}, { media: [] }, []]) {
-    assert.strictEqual(C.voiceRowText(res), null, JSON.stringify(res));
-  }
-  // only recordings that are off: no row
-  assert.strictEqual(C.voiceRowText({ media: [REC("a", { off: true })] }), null);
-  // all heard: the row without a number
-  assert.strictEqual(C.voiceRowText({ media: [REC("a", { heard_at: HEARD })] }), "Pamokos su balsu");
-  assert.strictEqual(C.voiceRowText({ media: [REC("a")] }), "Pamokos su balsu · 1 nauja");
-  assert.strictEqual(C.voiceRowText({ media: [REC("a"), REC("b"), REC("c", { heard_at: HEARD })] }), "Pamokos su balsu · 2 naujos");
-  const ten = Array.from({ length: 10 }, (_, i) => REC("r" + i));
-  assert.strictEqual(C.voiceRowText({ media: ten }), "Pamokos su balsu · 10 naujų");
-  // a recording that is off does not count, heard or not
-  assert.strictEqual(C.voiceRowText({ media: [REC("a"), REC("b", { off: true })] }), "Pamokos su balsu · 1 nauja");
-  // the page's list (mediaList's output) gives the same words
-  assert.strictEqual(C.voiceRowText(C.mediaList({ media: [REC("a"), REC("b")] })), "Pamokos su balsu · 2 naujos");
-});
-
-test("voice list: on ones only, not heard first, then heard, each in the server's order", () => {
-  const res = { media: [
-    REC("h1", { heard_at: HEARD }), REC("n1"), REC("off1", { off: true }), REC("h2", { heard_at: HEARD }),
-    REC("n2"), REC("off2", { off: true, heard_at: HEARD }), REC("n3"),
-  ] };
-  eq(C.voiceList(res).map((m) => m.id), ["n1", "n2", "n3", "h1", "h2"]);
-  // a lesson's two recordings are both listed (one item per recording)
-  const two = { media: [REC("x", { lesson_id: "a", kind: "intro" }), REC("y", { lesson_id: "a" })] };
-  eq(C.voiceList(two).map((m) => m.id), ["x", "y"]);
-  eq(C.voiceList(null), []);
-  eq(C.voiceList({ media: [REC("a", { off: true })] }), []);
-  // the item: the recording's title (else its lesson's) and the task screen's button
-  const items = C.voiceList(res).map((m) => plain(C.voiceItem(m, [])));
-  eq(items[0], { id: "n1", title: "Įrašas n1", text: "▶ Klausyk pamoką", heard: false });
-  eq(items[3], { id: "h1", title: "Įrašas h1", text: "✓ Išklausyta · klausyti dar kartą", heard: true });
-  const untitled = C.mediaList({ media: [REC("u", { title: "", lesson_id: "l7" })] })[0];
-  assert.strictEqual(C.voiceItem(untitled, [{ id: "l7", title: "Pamokos pavadinimas" }]).title, "Pamokos pavadinimas");
-  assert.strictEqual(C.voiceItem(untitled, []).title, "Pamokos su balsu");
-  assert.strictEqual(C.voiceItem(null, []), null);
-});
-
-test("voice list: after a recording ends, it moves to heard and the number is one less", () => {
-  const rows = C.mediaList({ media: [REC("a"), REC("b"), REC("c", { heard_at: HEARD })] });
-  assert.strictEqual(C.voiceRowText(rows), "Pamokos su balsu · 2 naujos");
-  const after = C.mediaHeard(rows, "a", "2026-12-11T09:00:00Z");
-  eq(C.voiceList(after).map((m) => m.id), ["b", "a", "c"]);
-  assert.strictEqual(C.voiceRowText(after), "Pamokos su balsu · 1 nauja");
-  assert.strictEqual(C.voiceItem(C.voiceList(after)[1], []).text, C.LISTEN_AGAIN);
-  // the day is not touched by any of it
-  const day = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
-  const before = JSON.stringify(day);
-  C.voiceList(C.mediaHeard(C.mediaList(C.mockMedia(day.lessons, "1", DAYX)), "m-h6", HEARD));
-  assert.strictEqual(JSON.stringify(day), before);
-});
-
 test("voice: the parents' play path cannot reach plan_media_heard", () => {
-  // the end of a recording counts as heard on the child's screens only
+  // the end of a recording counts as heard on the child's task screen only
+  // (the child's list of VOICE-7 is gone)
   assert.strictEqual(C.endOf("task"), "heard");
-  assert.strictEqual(C.endOf("list"), "heard");
-  for (const w of ["parents", "", null, undefined, "x"]) assert.strictEqual(C.endOf(w), null, String(w));
+  for (const w of ["parents", "list", "", null, undefined, "x"]) assert.strictEqual(C.endOf(w), null, String(w));
   // the parents' button: the same words on or off
   eq(C.parentListen(C.mediaList(MEDIA())[0], false), { id: "m1", text: "▶ Klausyti", playing: false });
   eq(C.parentListen(C.mediaList(MEDIA({ off: true }))[0], true), { id: "m1", text: "▶ Klausyti", playing: true });
@@ -1698,30 +1644,178 @@ test("voice: the parents' play path cannot reach plan_media_heard", () => {
   assert.strictEqual(rp.split("stopPlayer()").length - 1, 2);
 });
 
-test("mock: two made-up recordings on old work, one heard, so both parts can be seen", () => {
+// ---- a recording lives in its lesson (brief UNIFY-4-recording-in-lesson) ----
+
+// a recording on lesson `lesson_id` as the page keeps it (mediaByLesson)
+const VMEDIA = (list) => C.mediaByLesson({ media: list.map((x) => REC(x.id || "m-" + x.lesson_id, x)) });
+const VDAY = () => [
+  L("t1", "matematika", "lesson", "today", [step("t1a", "child", "open")]),
+  L("t2", "gamta", "lesson", "today", [step("t2a", "child", "open")]),
+  L("v1", "tikyba", "lesson", "later", [step("v1a", "child", "open")]),     // old, with a recording
+  L("o1", "lietuviu", "lesson", "later", [step("o1a", "child", "open")]),   // old, without
+  L("o2", "daile", "lesson", "later", [step("o2a", "child", "open")]),      // old, without
+];
+
+test("dayTasks: an old lesson with a recording not heard is on the path, before the day's star, with no old place", () => {
+  const ls = VDAY();
+  const media = VMEDIA([{ lesson_id: "v1" }]);
+  let ts = C.dayTasks(ls, DAYX, 0, {}, media);
+  eq(ids(ts), ["t1", "t2", "v1"]);
+  eq(ts.map((t) => [t.old, t.returned, t.voice]), [[false, false, false], [false, false, false], [true, false, true]]);
+  // the „+10 ⭐“ stop stands after it
+  assert.strictEqual(C.finIndex(ts), 3);
+  // it keeps its „Iš anksčiau“ mark
+  assert.strictEqual(C.stopInfo(ts[2], "next", media).sub, "Iš anksčiau · v1");
+  // it is not offered at the end, and takes none of the old places
+  assert.strictEqual(C.nextOld(ls, ts).id, "o1");
+  assert.strictEqual(C.extraAfterPress(0, ts), 1);
+  ts = C.dayTasks(ls, DAYX, C.extraAfterPress(0, ts), {}, media);
+  eq(ids(ts), ["t1", "t2", "v1", "o1"]);
+  assert.strictEqual(C.finIndex(ts), 3); // the taken one after the star
+  assert.strictEqual(C.nextOld(ls, ts).id, "o2");
+  ts = C.dayTasks(ls, DAYX, C.extraAfterPress(C.extraAfterPress(0, C.dayTasks(ls, DAYX, 0, {}, media)), ts), {}, media);
+  eq(ids(ts), ["t1", "t2", "v1", "o1", "o2"]);
+  assert.strictEqual(C.nextOld(ls, ts), null);
+  // without media (plan_media_day not answered yet, or failed): old work as before
+  eq(ids(C.dayTasks(ls, DAYX, 0, {})), ["t1", "t2"]);
+  eq(ids(C.dayTasks(ls, DAYX, 0, {}, {})), ["t1", "t2"]);
+  assert.strictEqual(C.nextOld(ls, C.dayTasks(ls, DAYX, 0, {})).id, "o1");
+});
+
+test("dayTasks: the old place an old task took stays when the recording's lesson is done today", () => {
+  const media = VMEDIA([{ lesson_id: "v1" }]);
+  let ls = VDAY();
+  // one press: o1 taken; then v1 done today without hearing it, and o1 done too
+  const ts0 = C.dayTasks(ls, DAYX, 0, {}, media);
+  const extra = C.extraAfterPress(0, ts0);
+  ls = ls.map((l) => l.id === "v1" ? Object.assign({}, l, { steps: [done("v1a", DAYX)] }) : l);
+  let ts = C.dayTasks(ls, DAYX, extra, {}, media);
+  eq(ids(ts), ["t1", "t2", "v1", "o1"]);
+  eq(ts.map((t) => t.voice), [false, false, true, false]);
+  assert.strictEqual(C.finIndex(ts), 3);
+  ls = ls.map((l) => l.id === "o1" ? Object.assign({}, l, { steps: [done("o1a", DAYX)] }) : l);
+  ts = C.dayTasks(ls, DAYX, extra, {}, media);
+  eq(ids(ts), ["t1", "t2", "v1", "o1"]);
+  assert.strictEqual(C.finIndex(ts), 3);
+  // the end screen's next press adds o2
+  ts = C.dayTasks(ls, DAYX, C.extraAfterPress(extra, ts), {}, media);
+  eq(ids(ts), ["t1", "t2", "v1", "o1", "o2"]);
+  // on a later day the lesson done on DAYX is not on that day's path
+  eq(ids(C.dayTasks(ls, "2026-12-10", 0, {}, media)), ["t1", "t2"]);
+});
+
+test("dayTasks: the recording heard today, heard earlier, switched off, expired", () => {
+  const ls = VDAY();
+  const path = (list, day) => ids(C.dayTasks(ls, day || DAYX, 0, {}, VMEDIA(list)));
+  // heard on this day (the device's date), the lesson not done: it stays, still before the star
+  const heardToday = [{ lesson_id: "v1", heard_at: at(DAYX) }];
+  eq(path(heardToday), ["t1", "t2", "v1"]);
+  const ts = C.dayTasks(ls, DAYX, 0, {}, VMEDIA(heardToday));
+  assert.strictEqual(ts[2].voice, true);
+  assert.strictEqual(C.finIndex(ts), 3);
+  // the same recording seen on the next day: old work like any other
+  eq(path(heardToday, "2026-12-10"), ["t1", "t2"]);
+  assert.strictEqual(C.nextOld(ls, C.dayTasks(ls, "2026-12-10", 0, {}, VMEDIA(heardToday))).id, "o1");
+  // heard on an earlier day: not on the path; the end offers it in pool order
+  eq(path([{ lesson_id: "v1", heard_at: at("2026-12-08") }]), ["t1", "t2"]);
+  // switched off: brings nothing onto the path
+  eq(path([{ lesson_id: "v1", off: true }]), ["t1", "t2"]);
+  // expired: the server leaves it out of plan_media_day, and an address that
+  // is not https is left out by the page; either way it is not there
+  eq(path([]), ["t1", "t2"]);
+  eq(path([{ lesson_id: "v1", url: "http://example.org/x.mp4" }]), ["t1", "t2"]);
+  // a lesson of the day with a recording: nothing moves
+  eq(path([{ lesson_id: "t2" }]), ["t1", "t2"]);
+  // done on an earlier day, the recording never heard: not on the path
+  const doneBefore = ls.map((l) => l.id === "v1" ? Object.assign({}, l, { steps: [done("v1a", "2026-12-08")] }) : l);
+  eq(ids(C.dayTasks(doneBefore, DAYX, 0, {}, VMEDIA([{ lesson_id: "v1" }]))), ["t1", "t2"]);
+  // a parents' lesson never; a returned old lesson stays first, before the day's own
+  const more = ls.concat([
+    L("p1", "muzika", "homework", "parent", [step("p1a", "auto", "open")]),
+    L("r1", "anglu", "lesson", "later", [step("r1a", "child", "open", { returned: true })]),
+  ]);
+  const ts2 = C.dayTasks(more, DAYX, 0, {}, VMEDIA([{ lesson_id: "p1" }, { lesson_id: "r1" }, { lesson_id: "v1" }]));
+  eq(ids(ts2), ["r1", "t1", "t2", "v1"]);
+  eq(ts2.map((t) => t.voice), [false, false, false, true]);
+  assert.strictEqual(C.finIndex(ts2), 4);
+});
+
+test("dayTasks: the end screen waits for a held lesson; it is found again on another visit", () => {
+  const ls = VDAY().map((l) => l.lane === "today" ? Object.assign({}, l, { steps: l.steps.map((s) => done(s.id, DAYX)) }) : l);
+  const media = VMEDIA([{ lesson_id: "v1" }]);
+  const ts = C.dayTasks(ls, DAYX, 0, {}, media);
+  // the day's own are done, the held lesson is the current one: no end screen yet
+  assert.strictEqual(C.currentTask(ts, {}), 2);
+  assert.strictEqual(ts[2].id, "v1");
+  // without it the end screen would come
+  assert.strictEqual(C.currentTask(C.dayTasks(ls, DAYX, 0, {}), {}), -1);
+});
+
+test("stopInfo: 🎧 before the second line of a stop whose recording is not heard, „su įrašu“ for a screen reader", () => {
+  const ls = VDAY();
+  const media = VMEDIA([{ lesson_id: "v1" }, { lesson_id: "t2" }, { lesson_id: "o1", heard_at: at(DAYX) }]);
+  const ts = C.dayTasks(ls, DAYX, 0, {}, media);
+  const info = (id, st) => plain(C.stopInfo(ts.find((t) => t.id === id) || { id, lesson: ls.find((l) => l.id === id), old: true }, st || "next", media));
+  // today's lesson with a recording too
+  eq(info("t2"), { opens: true, name: "Gamtos mokslai", sub: "t2", voice: true, label: "Gamtos mokslai, su įrašu, t2, atidaryti užduotį" });
+  eq(info("v1"), { opens: true, name: "Tikyba", sub: "Iš anksčiau · v1", voice: true, label: "Tikyba, su įrašu, Iš anksčiau · v1, atidaryti užduotį" });
+  // no recording, or heard: no mark
+  eq(info("t1").voice, false);
+  eq(info("t1").label, "Matematika, t1, atidaryti užduotį");
+  eq(info("o1").voice, false);
+  // a recording that is off is not in the page's media
+  eq(plain(C.stopInfo(ts[1], "next", VMEDIA([{ lesson_id: "t2", off: true }]))).voice, false);
+  // no media at all: as before
+  eq(plain(C.stopInfo(ts[1], "next")), { opens: true, name: "Gamtos mokslai", sub: "t2", voice: false, label: "Gamtos mokslai, t2, atidaryti užduotį" });
+  // done: no button, the mark is still there while the recording is not heard
+  eq(info("t2", "done"), { opens: false, name: "Gamtos mokslai", sub: "t2", voice: true, label: "" });
+  assert.strictEqual(C.VOICE_SIGN, "🎧");
+  assert.strictEqual(C.VOICE_MARK, "su įrašu");
+});
+
+test("no list left: the child's „Pamokos su balsu“ row and screen are gone", () => {
+  for (const name of ["voiceList", "voiceRowText", "voiceItem", "VOICE_TITLE"]) assert.strictEqual(C[name], undefined, name);
+  const src = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.js"), "utf8");
+  for (const bad of ["voiceRow", "voiceScreen", 'go("voice")', '"voice"', "dvoice", '"list"']) assert.ok(!src.includes(bad), bad);
+  // the mark on the path is there, hidden from screen readers, with its words
+  assert.ok(src.includes('sub.appendChild(hidden(el("span", "dmark-voice", C.VOICE_SIGN)));'));
+  assert.ok(src.includes('sub.appendChild(el("span", "sr-only", C.VOICE_MARK + ", "));'));
+  // the path and the dots use the recordings the child is offered
+  assert.ok(src.includes("C.dayTasks(lessons(), P.day, S.extra, S.putOff, S.media)"));
+  assert.ok(src.includes("C.stopInfo(t, st, S.media)"));
+  const css = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.css"), "utf8");
+  assert.ok(!css.includes("dvoice"));
+});
+
+test("mock: today's lesson and two old ones with recordings; the unheard old one is on the path", () => {
   const now = Date.parse("2026-12-09T09:00:00Z");
   for (const who of ["h", "l"]) {
     const d = C.mockDay(who, DAYX, "1", now);
     const m = C.mockMedia(d.lessons, "1", DAYX);
     eq(m.media.map((x) => [x.lesson_id, x.off, !!x.heard_at]), [[who + "3", false, false], [who + "6", false, false], [who + "7", false, true]]);
     const lane = (id) => C.laneOf(d.lessons.find((l) => l.id === id));
+    assert.strictEqual(lane(who + "3"), "today");
     assert.strictEqual(lane(who + "6"), "later");
     assert.strictEqual(lane(who + "7"), "later");
     assert.strictEqual(m.media[2].heard_at, "2026-12-08T15:30:00Z");
     // made up: the mock's own clip, nothing from outside
     assert.ok(m.media.every((x) => x.url === C.MOCK_MEDIA_FILE));
-    // the old ones are not on the day's path: the list is how the child finds them
-    const onPath = C.dayTasks(d.lessons, DAYX, 0).map((t) => t.id);
-    assert.ok(!onPath.includes(who + "6") && !onPath.includes(who + "7"));
-    assert.strictEqual(C.voiceRowText(m), "Pamokos su balsu · 2 naujos");
-    eq(C.voiceList(m).map((x) => x.id), ["m-" + who + "3", "m-" + who + "6", "m-" + who + "7"]);
+    // the unheard old one stands after the day's own, before the star; the heard one is old work
+    const media = C.mediaByLesson(m);
+    const ts = C.dayTasks(d.lessons, DAYX, 0, {}, media);
+    eq(ids(ts), [who + "1", who + "2", who + "3", who + "4", who + "5", who + "6"]);
+    assert.strictEqual(C.finIndex(ts), 6);
+    eq(ts.map((t) => C.stopInfo(t, "next", media).voice), [false, false, true, false, false, true]);
+    assert.strictEqual(C.nextOld(d.lessons, ts).id, who + "9");
   }
-  // mock=back: the nature lesson's is off and not listed; the parents still see it
+  // mock=back: the nature lesson's is off: no mark there, the old one still on the path
   const b = C.mockDay("h", DAYX, "back", now);
-  const mb = C.mockMedia(b.lessons, "back", DAYX);
-  eq(C.voiceList(mb).map((x) => x.id), ["m-h6", "m-h7"]);
-  assert.strictEqual(C.voiceRowText(mb), "Pamokos su balsu · 1 nauja");
-  eq(Object.keys(C.mediaAllByLesson(mb)), ["h3", "h6", "h7"]);
+  const mb = C.mediaByLesson(C.mockMedia(b.lessons, "back", DAYX));
+  eq(Object.keys(mb), ["h6", "h7"]);
+  const tb = C.dayTasks(b.lessons, DAYX, 0, {}, mb);
+  assert.ok(ids(tb).includes("h6"));
+  assert.strictEqual(C.stopInfo(tb.find((t) => t.id === "h3"), "next", mb).voice, false);
+  eq(Object.keys(C.mediaAllByLesson(C.mockMedia(b.lessons, "back", DAYX))), ["h3", "h6", "h7"]);
   eq(plain(C.mockMedia([], "1", DAYX)), { media: [] });
 });
 

@@ -58,7 +58,7 @@
     lastAt: 0,        // when the last read succeeded
     seq: 0,           // goes up with every saved tick
     pending: 0,       // ticks on their way
-    screen: P.mock === "stars" ? "stars" : "plan", // plan | task | stars | voice („Pamokos su balsu“)
+    screen: P.mock === "stars" ? "stars" : "plan", // plan | task | stars
     back: "plan",     // where „Atgal“ on the stars screen goes
     cur: null,        // the id of the task on screen
     opened: {},       // task id -> its main link was opened on this visit
@@ -83,7 +83,7 @@
     heardSent: {},    // recording id -> plan_media_heard sent on this visit
     heardAt: {},      // recording id -> when the server said it was heard
     player: null,     // {id, where, taskId, entry, node, video, failed}: the one player on screen;
-                      // where: "task" (a task screen), "list" (the child's „Pamokos su balsu“), "parents"
+                      // where: "task" (a task screen), "parents"
     mediaOpen: {},    // recording id -> „Tekstas“ unfolded in the parents' view
     mediaMsg: null,   // {id, text, kind}: the notice under a recording's line after „Išjungti“ / „Įjungti“
   };
@@ -339,7 +339,9 @@
 
   function stars() { return S.data ? C.starsOf(S.data) : null; }
   function lessons() { return S.data ? S.data.lessons || [] : []; }
-  function tasks() { return C.dayTasks(lessons(), P.day, S.extra, S.putOff); }
+  // the day's tasks; a lesson with a recording not heard is on the path
+  // (S.media: off recordings are not in it; brief UNIFY-4-recording-in-lesson)
+  function tasks() { return C.dayTasks(lessons(), P.day, S.extra, S.putOff, S.media); }
 
   function findTask(id) {
     var hit = null;
@@ -425,8 +427,9 @@
     var list = el("ol", "dpath");
     list.setAttribute("aria-label", "Dienos kelias");
     list.appendChild(pathSvg(ts.length + 1));
-    // the day's star stands after the returned tasks and the day's own; the
-    // old tasks (taken, done today, put off) come after it
+    // the day's star stands after the returned tasks, the day's own and the
+    // old lessons held by their recording; the old tasks (taken, done today,
+    // put off) come after it
     var finAt = C.finIndex(ts);
     function finStop() {
       var fin = el("li", "dstop fin" + (finAt % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
@@ -441,7 +444,7 @@
       if (i === finAt) list.appendChild(finStop());
       var row = i < finAt ? i : i + 1; // the row on the path, the day's star counted
       var st = states[i];
-      var info = C.stopInfo(t, st);
+      var info = C.stopInfo(t, st, S.media);
       var li = el("li", "dstop " + st + (row % 2 ? " odd" : ""));
       // a stop whose task is not done is one button (ring and label) that
       // opens that task: any order, the path's order is only the suggestion
@@ -462,14 +465,20 @@
       hit.appendChild(ring);
       var lab = el("span", "dlab");
       lab.appendChild(el("b", null, info.name));
-      lab.appendChild(el("i", null, info.sub));
+      var sub = el("i");
+      if (info.voice) {
+        // 🎧 before the second line; a screen reader hears „su įrašu“ there
+        sub.appendChild(hidden(el("span", "dmark-voice", C.VOICE_SIGN)));
+        sub.appendChild(el("span", "sr-only", C.VOICE_MARK + ", "));
+      }
+      sub.appendChild(document.createTextNode(info.sub));
+      lab.appendChild(sub);
       if (st === "done") lab.appendChild(el("span", "sr-only", ", padaryta"));
       hit.appendChild(lab);
       list.appendChild(li);
     });
     if (finAt >= ts.length) list.appendChild(finStop());
     box.appendChild(list);
-    voiceRow(box);
 
     var first = !states.some(function (s) { return s === "done" || s === "skip"; });
     var acts = el("div", "dacts");
@@ -515,7 +524,6 @@
       box.appendChild(rest);
     }
     box.appendChild(oldRowEl());
-    voiceRow(box);
     var nx = C.nextOld(lessons(), ts);
     if (nx) {
       var acts = el("div", "dacts");
@@ -681,8 +689,8 @@
   // ---- a lesson with voice: „Klausyk“ and the player (decision #15) ----
   //
   // The button stands under the title of every task screen of a lesson that
-  // has a recording, and on every item of the child's list „Pamokos su balsu“
-  // (brief VOICE-7). Its press opens a <video> with the browser's own controls
+  // has a recording (the child's list of VOICE-7 is gone: a lesson with a
+  // recording not heard is on the path, brief UNIFY-4). Its press opens a <video> with the browser's own controls
   // in the page and starts it. On the child's screens the end of the
   // recording calls plan_media_heard once. The parents' view plays a
   // recording with the same player, but its player has no "ended" listener at
@@ -708,12 +716,11 @@
   }
 
   // Is the player's place still on screen? A task's player on its own task
-  // screen, the list's on the list; the parents' one is checked in
+  // screen; the parents' one is checked in
   // renderParents (it stays while the view is open and its row is there).
   function playerShown(p) {
     if (S.panelOpen || !S.data) return false;
     if (p.where === "task") return S.screen === "task" && S.cur === p.taskId;
-    if (p.where === "list") return S.screen === "voice";
     return false;
   }
 
@@ -740,7 +747,7 @@
     }).catch(function () { delete S.heardSent[id]; });
   }
 
-  // `where`: "task", "list" or "parents" (PlanCore.endOf says what its end does).
+  // `where`: "task" or "parents" (PlanCore.endOf says what its end does).
   function makePlayer(entry, where, taskId) {
     var parents = where === "parents";
     var box = el("div", parents ? "dplayer pplayer" : "dplayer");
@@ -778,7 +785,7 @@
     }
   }
 
-  // The child's press („Klausyk“ on a task screen or in the list): a new
+  // The child's press („Klausyk“ on a task screen): a new
   // player, put on the screen and started by this same press. A second press
   // on an open player starts it again from the beginning.
   function onListen(entry, where, taskId) {
@@ -808,54 +815,6 @@
     if (!p) return;
     if (p.failed) stage.appendChild(el("p", "msg calm", C.MEDIA_FAILED));
     else stage.appendChild(p.node); // the same element each time, so it keeps playing
-  }
-
-  // ---- „Pamokos su balsu“: every recording of the day, wherever its lesson
-  // is (brief VOICE-7) ----
-
-  // The quiet row on the day's plan and on the end screen; none without a
-  // recording that is on, or when plan_media_day failed.
-  function voiceRow(box) {
-    var text = C.voiceRowText(S.mediaRows);
-    if (!text) return;
-    var b = el("button", "qskip dvoice-row");
-    b.type = "button";
-    b.appendChild(hidden(el("span", "dvoice-sign", "🎧")));
-    b.appendChild(document.createTextNode(text));
-    b.addEventListener("click", function () { go("voice"); });
-    box.appendChild(b);
-  }
-
-  // The list: one item a recording that is on, the ones not heard first.
-  // Listening here changes nothing of the day.
-  function voiceScreen(box) {
-    var list = C.voiceList(S.mediaRows);
-    var p = S.player && S.player.where === "list" ? S.player : null;
-    // a newer answer must not take away what plays
-    if (p && !list.some(function (m) { return m.id === p.id; })) list.push(p.entry);
-    var head = el("div", "dhead");
-    head.appendChild(sticker(C.characterSticker(P.who, "hello"), "big"));
-    head.appendChild(el("h1", "qtitle", C.VOICE_TITLE));
-    box.appendChild(head);
-    var ul = el("ul", "dvoices");
-    list.forEach(function (m) {
-      var it = C.voiceItem(m, lessons());
-      var li = el("li", "dvoice");
-      li.appendChild(el("p", "dvoice-title", it.title));
-      var b = el("button", "dbtn listen" + (it.heard ? " heard" : ""), it.text);
-      b.type = "button";
-      b.addEventListener("click", function () { onListen(mediaEntry(it.id) || m, "list"); });
-      li.appendChild(b);
-      if (p && p.id === it.id) li.appendChild(p.failed ? el("p", "msg calm", C.MEDIA_FAILED) : p.node);
-      ul.appendChild(li);
-    });
-    box.appendChild(ul);
-    var acts = el("div", "dacts");
-    var back = el("button", "dbtn sec", "Atgal");
-    back.type = "button";
-    back.addEventListener("click", function () { go("plan", null); });
-    acts.appendChild(back);
-    box.appendChild(acts);
   }
 
   // The parents' „▶ Klausyti“ (on or off alike): a player under that row,
@@ -971,7 +930,7 @@
     var acts = el("div", "dacts");
     var b = el("button", "dbtn", "Atgal");
     b.type = "button";
-    b.addEventListener("click", function () { go(S.back === "task" && S.cur ? "task" : S.back === "voice" ? "voice" : "plan"); });
+    b.addEventListener("click", function () { go(S.back === "task" && S.cur ? "task" : "plan"); });
     acts.appendChild(b);
     box.appendChild(acts);
     var credit = el("p", "credit");
@@ -989,8 +948,8 @@
   function renderDay() {
     var box = $("day");
     box.textContent = "";
-    // leaving a task or the list (or opening another task, or the parents'
-    // view) stops the child's player
+    // leaving a task (or opening another task, or the parents' view) stops
+    // the child's player
     if (S.player && S.player.where !== "parents" && !playerShown(S.player)) stopPlayer();
     document.body.classList.toggle("on-task", S.screen === "task" && !S.panelOpen);
     // the parents' view shows none of the child's screens; S.screen and S.cur
@@ -1003,10 +962,6 @@
       return;
     }
     var ts = tasks();
-    if (S.screen === "voice") {
-      if (C.voiceList(S.mediaRows).length || (S.player && S.player.where === "list")) { voiceScreen(box); return; }
-      S.screen = "plan"; // nothing to list (any more): the day's plan
-    }
     if (S.screen === "task" && S.cur) {
       var t = findTask(S.cur);
       if (t) { taskScreen(box, t); return; }
@@ -1649,7 +1604,7 @@
   $("state-retry").addEventListener("click", function () { S.offline = false; render(); load(); });
   $("dots").addEventListener("click", function () { go("plan", null); });
   $("star-btn").addEventListener("click", function () {
-    if (S.screen === "stars") { go(S.back === "task" && S.cur ? "task" : S.back === "voice" ? "voice" : "plan"); return; }
+    if (S.screen === "stars") { go(S.back === "task" && S.cur ? "task" : "plan"); return; }
     S.back = S.screen;
     go("stars");
   });
