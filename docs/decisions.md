@@ -582,3 +582,26 @@ This replaces the advisor's earlier "at most three a night". Both rules go
 into the nightly task's instructions and into code: brief
 `VOICE-6-whole-content` (school-sync). The three recordings of the first run
 stay as they are until the operator says otherwise.
+
+## #16 — The trainer becomes part of the plan page: the link and the four plan page fixes · 2026-12-15 · decided by operator (design by advisor)
+
+The operator asked for one system and named four faults of the plan page
+(plan `UNIFY-0-trainer-into-plan`). On 2026-12-15 he gave the merge word for
+every part built so far, and with it accepted the advisor's two proposals:
+
+- A finished trainer set marks its plan stop done at once (a trigger on
+  `results`); a trainer stop has no „Padariau“.
+- Every task screen has a way back to the day; „Padariau“ / „Įkėliau“ is
+  always there, quiet until a link was opened; „Ne šiandien“ is a small link.
+- Today's work earns the day. No old task is put on the day's path; after
+  today's work the end screen offers old work, and each old lesson finished
+  earns 5 stars more (`plan_day`'s `c_old`, the only place it is set).
+  Catching up on old lessons is therefore the child's choice; the parents'
+  view shows what waits. To be watched for a week.
+- A recording is played in its own lesson; the child's list „Pamokos su
+  balsu“ is gone. An old lesson with a recording not heard stands on the path
+  before the day's star until it is done; the nightly queue takes today's
+  lessons first.
+
+Not decided: one look and one door for the trainer (steps 2–3 of the plan),
+the rewards, the old pages, a parent's override for a trainer stop.
