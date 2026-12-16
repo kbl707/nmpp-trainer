@@ -191,3 +191,7 @@ Write the line, commit, push, then report done.
 - 2026-12-16 22:34 UTC · advisor · school-sync (Mac) · on the operator's yes: PRs #21 (VOICE-8) and #22 (DAY-1, the fixed day) merged and installed; 327 of 328 tests (the known date-dependent one fails); installed copy identical to master, both launchd jobs loaded; no plan run with the new code yet; nightly voice task's instructions unchanged · 2428511
 
 - 2026-12-16 22:40 UTC · advisor · GitHub Pages · on the operator's yes: PRs #28 (TRAIN-1) and #27 (DAY-2) merged; #28 published, #27's publish failed twice on GitHub's side ("no artifacts", then "multiple artifacts" on the re-run); published by the run of this commit · 6175527
+
+- 2026-12-16 22:42 UTC · advisor · GitHub Pages · correction to the 22:40 line: the run of that commit failed too ("no artifacts"); a run started by hand published 49847e2, live check passed · run 49923539549
+
+- 2026-12-16 23:13 UTC · advisor · school-sync (Mac) · on the operator's yes: PR #23 (CHECK-1, our own content checked by models of two other makers) merged and installed; 346 of 347 tests (the known date-dependent one fails); installed copy identical to master, both launchd jobs loaded; no real call to either maker yet, waits for the operator's OpenAI key; explanations with voice still off · e1eadf5
