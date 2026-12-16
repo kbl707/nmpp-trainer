@@ -58,7 +58,8 @@
     lastAt: 0,        // when the last read succeeded
     seq: 0,           // goes up with every saved tick
     pending: 0,       // ticks on their way
-    screen: P.mock === "stars" ? "stars" : "plan", // plan | task | stars
+    screen: P.mock === "stars" ? "stars" : "plan", // plan | path | task | stars; path: the day's path
+                      // even when nothing is left (from the end screen's „Grįžti į dieną“)
     back: "plan",     // where „Atgal“ on the stars screen goes
     cur: null,        // the id of the task on screen
     opened: {},       // task id -> its main link was opened on this visit
@@ -78,7 +79,7 @@
     // lessons with voice (plan_media_day; kept apart from the day, so a failed
     // call changes nothing else)
     mediaRows: [],    // every recording of the day, off ones too (PlanCore.mediaList)
-    media: {},        // lesson id -> the recording the child is offered (PlanCore.mediaByLesson)
+    media: {},        // lesson id -> [the recordings the child is offered] (PlanCore.mediaByLesson)
     mediaLoading: false,
     heardSent: {},    // recording id -> plan_media_heard sent on this visit
     heardAt: {},      // recording id -> when the server said it was heard
@@ -339,9 +340,8 @@
 
   function stars() { return S.data ? C.starsOf(S.data) : null; }
   function lessons() { return S.data ? S.data.lessons || [] : []; }
-  // the day's tasks; a lesson with a recording not heard is on the path
-  // (S.media: off recordings are not in it; brief UNIFY-4-recording-in-lesson)
-  function tasks() { return C.dayTasks(lessons(), P.day, S.extra, S.putOff, S.media); }
+  // the day's tasks; a recording puts no lesson on the path (brief DAY-2-page)
+  function tasks() { return C.dayTasks(lessons(), P.day, S.extra, S.putOff); }
 
   function findTask(id) {
     var hit = null;
@@ -427,9 +427,8 @@
     var list = el("ol", "dpath");
     list.setAttribute("aria-label", "Dienos kelias");
     list.appendChild(pathSvg(ts.length + 1));
-    // the day's star stands after the returned tasks, the day's own and the
-    // old lessons held by their recording; the old tasks (taken, done today,
-    // put off) come after it
+    // the day's star stands after the returned tasks and the day's own; the
+    // old tasks (taken, done today, put off) come after it
     var finAt = C.finIndex(ts);
     function finStop() {
       var fin = el("li", "dstop fin" + (finAt % 2 ? " odd" : "") + (stars() && stars().passed ? " got" : ""));
@@ -482,9 +481,10 @@
 
     var first = !states.some(function (s) { return s === "done" || s === "skip"; });
     var acts = el("div", "dacts");
-    var b = el("button", "dbtn", first ? "Pradėti" : "Toliau");
+    var b = el("button", "dbtn", first && cur >= 0 ? "Pradėti" : "Toliau");
     b.type = "button";
-    b.addEventListener("click", function () { go("task", ts[cur].id); });
+    // nothing left (the path seen from the end screen): „Toliau“ leads back there
+    b.addEventListener("click", function () { if (cur >= 0) go("task", ts[cur].id); else go("plan", null); });
     acts.appendChild(b);
     box.appendChild(acts);
   }
@@ -525,6 +525,13 @@
     }
     box.appendChild(oldRowEl());
     var nx = C.nextOld(lessons(), ts);
+    // no old task to offer and none put off: say why, in the button's place
+    var why = C.endLine(nx, skipped.length, C.notRefreshedToday(S.data.updated_at, new Date(), P.day));
+    if (why) {
+      var calm = el("div", "dacts");
+      calm.appendChild(el("p", "dend", why));
+      box.appendChild(calm);
+    }
     if (nx) {
       var acts = el("div", "dacts");
       var b = el("button", "dbtn");
@@ -544,6 +551,13 @@
       acts.appendChild(b);
       box.appendChild(acts);
     }
+    // a quiet way back to the day's path (brief DAY-2-page)
+    var more = el("div", "dmore");
+    var back = el("button", "qskip", C.BACK_TO_DAY);
+    back.type = "button";
+    back.addEventListener("click", function () { go("path", null); });
+    more.appendChild(back);
+    box.appendChild(more);
   }
 
   // ---- a task ----
@@ -688,9 +702,9 @@
 
   // ---- a lesson with voice: „Klausyk“ and the player (decision #15) ----
   //
-  // The button stands under the title of every task screen of a lesson that
-  // has a recording (the child's list of VOICE-7 is gone: a lesson with a
-  // recording not heard is on the path, brief UNIFY-4). Its press opens a <video> with the browser's own controls
+  // The buttons stand under the title of every task screen of a lesson that
+  // has a recording (the child's list of VOICE-7 is gone; the builder chooses
+  // the day such a lesson stands on, brief DAY-2-page). Its press opens a <video> with the browser's own controls
   // in the page and starts it. On the child's screens the end of the
   // recording calls plan_media_heard once. The parents' view plays a
   // recording with the same player, but its player has no "ended" listener at
@@ -801,16 +815,23 @@
     startPlayer(p, entry.id);
   }
 
+  // One button per recording of the lesson the child is offered: „▶ Naujos
+  // temos paaiškinimas“ for an intro, „▶ Klausyk pamoką“ for a narration, the
+  // intro first (PlanCore.mediaByLesson, listenViews); one player under them.
   function listenPart(stage, task) {
-    var lv = C.listenView(C.mediaFor(S.media, task.lesson));
+    var entries = (C.mediaFor(S.media, task.lesson) || []).slice();
     var p = S.player && S.player.where === "task" && S.player.taskId === task.id ? S.player : null;
-    if (!lv && p) lv = C.listenView(p.entry); // a newer answer must not take away what plays
-    if (!lv) return;
-    var b = el("button", "dbtn listen" + (lv.heard ? " heard" : ""), lv.text);
-    b.type = "button";
-    b.addEventListener("click", function () { onListen(mediaEntry(lv.id) || (p && p.entry), "task", task.id); });
+    // a newer answer must not take away what plays
+    if (p && !entries.some(function (e) { return e.id === p.id; })) entries.push(p.entry);
+    var views = C.listenViews(entries);
+    if (!views.length) return;
     var row = el("div", "dlisten");
-    row.appendChild(b);
+    views.forEach(function (lv, i) {
+      var b = el("button", "dbtn listen" + (lv.heard ? " heard" : ""), lv.text);
+      b.type = "button";
+      b.addEventListener("click", function () { onListen(mediaEntry(lv.id) || entries[i], "task", task.id); });
+      row.appendChild(b);
+    });
     stage.appendChild(row);
     if (!p) return;
     if (p.failed) stage.appendChild(el("p", "msg calm", C.MEDIA_FAILED));
@@ -967,7 +988,7 @@
       if (t) { taskScreen(box, t); return; }
       S.screen = "plan";
     }
-    if (C.currentTask(ts, S.skipped) < 0) endScreen(box, ts);
+    if (C.currentTask(ts, S.skipped) < 0 && S.screen !== "path") endScreen(box, ts);
     else planScreen(box, ts);
   }
 
@@ -1052,6 +1073,12 @@
     var lessons = S.data.lessons;
 
     $("parents-title").textContent = C.parentsTitle(P.who, P.day, today);
+    // today's plan not refreshed this morning: one calm line (the child's
+    // screens say nothing; the 36-hour notice stays as it is)
+    var fresh = $("parents-fresh");
+    var notFresh = C.notRefreshedToday(S.data.updated_at, new Date(), P.day);
+    fresh.hidden = !notFresh;
+    fresh.textContent = notFresh ? C.NOT_REFRESHED_PARENTS : "";
     ["h", "l"].forEach(function (w) {
       $("switch-" + w).setAttribute("aria-pressed", w === P.who ? "true" : "false");
     });
@@ -1218,6 +1245,8 @@
       box.appendChild(el("p", "pmedia-text", v.narration || "—"));
       if (v.reason) box.appendChild(el("p", "pmedia-reason", v.reason));
     }
+    // an explanation of a new topic: ours, not the teacher's (under the reason)
+    if (v.own) box.appendChild(el("p", "pmedia-own", v.own));
     var mm = S.mediaMsg && S.mediaMsg.id === entry.id ? S.mediaMsg : null;
     if (mm) {
       var n = el("p", "msg" + (mm.kind ? " " + mm.kind : ""), mm.text);

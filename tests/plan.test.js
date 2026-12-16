@@ -299,7 +299,7 @@ const done = (id, iso, extra) => step(id, "child", "ticked", Object.assign({ tic
 const ids = (tasks) => tasks.map((t) => t.id);
 
 test("readParams: the new mock screens", () => {
-  for (const m of ["later", "free", "returned", "end", "done", "stars"]) assert.strictEqual(C.readParams("?mock=" + m, DAYX).mock, m);
+  for (const m of ["later", "free", "returned", "end", "done", "stars", "yesterday"]) assert.strictEqual(C.readParams("?mock=" + m, DAYX).mock, m);
   assert.strictEqual(C.readParams("?mock=other", DAYX).mock, null);
   assert.strictEqual(C.readParams("?sound=1", DAYX).sound, true);
 });
@@ -1104,17 +1104,17 @@ const orderPool = () => [
   L("own", "gamta", "lesson", "today", [step("o7", "child", "open")]),
 ];
 
-test("order: the in-order list is maths", () => {
-  eq(C.IN_ORDER_SUBJECTS, ["matematika"]);
-});
-
-test("order: later maths lessons lead the pool in server order, the rest as before", () => {
+test("order: missed maths lessons no longer lead the old work; the approved ranks stay (brief DAY-2-page)", () => {
+  assert.strictEqual(C.IN_ORDER_SUBJECTS, undefined);
   const ls = orderPool();
-  eq(C.oldPool(ls).map((l) => l.id), ["m62", "m72", "hDue", "hNone", "edu", "lt"]);
-  eq(ls.map(C.oldRank), [2, 0, -1, 1, 1, -1, 3]);
-  // the server's order holds inside the rank: 72 sent first leads
+  // dated hand-ins, undated hand-ins and Eduka, then Lithuanian, maths, English in the server's order, then the rest
+  eq(C.oldPool(ls).map((l) => l.id), ["hDue", "hNone", "edu", "lt", "m62", "m72"]);
+  eq(ls.map(C.oldRank), [2, 0, 2, 1, 1, 2, 3]);
+  // the server's order holds inside a rank: 72 sent first comes first
   const swapped = [ls[5], ls[0], ls[1], ls[2], ls[3], ls[4]];
-  eq(C.oldPool(swapped).map((l) => l.id), ["m72", "m62", "hDue", "hNone", "edu", "lt"]);
+  eq(C.oldPool(swapped).map((l) => l.id), ["hDue", "hNone", "edu", "m72", "lt", "m62"]);
+  // a `later` maths lesson is rank 2 like a `today` one
+  assert.strictEqual(C.oldRank(L("mt", "matematika", "lesson", "today", [])), 2);
 });
 
 test("order: a maths hand-in and a maths Eduka card keep their ranks", () => {
@@ -1124,42 +1124,41 @@ test("order: a maths hand-in and a maths Eduka card keep their ranks", () => {
     L("mHandStep", "matematika", "test", "later", [step("e3", "auto", "open", { kind: "hand_in" })]),
     L("m62", "matematika", "lesson", "later", [step("e4", "child", "open")]),
   ];
-  eq(ls.map(C.oldRank), [1, 0, 1, -1]);
-  eq(C.oldPool(ls).map((l) => l.id), ["m62", "mHandDue", "mEdu", "mHandStep"]);
-  // a maths lesson that is not `later` is not ranked first
-  assert.strictEqual(C.oldRank(L("mt", "matematika", "lesson", "today", [])), 2);
+  eq(ls.map(C.oldRank), [1, 0, 1, 2]);
+  eq(C.oldPool(ls).map((l) => l.id), ["mHandDue", "mEdu", "mHandStep", "m62"]);
+  // two dated hand-ins: the most recent date first
+  const two = [L("a", "anglu", "test", "later", [step("a1", "auto", "open", { kind: "hand_in" })], HI("2026-11-20")),
+    L("b", "anglu", "test", "later", [step("b1", "auto", "open", { kind: "hand_in" })], HI("2026-12-01"))];
+  eq(C.oldPool(two).map((l) => l.id), ["b", "a"]);
 });
 
-test("order: the day's old task is the first maths lesson, one press gives the second", () => {
+test("order: the end screen offers the pool in that order, one press at a time", () => {
   const ls = orderPool();
   const ts0 = C.dayTasks(ls, DAYX, 0);
   eq(ids(ts0), ["own"]);
-  assert.strictEqual(C.nextOld(ls, ts0).id, "m62");
+  assert.strictEqual(C.nextOld(ls, ts0).id, "hDue");
   const ts = C.dayTasks(ls, DAYX, 1);
-  eq(ids(ts), ["own", "m62"]);
-  assert.strictEqual(C.nextOld(ls, ts).id, "m72");
+  eq(ids(ts), ["own", "hDue"]);
+  assert.strictEqual(C.nextOld(ls, ts).id, "hNone");
   const ts1 = C.dayTasks(ls, DAYX, 2);
-  eq(ids(ts1), ["own", "m62", "m72"]);
-  assert.strictEqual(C.nextOld(ls, ts1).id, "hDue");
+  eq(ids(ts1), ["own", "hDue", "hNone"]);
+  assert.strictEqual(C.nextOld(ls, ts1).id, "edu");
 });
 
-test("order: a put-off maths lesson keeps its place, the button gives the next", () => {
+test("order: a put-off task keeps its place, the button gives the next", () => {
   const ls = orderPool();
-  const S = { extra: 0, putOff: { m62: true } };
+  const S = { extra: 0, putOff: { hDue: true } };
   const tasks = () => C.dayTasks(ls, DAYX, S.extra, S.putOff);
-  eq(ids(tasks()), ["own", "m62"]);
+  eq(ids(tasks()), ["own", "hDue"]);
   const ts = tasks();
-  assert.strictEqual(C.nextOld(ls, ts).id, "m72");
+  assert.strictEqual(C.nextOld(ls, ts).id, "hNone");
   S.extra = C.extraAfterPress(S.extra, ts);
-  eq(ids(tasks()), ["own", "m62", "m72"]);
-  eq(plain(C.taskStates(tasks(), { m62: true })), ["now", "skip", "next"]);
-  assert.strictEqual(C.nextOld(ls, tasks()).id, "hDue");
+  eq(ids(tasks()), ["own", "hDue", "hNone"]);
+  eq(plain(C.taskStates(tasks(), { hDue: true })), ["now", "skip", "next"]);
+  assert.strictEqual(C.nextOld(ls, tasks()).id, "edu");
 });
 
-test("order: a pool with no later maths lesson is ordered exactly as before", () => {
-  const ls = orderPool().filter((l) => l.id !== "m62" && l.id !== "m72");
-  eq(C.oldPool(ls).map((l) => l.id), ["hDue", "hNone", "edu", "lt"]);
-  eq(ls.map(C.oldRank), [2, 0, 1, 1, 3]);
+test("order: the mock's pool", () => {
   eq(C.oldPool(pday()).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
 });
 
@@ -1393,12 +1392,12 @@ test("media: a lesson with an entry shows the button, one without does not", () 
   ];
   const media = C.mediaByLesson(MEDIA());
   const ts = C.dayTasks(lessons, DAYX, 0);
-  const lv = (t) => plain(C.listenView(C.mediaFor(media, t.lesson)));
-  eq(lv(ts[0]), { id: "m1", url: MEDIA().media[0].url, text: "▶ Klausyk pamoką", heard: false });
-  assert.strictEqual(lv(ts[1]), null);
+  const lv = (t) => plain(C.listenViews(C.mediaFor(media, t.lesson)));
+  eq(lv(ts[0]), [{ id: "m1", url: MEDIA().media[0].url, text: "▶ Klausyk pamoką", heard: false }]);
+  eq(lv(ts[1]), []);
   // the button is there whatever the step: the same after the lesson is done
   const doneLesson = L("a", "gamta", "lesson", "today", [step("a1", "child", "ticked")]);
-  assert.ok(C.listenView(C.mediaFor(media, doneLesson)));
+  assert.strictEqual(C.listenViews(C.mediaFor(media, doneLesson)).length, 1);
   // the lesson's id as a number or a string finds it the same way
   assert.ok(C.mediaFor(C.mediaByLesson(MEDIA({ lesson_id: 7 })), { id: 7 }));
 });
@@ -1411,11 +1410,11 @@ test("media: a failed or refused plan_media_day is an empty list and leaves the 
     const media = C.mediaByLesson(res);
     eq(media, {}, JSON.stringify(res));
     const ts = C.dayTasks(day.lessons, DAYX, 0);
-    ts.forEach((t) => assert.strictEqual(C.listenView(C.mediaFor(media, t.lesson)), null));
+    ts.forEach((t) => eq(C.listenViews(C.mediaFor(media, t.lesson)), []));
   }
   // with or without recordings, the day, its tasks and their screens are the same
   const withMedia = C.mediaByLesson(C.mockMedia(day.lessons));
-  eq(Object.keys(withMedia), ["h3", "h6", "h7"]);
+  eq(Object.keys(withMedia), ["h1", "h3", "h6", "h7"]);
   assert.strictEqual(JSON.stringify(day), before);
   const ts = C.dayTasks(day.lessons, DAYX, 0);
   eq(ts.map((t) => C.taskView(t, DAYX, false)), plain(C.dayTasks(JSON.parse(before).lessons, DAYX, 0).map((t) => C.taskView(t, DAYX, false))));
@@ -1427,26 +1426,45 @@ test("media: a failed or refused plan_media_day is an empty list and leaves the 
   assert.strictEqual(C.mediaUrl("other.mp4"), null);
 });
 
-test("media: one entry a lesson, a narration before an intro", () => {
-  const res = { media: [
-    MEDIA({ id: "i", kind: "intro" }).media[0],
-    MEDIA({ id: "n", kind: "narration" }).media[0],
-    MEDIA({ id: "n2", kind: "narration" }).media[0],
-  ] };
-  assert.strictEqual(C.mediaByLesson(res).a.id, "n");
-  assert.strictEqual(C.mediaByLesson({ media: [MEDIA({ id: "i", kind: "intro" }).media[0]] }).a.id, "i");
+test("media: every recording of a lesson the child is offered, the intros first (brief DAY-2-page)", () => {
+  const rec = (id, kind) => MEDIA({ id, kind }).media[0];
+  const by = (list) => C.mediaByLesson({ media: list }).a.map((e) => e.id);
+  eq(by([rec("i", "intro"), rec("n", "narration"), rec("n2", "narration")]), ["i", "n", "n2"]);
+  eq(by([rec("n", "narration"), rec("i", "intro")]), ["i", "n"]);
+  eq(by([rec("n", "narration"), rec("i", "intro"), rec("i2", "intro")]), ["i", "i2", "n"]);
+  eq(by([rec("i", "intro")]), ["i"]);
+  // an unknown kind reads as a narration
+  eq(by([rec("x", "weird"), rec("i", "intro")]), ["i", "x"]);
+});
+
+test("media: an intro's button says „Naujos temos paaiškinimas“, a narration's „Klausyk pamoką“; both shown, the intro first", () => {
+  const list = { media: [MEDIA({ id: "n", kind: "narration" }).media[0], MEDIA({ id: "i", kind: "intro" }).media[0]] };
+  const views = plain(C.listenViews(C.mediaFor(C.mediaByLesson(list), { id: "a" })));
+  eq(views.map((v) => [v.id, v.text]), [["i", "▶ Naujos temos paaiškinimas"], ["n", "▶ Klausyk pamoką"]]);
+  assert.strictEqual(C.LISTEN_INTRO, "▶ Naujos temos paaiškinimas");
+  assert.strictEqual(C.LISTEN, "▶ Klausyk pamoką");
+  // heard to the end: either reads „✓ Išklausyta · klausyti dar kartą“
+  const heard = C.mediaHeard(C.mediaByLesson(list), "i", "2026-12-09T16:40:00Z");
+  eq(plain(C.listenViews(heard.a)).map((v) => [v.id, v.text, v.heard]),
+    [["i", C.LISTEN_AGAIN, true], ["n", "▶ Klausyk pamoką", false]]);
+  // one of them off: only the other one
+  const oneOff = { media: [MEDIA({ id: "n", kind: "narration" }).media[0], MEDIA({ id: "i", kind: "intro", off: true }).media[0]] };
+  eq(plain(C.listenViews(C.mediaFor(C.mediaByLesson(oneOff), { id: "a" }))).map((v) => v.text), ["▶ Klausyk pamoką"]);
+  // nothing, one entry or a list
+  eq(C.listenViews(null), []);
+  eq(plain(C.listenViews(MEDIA({ kind: "intro" }).media[0])).map((v) => v.text), ["▶ Naujos temos paaiškinimas"]);
 });
 
 test("media: the end of the recording calls plan_media_heard once and only once", () => {
   const media = C.mediaByLesson(MEDIA());
-  const entry = media.a;
+  const entry = media.a[0];
   const sent = {};
   let calls = 0;
   const ended = () => { if (C.heardToSend(entry, sent)) calls++; };
   ended(); ended(); ended(); // played to the end three times on this visit
   assert.strictEqual(calls, 1);
   // a recording the server already counts as heard is never sent again
-  const heard = C.mediaByLesson(MEDIA({ heard_at: "2026-12-09T16:40:00Z" })).a;
+  const heard = C.mediaByLesson(MEDIA({ heard_at: "2026-12-09T16:40:00Z" })).a[0];
   assert.strictEqual(C.heardToSend(heard, {}), false);
   assert.strictEqual(C.heardToSend(null, {}), false);
 });
@@ -1454,32 +1472,52 @@ test("media: the end of the recording calls plan_media_heard once and only once"
 test("media: the heard state changes the button's text", () => {
   const media = C.mediaByLesson(MEDIA());
   const lesson = { id: "a" };
-  assert.strictEqual(C.listenView(C.mediaFor(media, lesson)).text, "▶ Klausyk pamoką");
+  assert.strictEqual(C.listenViews(C.mediaFor(media, lesson))[0].text, "▶ Klausyk pamoką");
   const after = C.mediaHeard(media, "m1", "2026-12-09T16:40:00Z");
-  const lv = C.listenView(C.mediaFor(after, lesson));
+  const lv = C.listenViews(C.mediaFor(after, lesson))[0];
   assert.strictEqual(lv.text, "✓ Išklausyta · klausyti dar kartą");
   assert.strictEqual(lv.heard, true);
   // the old map is not changed, and a second answer keeps the first time
-  assert.strictEqual(media.a.heard_at, null);
-  assert.strictEqual(C.mediaHeard(after, "m1", "2026-12-09T18:00:00Z").a.heard_at, "2026-12-09T16:40:00Z");
+  assert.strictEqual(media.a[0].heard_at, null);
+  assert.strictEqual(C.mediaHeard(after, "m1", "2026-12-09T18:00:00Z").a[0].heard_at, "2026-12-09T16:40:00Z");
+  // a list (the page's mediaRows) and a single entry work the same
+  assert.strictEqual(C.mediaHeard(C.mediaList(MEDIA()), "m1", "2026-12-09T16:40:00Z")[0].heard_at, "2026-12-09T16:40:00Z");
+  assert.strictEqual(C.mediaHeard({ x: C.mediaList(MEDIA())[0] }, "m1", "2026-12-09T16:40:00Z").x.heard_at, "2026-12-09T16:40:00Z");
   // from the server: heard_at set reads the same
-  assert.strictEqual(C.listenText(C.mediaByLesson(MEDIA({ heard_at: "2026-12-08T10:00:00Z" })).a), C.LISTEN_AGAIN);
+  assert.strictEqual(C.listenText(C.mediaByLesson(MEDIA({ heard_at: "2026-12-08T10:00:00Z" })).a[0]), C.LISTEN_AGAIN);
 });
 
 test("media: the parents' line in both states", () => {
-  const not = C.mediaByLesson(MEDIA()).a;
+  const not = C.mediaByLesson(MEDIA()).a[0];
   assert.strictEqual(C.heardLine(not), "Pamoka su balsu: dar neišklausyta");
   const t = new Date(2026, 11, 9, 18, 5).toISOString(); // device clock
-  const yes = C.mediaByLesson(MEDIA({ heard_at: t })).a;
+  const yes = C.mediaByLesson(MEDIA({ heard_at: t })).a[0];
   assert.strictEqual(C.heardLine(yes), "Pamoka su balsu: išklausyta gruodžio 9 d. 18:05");
-  assert.strictEqual(C.heardLine(C.mediaByLesson(MEDIA({ heard_at: "not a time" })).a), "Pamoka su balsu: dar neišklausyta");
+  assert.strictEqual(C.heardLine(C.mediaByLesson(MEDIA({ heard_at: "not a time" })).a[0]), "Pamoka su balsu: dar neišklausyta");
 });
 
 test("media: the „Tekstas“ toggle shows the narration and under it the reason", () => {
-  const e = C.mediaByLesson(MEDIA()).a;
-  eq(C.mediaParentView(e, false), { id: "m1", line: "Pamoka su balsu: dar neišklausyta", toggle: "Tekstas", open: false, narration: "", reason: "" });
-  eq(C.mediaParentView(e, true), { id: "m1", line: "Pamoka su balsu: dar neišklausyta", toggle: "Tekstas", open: true, narration: "Ką girdi vaikas.", reason: "Kodėl padaryta." });
+  const e = C.mediaByLesson(MEDIA()).a[0];
+  eq(C.mediaParentView(e, false), { id: "m1", line: "Pamoka su balsu: dar neišklausyta", toggle: "Tekstas", open: false, narration: "", reason: "", own: "" });
+  eq(C.mediaParentView(e, true), { id: "m1", line: "Pamoka su balsu: dar neišklausyta", toggle: "Tekstas", open: true, narration: "Ką girdi vaikas.", reason: "Kodėl padaryta.", own: "" });
   assert.strictEqual(C.mediaParentView(null, true), null);
+});
+
+test("media: the parents' view of an intro says it is our explanation, not the teacher's (brief DAY-2-page)", () => {
+  const i = C.mediaList(MEDIA({ kind: "intro" }))[0];
+  eq(C.mediaParentView(i, true), { id: "m1", line: "Pamoka su balsu: dar neišklausyta", toggle: "Tekstas", open: true,
+    narration: "Ką girdi vaikas.", reason: "Kodėl padaryta.", own: "Mūsų paaiškinimas, ne mokytojos." });
+  // closed „Tekstas“: the line is still there
+  assert.strictEqual(C.mediaParentView(i, false).own, "Mūsų paaiškinimas, ne mokytojos.");
+  assert.strictEqual(C.INTRO_OWN, "Mūsų paaiškinimas, ne mokytojos.");
+  // on or off alike; a narration never
+  assert.strictEqual(C.mediaParentView(C.mediaSetOff([i], "m1", true)[0], true).own, C.INTRO_OWN);
+  assert.strictEqual(C.mediaParentView(C.mediaList(MEDIA({ kind: "narration" }))[0], true).own, "");
+  // in the page it stands after the reason
+  const src = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.js"), "utf8");
+  const a = src.indexOf('box.appendChild(el("p", "pmedia-reason", v.reason));');
+  const b = src.indexOf('if (v.own) box.appendChild(el("p", "pmedia-own", v.own));');
+  assert.ok(a > 0 && b > a);
 });
 
 test("media: the parents' line goes on the lesson's first row, or a row of its own", () => {
@@ -1502,11 +1540,17 @@ test("mockDay: the mock has one lesson with voice, its clip next to the page, an
     const media = C.mediaByLesson(C.mockMedia(d.lessons));
     const ts = C.dayTasks(d.lessons, DAYX, 0);
     const withVoice = ts.filter((t) => C.mediaFor(media, t.lesson));
-    eq(withVoice.map((t) => t.id), [who + "3"]);
-    assert.strictEqual(C.mediaFor(media, withVoice[0].lesson).url, "mock-media.mp4");
+    eq(withVoice.map((t) => t.id), [who + "1", who + "3"]);
+    assert.ok(C.mediaFor(media, withVoice[1].lesson).every((e) => e.url === "mock-media.mp4"));
+    // the maths lesson has an intro and a narration: both buttons, the intro first
+    eq(plain(C.listenViews(C.mediaFor(media, withVoice[0].lesson))).map((v) => v.text),
+      ["▶ Naujos temos paaiškinimas", "▶ Klausyk pamoką"]);
     const g = C.approvalGroups(d.lessons, DAYX);
     const order = g.ticked.concat(g.today, g.earlier).map((r) => r.id);
-    eq(Object.values(plain(C.mediaPlaces(d.lessons, order, media).rows)), [who + "3"]);
+    eq(Object.values(plain(C.mediaPlaces(d.lessons, order, media).rows)), [who + "1", who + "3"]);
+    // the parents see the intro's own line
+    const all = C.mediaAllByLesson(C.mockMedia(d.lessons));
+    eq(all[who + "1"].map((e) => [e.kind, C.mediaParentView(e, false).own]), [["narration", ""], ["intro", C.INTRO_OWN]]);
   }
   assert.ok(fs.statSync(path.join(__dirname, "..", "planas", C.MOCK_MEDIA_FILE)).size < 20000);
   eq(plain(C.mockMedia([])), { media: [] });
@@ -1519,20 +1563,20 @@ test("media off: the child is not offered a recording that is off, and takes the
   // one recording, off: no „Klausyk“
   const one = C.mediaByLesson(MEDIA({ off: true }));
   eq(one, {});
-  assert.strictEqual(C.listenView(C.mediaFor(one, lesson)), null);
-  // two recordings, the first (the narration) off: the intro is offered
+  eq(C.listenViews(C.mediaFor(one, lesson)), []);
+  // two recordings, the first (the narration) off: the intro is offered alone
   const two = { media: [MEDIA({ id: "n", kind: "narration", off: true }).media[0], MEDIA({ id: "i", kind: "intro" }).media[0]] };
-  assert.strictEqual(C.listenView(C.mediaFor(C.mediaByLesson(two), lesson)).id, "i");
-  // both on: the narration, as before; only `off: true` is off
+  eq(plain(C.listenViews(C.mediaFor(C.mediaByLesson(two), lesson))).map((v) => v.id), ["i"]);
+  // both on: both, the intro first (brief DAY-2-page); only `off: true` is off
   const both = { media: [MEDIA({ id: "n", kind: "narration", off: false }).media[0], MEDIA({ id: "i", kind: "intro" }).media[0]] };
-  assert.strictEqual(C.mediaByLesson(both).a.id, "n");
-  assert.strictEqual(C.mediaByLesson(MEDIA({ off: "true" })).a.id, "m1");
+  eq(C.mediaByLesson(both).a.map((e) => e.id), ["i", "n"]);
+  assert.strictEqual(C.mediaByLesson(MEDIA({ off: "true" })).a[0].id, "m1");
   // after the switch the same list gives the other answer, and the old list is not changed
   const list = C.mediaList(MEDIA());
   const offList = C.mediaSetOff(list, "m1", true);
   eq(C.mediaByLesson(offList), {});
   assert.strictEqual(list[0].off, false);
-  assert.strictEqual(C.mediaByLesson(C.mediaSetOff(offList, "m1", false)).a.id, "m1");
+  assert.strictEqual(C.mediaByLesson(C.mediaSetOff(offList, "m1", false)).a[0].id, "m1");
   // the day's tasks do not change with the switch
   const day = C.mockDay("h", DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
   const before = JSON.stringify(day);
@@ -1561,7 +1605,7 @@ test("media off: the parents' line and button in both states", () => {
   eq(C.mediaSwitch(off), { id: "m1", off: true, text: "Įjungti", to: false });
   assert.strictEqual(C.heardLine(off), "Pamoka su balsu: išjungta");
   // „Tekstas“ and the reason work the same on or off
-  eq(C.mediaParentView(off, true), { id: "m1", line: "Pamoka su balsu: išjungta", toggle: "Tekstas", open: true, narration: "Ką girdi vaikas.", reason: "Kodėl padaryta." });
+  eq(C.mediaParentView(off, true), { id: "m1", line: "Pamoka su balsu: išjungta", toggle: "Tekstas", open: true, narration: "Ką girdi vaikas.", reason: "Kodėl padaryta.", own: "" });
   // a heard recording that is off reads off; switched on, it reads heard again
   const t = new Date(2026, 11, 9, 18, 5).toISOString();
   const heardOff = C.mediaList(MEDIA({ heard_at: t, off: true }))[0];
@@ -1583,7 +1627,8 @@ test("mock: plan_media_set answers in memory, and mock=back starts with the reco
   const now = Date.parse("2026-12-09T09:00:00Z");
   const d = C.mockDay("h", DAYX, "1", now);
   const m = C.mockMedia(d.lessons, "1");
-  assert.strictEqual(m.media[0].off, false);
+  const h3 = (r) => r.media.find((x) => x.id === "m-h3");
+  assert.strictEqual(h3(m).off, false);
   const offs = {};
   eq(plain(C.mockMediaSet(m, offs, { p_token: "mock", p_media: "m-h3", p_off: true })), { ok: true, off: true });
   eq(plain(offs), { "m-h3": true });
@@ -1594,9 +1639,9 @@ test("mock: plan_media_set answers in memory, and mock=back starts with the reco
   // mock=back: the same recording, off from the start; the child is not offered it
   const b = C.mockDay("h", DAYX, "back", now);
   const mb = C.mockMedia(b.lessons, "back");
-  assert.strictEqual(mb.media[0].off, true);
-  eq(Object.keys(C.mediaByLesson(mb)), ["h6", "h7"]);
-  eq(Object.keys(C.mediaAllByLesson(mb)), ["h3", "h6", "h7"]);
+  assert.strictEqual(h3(mb).off, true);
+  eq(Object.keys(C.mediaByLesson(mb)), ["h1", "h6", "h7"]);
+  eq(Object.keys(C.mediaAllByLesson(mb)), ["h1", "h3", "h6", "h7"]);
 });
 
 // ---- VOICE-7 (the parents' part) ----
@@ -1656,99 +1701,45 @@ const VDAY = () => [
   L("o2", "daile", "lesson", "later", [step("o2a", "child", "open")]),      // old, without
 ];
 
-test("dayTasks: an old lesson with a recording not heard is on the path, before the day's star, with no old place", () => {
+test("dayTasks: a recording puts no old lesson on the path; it is old work like any other (brief DAY-2-page)", () => {
   const ls = VDAY();
+  assert.strictEqual(C.voiceHeld, undefined);
+  assert.strictEqual(C.oldPlace, undefined);
+  // not heard, heard today, heard earlier, off: the same path, no old task
+  for (const list of [[{ lesson_id: "v1" }], [{ lesson_id: "v1", heard_at: at(DAYX) }], [{ lesson_id: "v1", heard_at: at("2026-12-08") }],
+    [{ lesson_id: "v1", off: true }], []]) {
+    const media = VMEDIA(list);
+    const ts = C.dayTasks(ls, DAYX, 0, {}, media); // a fifth argument changes nothing
+    eq(ids(ts), ["t1", "t2"], JSON.stringify(list));
+    assert.ok(ts.every((t) => !("voice" in t)));
+    assert.strictEqual(C.finIndex(ts), 2);
+    // the end screen comes once the day's own are done, whatever the recording
+    const done2 = ls.map((l) => l.lane === "today" ? Object.assign({}, l, { steps: l.steps.map((x) => done(x.id, DAYX)) }) : l);
+    assert.strictEqual(C.currentTask(C.dayTasks(done2, DAYX, 0, {}, media), {}), -1);
+  }
+  // the end screen offers it in pool order (Lithuanian first, then the rest in the server's order)
   const media = VMEDIA([{ lesson_id: "v1" }]);
-  let ts = C.dayTasks(ls, DAYX, 0, {}, media);
-  eq(ids(ts), ["t1", "t2", "v1"]);
-  eq(ts.map((t) => [t.old, t.returned, t.voice]), [[false, false, false], [false, false, false], [true, false, true]]);
-  // the „+10 ⭐“ stop stands after it
-  assert.strictEqual(C.finIndex(ts), 3);
-  // it keeps its „Iš anksčiau“ mark
-  assert.strictEqual(C.stopInfo(ts[2], "next", media).sub, "Iš anksčiau · v1");
-  // it is not offered at the end, and takes none of the old places
+  let ts = C.dayTasks(ls, DAYX, 0, {});
   assert.strictEqual(C.nextOld(ls, ts).id, "o1");
   assert.strictEqual(C.extraAfterPress(0, ts), 1);
-  ts = C.dayTasks(ls, DAYX, C.extraAfterPress(0, ts), {}, media);
-  eq(ids(ts), ["t1", "t2", "v1", "o1"]);
-  assert.strictEqual(C.finIndex(ts), 3); // the taken one after the star
+  ts = C.dayTasks(ls, DAYX, 2, {});
+  eq(ids(ts), ["t1", "t2", "o1", "v1"]);
+  eq(ts.map((t) => [t.old, t.returned]), [[false, false], [false, false], [true, false], [true, false]]);
+  assert.strictEqual(C.finIndex(ts), 2); // after the day's star, like any old task
+  // its stop carries 🎧 while it is not heard, and „Iš anksčiau“
+  eq(plain(C.stopInfo(ts[3], "next", media)), { opens: true, name: "Tikyba", sub: "Iš anksčiau · v1", voice: true,
+    label: "Tikyba, su įrašu, Iš anksčiau · v1, atidaryti užduotį" });
   assert.strictEqual(C.nextOld(ls, ts).id, "o2");
-  ts = C.dayTasks(ls, DAYX, C.extraAfterPress(C.extraAfterPress(0, C.dayTasks(ls, DAYX, 0, {}, media)), ts), {}, media);
-  eq(ids(ts), ["t1", "t2", "v1", "o1", "o2"]);
-  assert.strictEqual(C.nextOld(ls, ts), null);
-  // without media (plan_media_day not answered yet, or failed): old work as before
-  eq(ids(C.dayTasks(ls, DAYX, 0, {})), ["t1", "t2"]);
-  eq(ids(C.dayTasks(ls, DAYX, 0, {}, {})), ["t1", "t2"]);
-  assert.strictEqual(C.nextOld(ls, C.dayTasks(ls, DAYX, 0, {})).id, "o1");
-});
-
-test("dayTasks: the old place an old task took stays when the recording's lesson is done today", () => {
-  const media = VMEDIA([{ lesson_id: "v1" }]);
-  let ls = VDAY();
-  // one press: o1 taken; then v1 done today without hearing it, and o1 done too
-  const ts0 = C.dayTasks(ls, DAYX, 0, {}, media);
-  const extra = C.extraAfterPress(0, ts0);
-  ls = ls.map((l) => l.id === "v1" ? Object.assign({}, l, { steps: [done("v1a", DAYX)] }) : l);
-  let ts = C.dayTasks(ls, DAYX, extra, {}, media);
-  eq(ids(ts), ["t1", "t2", "v1", "o1"]);
-  eq(ts.map((t) => t.voice), [false, false, true, false]);
+  // the builder put it on the day (lane today): it is the day's own, with its recording
+  const own = ls.map((l) => l.id === "v1" ? Object.assign({}, l, { lane: "today" }) : l);
+  ts = C.dayTasks(own, DAYX, 0, {});
+  eq(ids(ts), ["t1", "t2", "v1"]);
   assert.strictEqual(C.finIndex(ts), 3);
-  ls = ls.map((l) => l.id === "o1" ? Object.assign({}, l, { steps: [done("o1a", DAYX)] }) : l);
-  ts = C.dayTasks(ls, DAYX, extra, {}, media);
-  eq(ids(ts), ["t1", "t2", "v1", "o1"]);
-  assert.strictEqual(C.finIndex(ts), 3);
-  // the end screen's next press adds o2
-  ts = C.dayTasks(ls, DAYX, C.extraAfterPress(extra, ts), {}, media);
-  eq(ids(ts), ["t1", "t2", "v1", "o1", "o2"]);
-  // on a later day the lesson done on DAYX is not on that day's path
-  eq(ids(C.dayTasks(ls, "2026-12-10", 0, {}, media)), ["t1", "t2"]);
-});
-
-test("dayTasks: the recording heard today, heard earlier, switched off, expired", () => {
-  const ls = VDAY();
-  const path = (list, day) => ids(C.dayTasks(ls, day || DAYX, 0, {}, VMEDIA(list)));
-  // heard on this day (the device's date), the lesson not done: it stays, still before the star
-  const heardToday = [{ lesson_id: "v1", heard_at: at(DAYX) }];
-  eq(path(heardToday), ["t1", "t2", "v1"]);
-  const ts = C.dayTasks(ls, DAYX, 0, {}, VMEDIA(heardToday));
-  assert.strictEqual(ts[2].voice, true);
-  assert.strictEqual(C.finIndex(ts), 3);
-  // the same recording seen on the next day: old work like any other
-  eq(path(heardToday, "2026-12-10"), ["t1", "t2"]);
-  assert.strictEqual(C.nextOld(ls, C.dayTasks(ls, "2026-12-10", 0, {}, VMEDIA(heardToday))).id, "o1");
-  // heard on an earlier day: not on the path; the end offers it in pool order
-  eq(path([{ lesson_id: "v1", heard_at: at("2026-12-08") }]), ["t1", "t2"]);
-  // switched off: brings nothing onto the path
-  eq(path([{ lesson_id: "v1", off: true }]), ["t1", "t2"]);
-  // expired: the server leaves it out of plan_media_day, and an address that
-  // is not https is left out by the page; either way it is not there
-  eq(path([]), ["t1", "t2"]);
-  eq(path([{ lesson_id: "v1", url: "http://example.org/x.mp4" }]), ["t1", "t2"]);
-  // a lesson of the day with a recording: nothing moves
-  eq(path([{ lesson_id: "t2" }]), ["t1", "t2"]);
-  // done on an earlier day, the recording never heard: not on the path
-  const doneBefore = ls.map((l) => l.id === "v1" ? Object.assign({}, l, { steps: [done("v1a", "2026-12-08")] }) : l);
-  eq(ids(C.dayTasks(doneBefore, DAYX, 0, {}, VMEDIA([{ lesson_id: "v1" }]))), ["t1", "t2"]);
-  // a parents' lesson never; a returned old lesson stays first, before the day's own
-  const more = ls.concat([
-    L("p1", "muzika", "homework", "parent", [step("p1a", "auto", "open")]),
-    L("r1", "anglu", "lesson", "later", [step("r1a", "child", "open", { returned: true })]),
-  ]);
-  const ts2 = C.dayTasks(more, DAYX, 0, {}, VMEDIA([{ lesson_id: "p1" }, { lesson_id: "r1" }, { lesson_id: "v1" }]));
-  eq(ids(ts2), ["r1", "t1", "t2", "v1"]);
-  eq(ts2.map((t) => t.voice), [false, false, false, true]);
-  assert.strictEqual(C.finIndex(ts2), 4);
-});
-
-test("dayTasks: the end screen waits for a held lesson; it is found again on another visit", () => {
-  const ls = VDAY().map((l) => l.lane === "today" ? Object.assign({}, l, { steps: l.steps.map((s) => done(s.id, DAYX)) }) : l);
-  const media = VMEDIA([{ lesson_id: "v1" }]);
-  const ts = C.dayTasks(ls, DAYX, 0, {}, media);
-  // the day's own are done, the held lesson is the current one: no end screen yet
-  assert.strictEqual(C.currentTask(ts, {}), 2);
-  assert.strictEqual(ts[2].id, "v1");
-  // without it the end screen would come
-  assert.strictEqual(C.currentTask(C.dayTasks(ls, DAYX, 0, {}), {}), -1);
+  eq(plain(C.listenViews(C.mediaFor(media, ts[2].lesson))).map((v) => v.text), ["▶ Klausyk pamoką"]);
+  // the page no longer passes the recordings to dayTasks
+  const src = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.js"), "utf8");
+  assert.ok(src.includes("C.dayTasks(lessons(), P.day, S.extra, S.putOff)"));
+  assert.ok(!src.includes("S.putOff, S.media"));
 });
 
 test("stopInfo: 🎧 before the second line of a stop whose recording is not heard, „su įrašu“ for a screen reader", () => {
@@ -1780,43 +1771,56 @@ test("no list left: the child's „Pamokos su balsu“ row and screen are gone",
   // the mark on the path is there, hidden from screen readers, with its words
   assert.ok(src.includes('sub.appendChild(hidden(el("span", "dmark-voice", C.VOICE_SIGN)));'));
   assert.ok(src.includes('sub.appendChild(el("span", "sr-only", C.VOICE_MARK + ", "));'));
-  // the path and the dots use the recordings the child is offered
-  assert.ok(src.includes("C.dayTasks(lessons(), P.day, S.extra, S.putOff, S.media)"));
+  // the path's marks use the recordings the child is offered
   assert.ok(src.includes("C.stopInfo(t, st, S.media)"));
   const css = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.css"), "utf8");
   assert.ok(!css.includes("dvoice"));
 });
 
-test("mock: today's lesson and two old ones with recordings; the unheard old one is on the path", () => {
+test("mock: an intro and a narration on the maths lesson, a narration on nature and on two old ones; none on the path because of it", () => {
   const now = Date.parse("2026-12-09T09:00:00Z");
   for (const who of ["h", "l"]) {
     const d = C.mockDay(who, DAYX, "1", now);
     const m = C.mockMedia(d.lessons, "1", DAYX);
-    eq(m.media.map((x) => [x.lesson_id, x.off, !!x.heard_at]), [[who + "3", false, false], [who + "6", false, false], [who + "7", false, true]]);
+    eq(m.media.map((x) => [x.lesson_id, x.kind, x.off, !!x.heard_at]), [
+      [who + "1", "intro", false, false], [who + "1", "narration", false, false], [who + "3", "narration", false, false],
+      [who + "6", "narration", false, false], [who + "7", "narration", false, true]]);
+    eq(m.media.map((x) => x.id), ["i-" + who + "1", "m-" + who + "1", "m-" + who + "3", "m-" + who + "6", "m-" + who + "7"]);
     const lane = (id) => C.laneOf(d.lessons.find((l) => l.id === id));
+    assert.strictEqual(lane(who + "1"), "today");
     assert.strictEqual(lane(who + "3"), "today");
     assert.strictEqual(lane(who + "6"), "later");
     assert.strictEqual(lane(who + "7"), "later");
-    assert.strictEqual(m.media[2].heard_at, "2026-12-08T15:30:00Z");
+    assert.strictEqual(m.media[4].heard_at, "2026-12-08T15:30:00Z");
     // made up: the mock's own clip, nothing from outside
     assert.ok(m.media.every((x) => x.url === C.MOCK_MEDIA_FILE));
-    // the unheard old one stands after the day's own, before the star; the heard one is old work
+    // the day's own only; the old ones wait in the pool
     const media = C.mediaByLesson(m);
-    const ts = C.dayTasks(d.lessons, DAYX, 0, {}, media);
-    eq(ids(ts), [who + "1", who + "2", who + "3", who + "4", who + "5", who + "6"]);
-    assert.strictEqual(C.finIndex(ts), 6);
-    eq(ts.map((t) => C.stopInfo(t, "next", media).voice), [false, false, true, false, false, true]);
+    const ts = C.dayTasks(d.lessons, DAYX, 0, {});
+    eq(ids(ts), [who + "1", who + "2", who + "3", who + "4", who + "5"]);
+    assert.strictEqual(C.finIndex(ts), 5);
+    eq(ts.map((t) => C.stopInfo(t, "next", media).voice), [true, false, true, false, false]);
     assert.strictEqual(C.nextOld(d.lessons, ts).id, who + "9");
   }
-  // mock=back: the nature lesson's is off: no mark there, the old one still on the path
+  // mock=back: the nature lesson's is off: no mark there
   const b = C.mockDay("h", DAYX, "back", now);
   const mb = C.mediaByLesson(C.mockMedia(b.lessons, "back", DAYX));
-  eq(Object.keys(mb), ["h6", "h7"]);
-  const tb = C.dayTasks(b.lessons, DAYX, 0, {}, mb);
-  assert.ok(ids(tb).includes("h6"));
+  eq(Object.keys(mb), ["h1", "h6", "h7"]);
+  const tb = C.dayTasks(b.lessons, DAYX, 0, {});
+  assert.ok(!ids(tb).includes("h6"));
   assert.strictEqual(C.stopInfo(tb.find((t) => t.id === "h3"), "next", mb).voice, false);
-  eq(Object.keys(C.mediaAllByLesson(C.mockMedia(b.lessons, "back", DAYX))), ["h3", "h6", "h7"]);
+  eq(Object.keys(C.mediaAllByLesson(C.mockMedia(b.lessons, "back", DAYX))), ["h1", "h3", "h6", "h7"]);
   eq(plain(C.mockMedia([], "1", DAYX)), { media: [] });
+});
+
+test("stopInfo: 🎧 while any recording of the lesson is not heard", () => {
+  const l = { id: "a", subject: "matematika", title: "x" };
+  const t = { id: "a", lesson: l, old: false };
+  const rec = (id, kind, heard) => MEDIA({ id, kind, heard_at: heard ? "2026-12-09T10:00:00Z" : null }).media[0];
+  const v = (list) => C.stopInfo(t, "next", C.mediaByLesson({ media: list })).voice;
+  assert.strictEqual(v([rec("i", "intro", true), rec("n", "narration", false)]), true);
+  assert.strictEqual(v([rec("i", "intro", false), rec("n", "narration", true)]), true);
+  assert.strictEqual(v([rec("i", "intro", true), rec("n", "narration", true)]), false);
 });
 
 // ---- a finished set marks its plan stop (brief UNIFY-1-trainer-link) ----
@@ -2040,5 +2044,95 @@ test("taskView: the mock day holds a lesson with two links, a hand-in, an Eduka 
       const x = C.taskView(t, DAYX, false);
       assert.ok((x.main && x.main.act === "done") || (x.second && x.second.act === "done"), t.id);
     }
+  }
+});
+
+// ---- the plan page follows the fixed day (brief DAY-2-page) ----
+
+const local = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi || 0); // the device's clock
+
+test("notRefreshedToday: today's plan, from 08:00, last refreshed on an earlier date", () => {
+  const eve = local(2026, 12, 8, 20).toISOString();
+  const morning = local(2026, 12, 9, 6, 30).toISOString();
+  // from 08:00 on the viewed day that is today: an evening build is not today's refresh
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 8, 0), "2026-12-09"), true);
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 13, 0), "2026-12-09"), true);
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 23, 59).getTime(), "2026-12-09"), true); // milliseconds too
+  // before 08:00: nothing yet
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 7, 59), "2026-12-09"), false);
+  // refreshed this morning
+  assert.strictEqual(C.notRefreshedToday(morning, local(2026, 12, 9, 9, 0), "2026-12-09"), false);
+  // another viewed day (yesterday's or tomorrow's plan): never
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 9, 0), "2026-12-08"), false);
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 9, 0), "2026-12-10"), false);
+  assert.strictEqual(C.notRefreshedToday(eve, local(2026, 12, 9, 9, 0)), false);
+  // much older: still true (the 36-hour notice is the other line)
+  assert.strictEqual(C.notRefreshedToday(local(2026, 12, 6, 20).toISOString(), local(2026, 12, 9, 9, 0), "2026-12-09"), true);
+  // nothing known
+  for (const bad of [null, undefined, "", "not a time"]) {
+    assert.strictEqual(C.notRefreshedToday(bad, local(2026, 12, 9, 9, 0), "2026-12-09"), false, String(bad));
+  }
+  assert.strictEqual(C.notRefreshedToday(eve, NaN, "2026-12-09"), false);
+  assert.strictEqual(C.NOT_REFRESHED_PARENTS, "Planas šiandien dar neatnaujintas, rodoma vakar sudaryta diena.");
+});
+
+test("endLine: why there is no old task to offer, in the button's place", () => {
+  assert.strictEqual(C.endLine(null, 0, false), "Daugiau užduočių šiandien nėra. Gali ilsėtis!");
+  assert.strictEqual(C.endLine(null, 0, true), "Planas šiandien dar neatnaujintas. Papildomos užduotys atsiras vėliau.");
+  // an old task to offer: the button, no line
+  assert.strictEqual(C.endLine({ id: "x" }, 0, false), "");
+  assert.strictEqual(C.endLine({ id: "x" }, 0, true), "");
+  // tasks put off: their list is there, nothing is added
+  assert.strictEqual(C.endLine(null, 2, false), "");
+  assert.strictEqual(C.endLine(null, 1, true), "");
+});
+
+test("the end screen: the line when nextOld gives nothing, the way back to the path", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.js"), "utf8");
+  const body = (name) => {
+    const i = src.indexOf("function " + name + "(");
+    assert.ok(i >= 0, name);
+    return src.slice(i, src.indexOf("\n  }\n", i));
+  };
+  const end = body("endScreen");
+  assert.ok(end.includes("C.endLine(nx, skipped.length, C.notRefreshedToday(S.data.updated_at, new Date(), P.day))"));
+  assert.ok(end.includes('el("p", "dend", why)'));
+  // „Grįžti į dieną“: a quiet link to the day's path
+  assert.strictEqual(C.BACK_TO_DAY, "Grįžti į dieną");
+  assert.ok(end.includes('el("button", "qskip", C.BACK_TO_DAY)'));
+  assert.ok(end.includes('go("path", null)'));
+  // the path is drawn even when nothing is left, and its button leads back to the end
+  assert.ok(body("renderDay").includes('if (C.currentTask(ts, S.skipped) < 0 && S.screen !== "path") endScreen(box, ts);'));
+  assert.ok(body("planScreen").includes('if (cur >= 0) go("task", ts[cur].id); else go("plan", null);'));
+  // the parents' line, and nothing on the child's screens
+  assert.ok(body("renderParents").includes("C.notRefreshedToday(S.data.updated_at, new Date(), P.day)"));
+  assert.ok(body("renderParents").includes("C.NOT_REFRESHED_PARENTS"));
+  assert.ok(!body("renderNotices").includes("notRefreshedToday"));
+  assert.ok(!body("planScreen").includes("notRefreshedToday"));
+  const html = fs.readFileSync(path.join(__dirname, "..", "planas", "index.html"), "utf8");
+  assert.ok(html.includes('<p id="parents-fresh" class="msg calm" hidden></p>'));
+  // the 36-hour notice stays
+  assert.ok(body("renderNotices").includes("C.isStale(S.data.updated_at, Date.now())"));
+});
+
+test("mock=yesterday: the day and the pool done, the plan built the evening before", () => {
+  const now = local(2026, 12, 9, 9, 30);
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, "2026-12-09", "yesterday", now.getTime());
+    assert.strictEqual(d.updated_at, local(2026, 12, 8, 20).toISOString());
+    const ts = C.dayTasks(d.lessons, "2026-12-09", 0, {});
+    assert.strictEqual(C.currentTask(ts, {}), -1);
+    const nx = C.nextOld(d.lessons, ts);
+    assert.strictEqual(nx, null);
+    const nr = C.notRefreshedToday(d.updated_at, now, "2026-12-09");
+    assert.strictEqual(nr, true);
+    assert.strictEqual(C.endLine(nx, 0, nr), "Planas šiandien dar neatnaujintas. Papildomos užduotys atsiras vėliau.");
+    // not stale: only the new line
+    assert.strictEqual(C.isStale(d.updated_at, now.getTime()), false);
+    // mock=done: refreshed two hours ago, the calm rest line
+    const dd = C.mockDay(who, "2026-12-09", "done", now.getTime());
+    const tsd = C.dayTasks(dd.lessons, "2026-12-09", 0, {});
+    assert.strictEqual(C.notRefreshedToday(dd.updated_at, now, "2026-12-09"), false);
+    assert.strictEqual(C.endLine(C.nextOld(dd.lessons, tsd), 0, false), "Daugiau užduočių šiandien nėra. Gali ilsėtis!");
   }
 });
