@@ -42,7 +42,14 @@
   const UNSAVED_PREFIX = `nmpp:unsaved:${LEARNER}:`;
   // Sets this device saved, so a two-subject day can offer the other one.
   const DONE_PREFIX = `nmpp:done:${LEARNER}:`;
-  const SUBJECT_LABELS = { matematika: "Matematika", lietuviu: "Lietuvių kalba", pratimai: "Pratimai" };
+  const SUBJECT_LABELS = {
+    matematika: "Matematika",
+    lietuviu: "Lietuvių kalba",
+    pratimai: "Pratimai",
+    anglu: "Anglų kalba",
+    visuomene: "Visuomeninis ugdymas",
+    gamta: "Gamtos mokslai",
+  };
   const PRAISE_WORDS = ["Puiku!", "Taip!", "Šaunu!", "Tiksliai!"];
   const SOUND_KEY = `nmpp:sound-on:${LEARNER}`;
   const BADGES = {
@@ -561,10 +568,12 @@
 
   // ---- rendering ------------------------------------------------------
 
-  function renderHintBlock(item) {
+  // `gated`: the five anti-guessing types (§7.3) keep the button hidden until
+  // the first wrong try (revealHintAfterWrong).
+  function renderHintBlock(item, gated) {
     if (!item.hint) return "";
     return `
-      <button type="button" class="hint-btn" data-action="hint">Užuomina</button>
+      <button type="button" class="hint-btn" data-action="hint"${gated ? " hidden" : ""}>Užuomina</button>
       <p class="hint-text" hidden></p>
     `;
   }
@@ -578,6 +587,14 @@
       textEl.hidden = false;
       btn.hidden = true;
     });
+  }
+
+  // After a wrong try: the hint may now be opened (unless it already is).
+  function revealHintAfterWrong(container) {
+    if (!container) return;
+    const btn = container.querySelector('[data-action="hint"]');
+    const text = container.querySelector(".hint-text");
+    if (btn && (!text || text.hidden)) btn.hidden = false;
   }
 
   function finalizeItem(item, answerValue, correct, extra) {
@@ -615,7 +632,6 @@
   // Wrong on the 4th → recorded incorrect and reported "exhausted" so the
   // caller can reveal the answer + hint instead of advancing.
 
-  const MAX_ATTEMPTS = 4;
   const THINK_LOCK_MS = 6000;
 
   // Adaptive think-lock (H only, SPEC.md §7.3): while nothing in the set
@@ -631,18 +647,51 @@
     return LEARNER === "h" && !setHasWrongFirst() ? 0 : THINK_LOCK_MS;
   }
   const RUSHED_THRESHOLD_MS = 4000;
-  // Same mechanic for both learners, different wording: on H's page
-  // this flow only ever fires for math-context items; on L's page the
-  // only reachable type is `choice` (reading comprehension), where
-  // "calculate in your notebook" doesn't fit.
-  const SCORED_RETRY_MSG =
-    LEARNER === "l" ? "Dar kartą. Paskaityk tekstą." : "Dar kartą. Skaičiuok sąsiuvinyje.";
+  // Same mechanic for both learners, different wording (NMPPGames.retryLine):
+  // H gets the maths line, L the reading line (only `choice` is reachable on
+  // her page), and the newer subjects (anglu, visuomene, gamta) a calm line.
+  function scoredRetryMsg() {
+    return window.NMPPGames.retryLine(LEARNER, session && session.taskSet && session.taskSet.subject);
+  }
+
+  // How many tries this task gets (§7.3): 4 for an item without steps, 2 for
+  // an item with steps, 2 for the similar task.
+  function attemptsFor(item) {
+    return window.NMPPGames.maxAttempts(item, session.stage === "again");
+  }
+
+  // The similar task's outcome goes inside the first item's saved answer; it
+  // adds no answer of its own, no stars and changes no count.
+  function recordAgain(answer, correct) {
+    const entry = session.answers[session.answers.length - 1];
+    const parent = session.againParent;
+    if (!entry || !parent || entry.item_id !== parent.id) return;
+    const seconds = Math.round((Date.now() - session.itemStartMs) / 1000);
+    entry.again = window.NMPPGames.againRecord(answer, correct, session.attempt, seconds);
+    persistSession();
+  }
 
   function submitScoredAttempt(item, retryMsg, evaluate) {
-    if (!session || session.submitting) return "retry";
+    if (!session || session.submitting || session.solutionShown) return "retry";
     const now = Date.now();
     session.attempt += 1;
     const { answer, correct } = evaluate();
+    if (session.stage === "again") {
+      if (correct) {
+        recordAgain(answer, true);
+        showPraiseToast(0);
+        playTick();
+        nextItem();
+        return "correct";
+      }
+      if (session.attempt >= attemptsFor(item)) {
+        recordAgain(answer, false);
+        return "exhausted";
+      }
+      retryMsg.textContent = scoredRetryMsg();
+      retryMsg.hidden = false;
+      return "retry";
+    }
     if (session.attempt === 1) {
       session.firstAnswer = answer;
       session.firstRushed = !correct && now - session.itemStartMs < RUSHED_THRESHOLD_MS;
@@ -657,12 +706,13 @@
       nextItem();
       return "correct";
     }
-    if (session.attempt >= MAX_ATTEMPTS) {
+    if (session.attempt >= attemptsFor(item)) {
       finalizeItem(item, answer, false, extra);
       return "exhausted";
     }
-    retryMsg.textContent = SCORED_RETRY_MSG;
+    retryMsg.textContent = scoredRetryMsg();
     retryMsg.hidden = false;
+    revealHintAfterWrong(retryMsg.parentElement);
     return "retry";
   }
 
@@ -709,6 +759,49 @@
     if (text) text.hidden = true;
   }
 
+  // The item is over after its last wrong try (§7.3). With steps: „Žiūrėk,
+  // kaip sprendžiama:“, the steps one under the other, the answer, and
+  // „Toliau“ opens after 6 s (both learners). Without steps: today's reveal,
+  // the answer plus `hint`, „Toliau“ at once. The similar task shows its own
+  // steps or, without them, its answer; it has no hint.
+  function showSolution(container, item, answerHtml, nextBtn) {
+    const isAgain = session.stage === "again";
+    const steps = isAgain ? item.steps : window.NMPPGames.itemSteps(item);
+    session.solutionShown = true;
+    if (!steps) {
+      container.insertAdjacentHTML("beforeend", revealBlock(answerHtml, isAgain ? null : item.hint));
+      nextBtn.disabled = false;
+      return;
+    }
+    nextBtn.insertAdjacentHTML(
+      "beforebegin",
+      `<div class="reveal reveal-steps">
+        <p class="steps-title">Žiūrėk, kaip sprendžiama:</p>
+        <ol class="steps">${steps.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ol>
+        <p class="reveal-answer">Teisingas atsakymas: <b>${answerHtml}</b></p>
+      </div>`
+    );
+    const bar = el(`<div class="think-lock" aria-hidden="true"><div class="think-lock-fill"></div></div>`);
+    nextBtn.insertAdjacentElement("afterend", bar);
+    nextBtn.disabled = true;
+    startThinkLock(bar.firstElementChild, () => {
+      if (!nextBtn.isConnected) return;
+      nextBtn.disabled = false;
+      bar.hidden = true;
+      nextBtn.focus({ preventScroll: true });
+    });
+  }
+
+  // „Toliau“ after the solution: the similar task when the item ended on its
+  // steps and has one, otherwise the next item.
+  function afterSolution(item) {
+    if (session.stage !== "again" && window.NMPPGames.againFollows(item, window.NMPPGames.itemSteps(item) ? "steps" : "answer")) {
+      renderAgain(item);
+      return;
+    }
+    nextItem();
+  }
+
   // Enter = the item's primary button, unless focus is already on a
   // button/link (native Enter clicks it) or in an input (which handles
   // Enter itself so an empty field can show its own nudge).
@@ -734,6 +827,9 @@
   }
 
   function renderCurrentItem() {
+    session.stage = "item";
+    session.againParent = null;
+    session.solutionShown = false;
     session.itemStartMs = Date.now();
     session.attempt = 0;
     session.firstAnswer = undefined;
@@ -757,6 +853,38 @@
     }
     renderer(target, item);
     attachItemSvg(target, item);
+  }
+
+  // The similar task (§7.3): rendered by the item's own renderer as an item of
+  // the same type, under „Dabar pabandyk panašią“. Its outcome is kept in the
+  // first item's answer (recordAgain); a broken one is skipped.
+  function renderAgain(parent) {
+    const again = window.NMPPGames.validAgain(parent);
+    const renderer = again && RENDERERS[again.type];
+    if (!renderer) {
+      nextItem();
+      return;
+    }
+    session.stage = "again";
+    session.againParent = parent;
+    session.solutionShown = false;
+    session.itemStartMs = Date.now();
+    session.attempt = 0;
+    session.firstAnswer = undefined;
+    session.firstRushed = false;
+    updateTopbar();
+    screenEl.innerHTML = "";
+    const card = el(`<div class="card card-again"></div>`);
+    card.appendChild(el(`<p class="again-title">Dabar pabandyk panašią</p>`));
+    screenEl.appendChild(card);
+    if (parent.passage_ref) {
+      const passage = findPassage(parent.passage_ref);
+      if (passage) card.appendChild(buildPassagePanel(passage));
+    }
+    const target = el(`<div class="question-wrap"></div>`);
+    card.appendChild(target);
+    renderer(target, again);
+    attachItemSvg(target, again);
   }
 
   // Optional `data.svg` on ANY item (SPEC.md §5.3): sanitised by svg.js and put
@@ -860,7 +988,7 @@
         <div class="choice-list"></div>
         <button type="button" class="btn" data-primary disabled>Toliau</button>
         <p class="retry-msg" hidden></p>
-        ${renderHintBlock(item)}
+        ${renderHintBlock(item, true)}
       `;
       attachSpeakToPrompt(container, item.prompt, "Ištarti klausimą");
       const list = container.querySelector(".choice-list");
@@ -885,7 +1013,7 @@
 
       nextBtn.addEventListener("click", () => {
         if (revealed) {
-          nextItem();
+          afterSolution(item);
           return;
         }
         if (selected === null) return;
@@ -900,8 +1028,7 @@
           Array.from(list.children).forEach((b) => (b.disabled = true));
           const correctText =
             item.data.options && item.answer ? item.data.options[item.answer.index] : "";
-          container.insertAdjacentHTML("beforeend", revealBlock(escapeHtml(correctText), item.hint));
-          nextBtn.disabled = false;
+          showSolution(container, item, escapeHtml(correctText), nextBtn);
         } else if (result === "retry") {
           selected = null;
           nextBtn.disabled = true;
@@ -915,12 +1042,12 @@
 
     compare(container, item) {
       container.innerHTML = `
-        <p class="prompt">${item.data.left} &nbsp;&nbsp;?&nbsp;&nbsp; ${item.data.right}</p>
+        <p class="prompt">${escapeHtml(item.data.left)} &nbsp;&nbsp;?&nbsp;&nbsp; ${escapeHtml(item.data.right)}</p>
         <div class="compare-row"></div>
         <button type="button" class="btn" data-primary disabled>Toliau</button>
         <div class="think-lock" aria-hidden="true"><div class="think-lock-fill"></div></div>
         <p class="retry-msg" hidden></p>
-        ${renderHintBlock(item)}
+        ${renderHintBlock(item, true)}
       `;
       const row = container.querySelector(".compare-row");
       const nextBtn = container.querySelector("[data-primary]");
@@ -963,7 +1090,7 @@
 
       nextBtn.addEventListener("click", () => {
         if (revealed) {
-          nextItem();
+          afterSolution(item);
           return;
         }
         if (locked || selected === null) return;
@@ -977,11 +1104,12 @@
           lockBar.hidden = true;
           retryMsg.hidden = true;
           Array.from(row.children).forEach((b) => (b.disabled = true));
-          container.insertAdjacentHTML(
-            "beforeend",
-            revealBlock(`${item.data.left} ${item.answer.sign} ${item.data.right}`, item.hint)
+          showSolution(
+            container,
+            item,
+            escapeHtml(`${item.data.left} ${item.answer.sign} ${item.data.right}`),
+            nextBtn
           );
-          nextBtn.disabled = false;
         } else if (result === "retry") {
           selected = null;
           Array.from(row.children).forEach((b) => {
@@ -1008,7 +1136,7 @@
         </div>
         <button type="button" class="btn" data-primary disabled>Toliau</button>
         <p class="retry-msg" hidden></p>
-        ${renderHintBlock(item)}
+        ${renderHintBlock(item, true)}
       `;
       const leftCol = container.querySelector('[data-side="left"]');
       const rightCol = container.querySelector('[data-side="right"]');
@@ -1080,7 +1208,7 @@
 
       checkBtn.addEventListener("click", () => {
         if (revealed) {
-          nextItem();
+          afterSolution(item);
           return;
         }
         if (pairs.length !== left.length) return;
@@ -1104,8 +1232,7 @@
           const correctText = wanted
             .map(([l, r]) => `${escapeHtml(left[l])} — ${escapeHtml(right[r])}`)
             .join(", ");
-          container.insertAdjacentHTML("beforeend", revealBlock(correctText, item.hint));
-          checkBtn.disabled = false;
+          showSolution(container, item, correctText, checkBtn);
         } else if (result === "retry") {
           pairs = [];
           pendingLeft = null;
@@ -2035,7 +2162,7 @@
       <button type="button" class="btn" data-primary disabled>Toliau</button>
       <div class="think-lock" aria-hidden="true"><div class="think-lock-fill"></div></div>
       <p class="retry-msg" hidden></p>
-      ${renderHintBlock(item)}
+      ${renderHintBlock(item, true)}
     `;
     wireHint(container, item);
     const input = container.querySelector("input");
@@ -2067,7 +2194,7 @@
     // nudges, it doesn't consume an attempt (and does nothing while locked).
     function press() {
       if (revealed) {
-        nextItem();
+        afterSolution(item);
         return;
       }
       if (locked) return;
@@ -2088,11 +2215,7 @@
         lockBar.hidden = true;
         retryMsg.hidden = true;
         input.disabled = true;
-        container.insertAdjacentHTML(
-          "beforeend",
-          revealBlock(escapeHtml(String(item.answer.value)), item.hint)
-        );
-        nextBtn.disabled = false;
+        showSolution(container, item, escapeHtml(String(item.answer.value)), nextBtn);
       } else if (result === "retry") {
         input.value = "";
         reapplyLock();
@@ -2276,8 +2399,14 @@
       persistSession();
     }
     startTimer();
+    // An item whose answer is already saved is never shown or saved again
+    // (§7.3): a reload after it ended moves on, or restarts its similar task.
+    const resume = window.NMPPGames.resumePoint(taskSet.items, session.answers, session.index);
+    session.index = resume.index;
     if (session.index >= taskSet.items.length) {
       submitSession();
+    } else if (resume.stage === "again") {
+      renderAgain(taskSet.items[session.index]);
     } else {
       renderCurrentItem();
     }

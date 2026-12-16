@@ -44,7 +44,8 @@ agent; Lithuanian UI strings are provided in the UI section.
 create table task_sets (
   id uuid primary key default gen_random_uuid(),
   scheduled_date date not null,
-  subject text not null check (subject in ('matematika','lietuviu')),
+  subject text not null check (subject in ('matematika','lietuviu','pratimai',
+                                           'anglu','visuomene','gamta')),
   title text not null,
   items jsonb not null,          -- array of task items, see §5
   phase int not null default 1,  -- 1..3 (prep phases)
@@ -66,6 +67,13 @@ create table results (
 ```
 
 Notes:
+- Subjects and their Lithuanian names (the trainer's picker and end screen,
+  both timetables `/h` `/l`): `matematika` Matematika, `lietuviu` Lietuvių
+  kalba, `pratimai` Pratimai, `anglu` Anglų kalba, `visuomene` Visuomeninis
+  ugdymas, `gamta` Gamtos mokslai. The last three since 2026-12-16 (migration
+  `2026-12-16-sets-more-subjects.sql`, brief `TRAIN-1-learn-from-mistake`).
+  `weekly_stats` has no subject; `week_status` returns the code and the
+  timetables name it.
 - `answers[].correct` is `null` for self-marked items (type `open_schema`).
 - `interrupted` matters: attention drop-off is a known issue; capture partial
   sessions (autosave answers to `localStorage`, flush on submit or on reload).
@@ -81,9 +89,19 @@ Notes:
   "prompt": "string (Lithuanian)",
   "data": { /* type-specific, below */ },
   "answer": { /* type-specific; omitted for open_schema */ },
-  "hint": "optional string shown on demand"
+  "hint": "optional string shown on demand",
+  "steps": ["optional: 1 to 5 short texts, the solution"],
+  "again": { "prompt": "…", "data": {}, "answer": {}, "steps": ["optional"] }
 }
 ```
+
+`steps` and `again` are for the five anti-guessing types only (`quick_math`,
+`number_input`, `choice`, `compare`, `match`; §7.3). `again` is a similar task
+of the same `type`: its `data` / `answer` follow the table below. Both are
+optional and escaped like a prompt; a wrong shape (not an array of 1 to 5
+non-empty texts, an `again` whose `data` / `answer` do not fit the type) is
+ignored, and the item then works as if the key were not there. An `again`'s
+own broken `steps` are dropped and its answer is shown instead.
 
 Type-specific `data` / `answer`:
 
@@ -328,8 +346,9 @@ Single-family app, no auth, but the anon key is public in the page source:
 - **One primary button per item: „Toliau“** (no separate check/next pair).
   Auto-checked items (`quick_math`, `number_input`, `choice`, `compare`,
   `match`): pressing it checks the answer. Correct → praise flash and
-  advance at once. Wrong → the anti-guessing retry flow in §7.3 (up to 4
-  attempts, no answer reveal until the 4th). It stays disabled until there
+  advance at once. Wrong → the anti-guessing retry flow in §7.3 (an item with
+  `steps`: 2 attempts, then the solution in steps and a similar task; without:
+  up to 4 attempts, no answer reveal until the 4th). It stays disabled until there
   is something to check (a typed value, a selected option, all pairs made);
   Enter on an empty numeric field shows „Įrašyk atsakymą“ and never records
   anything. Self-marked items (`open_schema`, `printable`) keep their single
@@ -353,8 +372,9 @@ Single-family app, no auth, but the anon key is public in the page source:
   (`NMPPGames.flushPending`), then calls `record_progress` (a chest it rolls
   is shown by the pending-chest path). A reload while the row is still
   unsaved reopens the retry screen; the set is never restarted over it. No red X-marks during solving; a wrong auto-checked answer follows
-  the anti-guessing retry flow (§7.3) — up to 4 attempts before the answer
-  is ever shown, then move on and record as incorrect.
+  the anti-guessing retry flow (§7.3) — 2 attempts with `steps`, otherwise up
+  to 4, before the answer is ever shown, then move on and record as
+  incorrect.
 - Responsive: must work on a tablet and a laptop.
 
 ### Lithuanian UI strings
@@ -365,10 +385,13 @@ Single-family app, no auth, but the anon key is public in the page source:
 - Retry prompt (`word_gap`/`syllable_build`, §13.4): `Pabandyk dar kartą`
 - Retry prompt (§7.3 — quick_math/number_input/choice/compare/match), H: `Dar kartą. Skaičiuok sąsiuvinyje.`
 - Retry prompt (§7.3), L — same mechanic, reading-appropriate wording (only `choice` is reachable on her page): `Dar kartą. Paskaityk tekstą.`
+- Retry prompt (§7.3) on a set of `anglu`, `visuomene` or `gamta`, either learner: `Dar kartą. Pagalvok ramiai.`
+- Worked solution (§7.3): `Žiūrėk, kaip sprendžiama:`
+- Similar task (§7.3): `Dabar pabandyk panašią`
 - Empty answer nudge: `Įrašyk atsakymą`
 - Revealed answer (§7.3): `Teisingas atsakymas: {answer}`
 - Self-mark done: `Padariau ✔`
-- Hint: `Užuomina`
+- Hint: `Užuomina` (§7.3 types: only after the first wrong try)
 - Finish screen: `Šiandien — atlikta!` / `Teisingai: {n} iš {m}`
 - Compare buttons: `<` `>` `=`
 
@@ -492,18 +515,50 @@ unchanged. Still one button, „Toliau“.
 under the button fills over that time, no countdown numbers. `choice` and
 `match` have no delay.
 
-**Up to 4 attempts.** A wrong answer stays on the item: the input is
+**Hint only after a wrong try.** On these five types the „Užuomina“ button
+(when the item has a `hint`) appears only after the first wrong try, never
+before an answer was given. This holds for every item of these types, old
+sets too.
+
+**First wrong try** (every item): the child stays on the item: the input is
 cleared / the selection or pairing is reset (the correct answer is never
 revealed early), and a retry line shows below — „Dar kartą. Skaičiuok
-sąsiuvinyje.“ on H's page, „Dar kartą. Paskaityk tekstą.“ on
-L's (only `choice` is reachable there, so the math-flavored wording
-never applies to her reading-comprehension questions; same mechanic,
-just `SCORED_RETRY_MSG` keyed off `LEARNER`). Locked types re-apply the
-6s think-lock before the next attempt can be submitted. Only after the
-4th wrong attempt does the item show
+sąsiuvinyje.“ on H's page, „Dar kartą. Paskaityk tekstą.“ on L's (only
+`choice` is reachable there), and „Dar kartą. Pagalvok ramiai.“ on a set of
+`anglu`, `visuomene` or `gamta` for either learner (`NMPPGames.retryLine`).
+Locked types re-apply the 6s think-lock before the next attempt can be
+submitted.
+
+**An item with `steps` (§5): 2 attempts, then the solution, then a similar
+task.** The second wrong try ends the item: it is recorded incorrect, and the
+item shows „Žiūrėk, kaip sprendžiama:“, the steps one under the other, then
+„Teisingas atsakymas: {the correct answer}“. „Toliau“ opens after 6 seconds
+(a thin bar fills meanwhile; both learners). When the item has a valid
+`again`, „Toliau“ then opens the similar task, headed „Dabar pabandyk
+panašią“, rendered as an item of the same type: two tries (one retry, the
+same retry line and think-lock); right → a praise flash and on; after the
+second wrong one its own `steps` (6 s, as above) or, without them, its answer
+(„Toliau“ at once), then on. The similar task shows no stars, has no hint,
+adds no answer of its own and changes no count: its outcome is kept inside the
+first item's saved answer as `again: {answer, correct, attempts, seconds}`.
+A correct second try on the item itself is 1 ⭐ and has no steps and no
+similar task.
+
+**An item without `steps`: up to 4 attempts** (old sets work unchanged). Only
+after the 4th wrong attempt does the item show
 „Teisingas atsakymas: {the correct answer}“ plus `hint` (if the item has
 one) as a one-line explanation, and „Toliau“ unlocks immediately — one more
 press just advances, it doesn't check anything further.
+
+**Reload.** The set resumes from the answers saved on the device (§4). An
+item whose answer is already saved is never shown or saved again: a reload
+after it ended moves on to the next item, or — if it ended on its steps, has
+a similar task and that has no outcome yet — restarts the similar task
+(`NMPPGames.resumePoint`). A reload in the middle of an item starts that item
+again; nothing of it was saved yet.
+
+The rules (tries, shapes, the retry line, where a set resumes) are pure
+functions in `games.js`, tested in `tests/games.test.js`.
 
 **Adaptive lock (H's page only).** The 6 s lock above is the *default*.
 While nothing in the current set has gone wrong on a first attempt, a fresh
@@ -516,12 +571,15 @@ the answers already saved for the set (`correct === false` or `attempts > 1`),
 so reloading the page mid-set keeps it. L's page is unchanged: always 6 s.
 
 **Scoring.** Correct on attempt 1 → 2 ⭐ (unchanged from §7.1). Correct on
-attempts 2–4 → 1 ⭐. Never correct within 4 attempts → 0 ⭐, not shown
-(same "no harsh feedback" rule as everywhere else), and the item doesn't
-count toward `correct_count`.
+a later attempt (the 2nd with `steps`, the 2nd–4th without) → 1 ⭐. Never
+correct → 0 ⭐, not shown (same "no harsh feedback" rule as everywhere else),
+and the item doesn't count toward `correct_count`. The similar task never
+changes stars, the chest, the streak, `correct_count`, `total_autochecked`,
+`record_progress` or the stats: they read `answers[]` entries and their
+`correct` / `stars`, and the outcome is one more key inside an entry.
 
 **Recorded per item**, alongside the existing `item_id`/`answer`/`correct`/
-`seconds`/`stars` (§4/§7.1): `attempts` (1–4, how many real checks it took)
+`seconds`/`stars` (§4/§7.1): `attempts` (1–4, 1–2 with `steps`: how many real checks it took)
 and `first_answer` (the shape returned by the item's own `evaluate()` —
 e.g. `{value: 5}`, `{index: 1}`, `{pairs: [...]}` — whatever was submitted
 on attempt 1, even though `answer` itself always ends up holding the
@@ -530,7 +588,7 @@ attempt arrived under 4s after the item rendered *and* was wrong — a quiet
 signal for the weekly feedback loop, never shown to the child. (In
 practice this can only fire on `choice`/`match`, since the three locked
 types can't submit before 6s.) No schema change: these are just additional
-keys inside the existing `answers[]` jsonb.
+keys inside the existing `answers[]` jsonb, and so is `again` (above).
 
 ## 7.4 Treasure chest & avatar
 
