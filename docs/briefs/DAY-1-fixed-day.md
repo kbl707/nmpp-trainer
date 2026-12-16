@@ -124,3 +124,15 @@ the new plan by itself; its tests must stay green.
   hidden keys or names.
 - Never run the sync itself, send mail, write to the database, install, or read
   the Keychain yourself.
+
+## Corrections after the first review (2026-12-16)
+The ten-day table showed a 115-minute day for L and a pool full of autumn
+lessons. These replace the wording above:
+1. Step 5 is not unconditional: the third subject goes in when the sum with it
+   stays at or under `minutes`+`over`, or the sum before it is under
+   `minutes`−10.
+2. A dated test in maths or Lithuanian fills that subject's place in step 3.
+3. The pool takes a post by its own week. The "posted later" rule holds only
+   for subjects named in `day.late_posted` (H: English), because one teacher
+   posted a whole autumn of already learned lessons on one day.
+4. The hourly catch-up logs in to the school sites at most 4 times a day.

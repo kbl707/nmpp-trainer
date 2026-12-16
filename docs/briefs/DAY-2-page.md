@@ -25,8 +25,11 @@ of your own. The repo is public: only H and L, made-up titles in mocks.
    adds `later` lessons to the path; a recording is played in its lesson,
    wherever that is. Remove what is dead after this.
 5. **Order of old work.** Missed maths lessons no longer lead the old work
-   (maths is on the path every day): the order is by deadline, then the
-   server's order.
+   (maths is on the path every day). The rest of the order the operator
+   approved (decision #14, fourth amendment) stays: dated hand-ins, the most
+   recent date first; undated hand-ins and Eduka tasks; old lessons in
+   Lithuanian, maths and English; the other subjects. (Corrected 2026-12-16
+   after the review; the first wording dropped that order by mistake.)
 6. **An explanation of a new topic** (`plan_media.kind` `intro`): its button
    says „▶ Naujos temos paaiškinimas“, a narration keeps „▶ Klausyk pamoką“.
    In the parents' view the line of an intro says „Mūsų paaiškinimas, ne
