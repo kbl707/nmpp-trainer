@@ -248,6 +248,8 @@ body.who-l .qmeta { font-size: 18px; }
 /* under a task's buttons: „Atidaryti dar kartą“ and a hand-in's „Ne šiandien“ */
 .dmore { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; margin-top: 6px; }
 .dmore .qskip { font-size: 16px; }
+/* the end screen with no old task to offer: why, in the button's place */
+.dend { margin: 0; color: var(--muted); font-size: 19px; line-height: 1.4; }
 /* a trainer task: the stop marks itself when the set is finished */
 .qwait { margin: 12px 0 0; color: var(--soft); font-size: 17px; line-height: 1.4; }
 
@@ -298,7 +300,7 @@ body.who-l .dbtn { font-size: 21px; min-width: 300px; }
 
 /* a lesson with voice (decision #15): „Klausyk“ under the title, as large as
    the main button but quieter, and the player in the page */
-.dlisten { margin-top: 18px; }
+.dlisten { display: flex; flex-wrap: wrap; gap: 14px 18px; margin-top: 18px; }
 .dbtn.listen {
   background: var(--accent-soft);
   color: var(--accent-dark);
@@ -677,6 +679,8 @@ a.btn {
 /* „Išjungti“ / „Įjungti“ beside „Tekstas“: the same size, quieter */
 .btn.quiet { border-color: var(--muted); color: var(--muted); font-weight: 600; }
 .pmedia .msg { margin-top: 4px; }
+/* an explanation of a new topic: ours, not the teacher's */
+.pmedia-own { margin-top: 4px; font-size: 15px; color: var(--muted); }
 
 .old { margin-top: 8px; }
 .old summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }

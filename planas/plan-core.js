@@ -37,13 +37,11 @@
   var KIND_TAGS = { test: "Kontrolinis", homework: "Namų darbai", trainer: "Treniruotė", extra: "Papildomai" };
   var LINK_KINDS = ["video", "pdf", "doc", "post", "other"];
   var LANES = ["today", "later", "parent"];
-  var MAIN_SUBJECTS = ["lietuviu", "matematika", "anglu"];
-  // Subjects taught in lesson order: their missed lessons lead the old work.
-  var IN_ORDER_SUBJECTS = ["matematika"];
   var CLASSROOM_TODO = "https://classroom.google.com/a/not-turned-in/all";
   var DAY_BONUS = 10; // only for the mock and for an older server; the server's own is in plan_day
   var OLD_BONUS = 5;  // the same for the old-work bonus; the server's own is plan_day's old_bonus
   var STALE_MS = 36 * 60 * 60 * 1000;
+  var REFRESH_HOUR = 8; // from this hour on, today's plan should carry today's refresh
   var WEEK_GOAL = 5; // old tasks a week
   var NOTE_LINES = 6;
 
@@ -114,7 +112,7 @@
 
   // ---- the address ----
 
-  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "back", "end", "done", "stars"];
+  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "back", "end", "done", "stars", "yesterday"];
 
   // ?who=h|l (default h), ?date=YYYY-MM-DD (default: today), ?sound=0 (no
   // sound), ?mock=…
@@ -271,33 +269,28 @@
 
   // ---- the old-work pool ----
 
-  // -1: a `later` lesson (not a hand-in, not an Eduka task) of an in-order
-  // subject; 0: a hand-in with a date; 1: a hand-in without one, or an Eduka
-  // task; 2: Lithuanian, maths, English; 3: the rest.
-  function oldRank(lesson) {
-    var kind = taskKind(lesson);
-    if (kind === "lesson" && laneOf(lesson) === "later" && IN_ORDER_SUBJECTS.indexOf(lesson.subject) >= 0) return -1;
-    var hand = kind === "handin";
-    var h = lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
-    if (hand && h && parseDate(h.due)) return 0;
-    if (hand || lesson.source === "eduka") return 1;
-    if (MAIN_SUBJECTS.indexOf(lesson.subject) >= 0) return 2;
-    return 3;
+  // The deadline of an old task: a hand-in's date, or null.
+  function oldDue(lesson) {
+    var h = lesson && lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
+    return h ? parseDate(h.due) : null;
   }
 
-  // The `later` lessons with an open step, ranked: missed lessons of an
-  // in-order subject (rank -1, the server's order, which is lesson order);
-  // hand-ins with a date, the most recent date first; then ranks 1–3, each in
-  // the server's order.
+  // The `later` lessons with an open step, by deadline (the earliest first),
+  // then in the server's order; a task without a deadline after those with
+  // one (brief DAY-2-page: missed maths lessons no longer lead, maths is on
+  // the path every day).
   function oldPool(lessons) {
     var list = [];
     (lessons || []).forEach(function (l, i) {
       if (laneOf(l) !== "later" || openSteps(l) === 0) return;
-      list.push({ l: l, i: i, r: oldRank(l), due: l.hand_in && parseDate(l.hand_in.due) });
+      list.push({ l: l, i: i, due: oldDue(l) });
     });
     list.sort(function (a, b) {
-      if (a.r !== b.r) return a.r - b.r;
-      if (a.r === 0 && a.due !== b.due) return a.due < b.due ? 1 : -1;
+      if (a.due !== b.due) {
+        if (!a.due) return 1;
+        if (!b.due) return -1;
+        return a.due < b.due ? -1 : 1;
+      }
       return a.i - b.i;
     });
     return list.map(function (x) { return x.l; });
@@ -305,52 +298,33 @@
 
   // ---- what a day holds ----
 
-  // An old lesson that stands on the day's path because of its recording
-  // (brief UNIFY-4-recording-in-lesson): a `later` lesson with steps whose
-  // recording the child is offered (`media`: lesson id -> entry, as
-  // mediaByLesson makes it, so a recording that is off or whose address
-  // expired is not in it) and that recording is not heard, or was heard on
-  // `dayIso` (the device's date); and the lesson is not done, or was done on
-  // `dayIso` (then its stop stays where it stood, done, for the rest of the
-  // day). On a later day a heard one is old work like any other.
-  function voiceHeld(lesson, dayIso, media) {
-    if (laneOf(lesson) !== "later" || !(lesson.steps || []).length) return false;
-    var e = mediaFor(media, lesson);
-    if (!e) return false;
-    if (e.heard_at && isoOfStamp(e.heard_at) !== dayIso) return false;
-    return !taskDone(lesson) || latestTickDay(lesson) === dayIso;
-  }
-
   // In order: returned tasks (any lane but parent); the day's own (`today`,
-  // server order); old lessons held on the path by their recording
-  // (voiceHeld, server order; `voice` true: they stand before the day's star
-  // and take no old place); old tasks done on this day (`later`, nothing open,
-  // latest ticked_at on `dayIso` by the device's date); then every pool task
-  // put off on this day (`putOff`, id -> true), in pool order; then pool tasks
-  // not yet in the list, in pool order, while fewer than `extra` old tasks are
-  // in the list (`extra`: the presses of „Dar vienas senas darbas“; no press,
-  // no open old task: brief UNIFY-3-old-work-bonus). A place taken by a
-  // put-off task is not handed out again. `parent` lessons never. `media`:
-  // lesson id -> the recording the child is offered (mediaByLesson), or
-  // nothing. Each item: {id, lesson, old, returned, voice}.
-  function dayTasks(lessons, dayIso, extra, putOff, media) {
+  // server order); old tasks done on this day (`later`, nothing open, latest
+  // ticked_at on `dayIso` by the device's date); then every pool task put off
+  // on this day (`putOff`, id -> true), in pool order; then pool tasks not
+  // yet in the list, in pool order, while fewer than `extra` old tasks are in
+  // the list (`extra`: the presses of „Dar vienas senas darbas“; no press, no
+  // open old task: brief UNIFY-3-old-work-bonus). A place taken by a put-off
+  // task is not handed out again. `parent` lessons never. A recording puts no
+  // lesson on the path: the builder chooses the day a lesson with a recording
+  // stands on (brief DAY-2-page). Each item: {id, lesson, old, returned}.
+  function dayTasks(lessons, dayIso, extra, putOff) {
     var out = [], seen = {};
-    function add(l, old, returned, voice) {
+    function add(l, old, returned) {
       var id = String(l.id);
       if (seen[id]) return;
       seen[id] = true;
-      out.push({ id: id, lesson: l, old: old, returned: returned, voice: !!voice });
+      out.push({ id: id, lesson: l, old: old, returned: returned });
     }
     var mine = (lessons || []).filter(function (l) { return laneOf(l) !== "parent"; });
     mine.forEach(function (l) { if (lessonReturned(l)) add(l, laneOf(l) === "later", true); });
     mine.forEach(function (l) { if (laneOf(l) === "today") add(l, false, false); });
-    mine.forEach(function (l) { if (voiceHeld(l, dayIso, media)) add(l, true, false, true); });
     mine.forEach(function (l) {
       if (laneOf(l) === "later" && (l.steps || []).length && taskDone(l) && latestTickDay(l) === dayIso) add(l, true, false);
     });
     var pool = oldPool(mine);
     pool.forEach(function (l) { if (putOff && putOff[String(l.id)] === true) add(l, true, false); });
-    var olds = out.filter(oldPlace).length;
+    var olds = out.filter(function (t) { return t.old; }).length;
     var places = Math.max(0, +extra || 0);
     pool.forEach(function (l) {
       if (olds < places && !seen[String(l.id)]) { add(l, true, false); olds++; }
@@ -358,14 +332,9 @@
     return out;
   }
 
-  // Does the item take one of the old places („Dar vienas senas darbas“)? An
-  // old task does; one held on the path by its recording does not.
-  function oldPlace(t) { return !!t && !!t.old && !t.voice; }
-
   // The old task the end screen's button would add, or null: the first pool
   // task not in the list, which is the one dayTasks adds after the press
-  // (extraAfterPress). A lesson held on the path by its recording is in the
-  // list, so it is never offered.
+  // (extraAfterPress).
   function nextOld(lessons, tasks) {
     var seen = {};
     (tasks || []).forEach(function (t) { seen[t.id] = true; });
@@ -376,20 +345,18 @@
   // `extra` after one press of „Dar vienas senas darbas“: one more place, and
   // always one more than the old tasks already in the list (done today, put
   // off, returned, or taken on another device), so the offered task is added.
-  // A lesson held on the path by its recording is not counted.
   function extraAfterPress(extra, tasks) {
-    var olds = (tasks || []).filter(oldPlace).length;
+    var olds = (tasks || []).filter(function (t) { return !!t && !!t.old; }).length;
     return Math.min(99, Math.max((+extra || 0) + 1, olds + 1));
   }
 
   // Where the day's star („+10 ⭐ už visą dieną“) stands on the path: after
-  // the returned tasks, the day's own and the old lessons held by their
-  // recording, before the old tasks (taken, done today, put off). dayTasks
-  // puts those last, so it is the first old task that was not handed back and
-  // not held by its recording; the list's length when there is none.
+  // the returned tasks and the day's own, before the old tasks (taken, done
+  // today, put off). dayTasks puts those last, so it is the first old task
+  // that was not handed back; the list's length when there is none.
   function finIndex(tasks) {
     var ts = tasks || [];
-    for (var i = 0; i < ts.length; i++) if (ts[i].old && !ts[i].returned && !ts[i].voice) return i;
+    for (var i = 0; i < ts.length; i++) if (ts[i].old && !ts[i].returned) return i;
     return ts.length;
   }
 
@@ -416,7 +383,7 @@
   // whose task is not done opens that task (any order; the path's order is
   // only the suggestion); a done stop does not. `voice`: its lesson has a
   // recording the child is offered and has not heard (`media`, as
-  // mediaByLesson makes it): the path shows 🎧 before the second line, and a
+  // mediaByLesson makes it; any of the lesson's): the path shows 🎧 before the second line, and a
   // screen reader hears VOICE_MARK there instead. `label` is the button's
   // accessible name: the stop's name, „su įrašu“, its second line, and that
   // it opens the task.
@@ -425,8 +392,7 @@
     var name = pathName(l);
     var sub = state === "skip" ? "ne šiandien" : (task && task.old ? "Iš anksčiau · " : "") + ((l && l.title) || "");
     var opens = state !== "done";
-    var e = mediaFor(media, l);
-    var voice = !!e && !e.heard_at;
+    var voice = (mediaFor(media, l) || []).some(function (e) { return !!e && !e.heard_at; });
     return { opens: opens, name: name, sub: sub, voice: voice,
       label: opens ? [name, voice ? VOICE_MARK : "", sub, "atidaryti užduotį"].filter(Boolean).join(", ") : "" };
   }
@@ -984,6 +950,34 @@
     return !isNaN(t) && nowMs - t > STALE_MS;
   }
 
+  // Today's plan still shows the day as built the evening before: the viewed
+  // day (`dayIso`) is the device's today, it is 08:00 or later on the
+  // device's clock, and the newest refresh (`updatedAt`, plan_day's
+  // updated_at) is of an earlier date on the device's clock. `now`: a Date or
+  // milliseconds. No refresh known: false.
+  function notRefreshedToday(updatedAt, now, dayIso) {
+    if (!updatedAt) return false;
+    var n = now instanceof Date ? now : new Date(now);
+    if (isNaN(n.getTime())) return false;
+    var todayIso = isoFromDate(n);
+    if (dayIso !== todayIso || n.getHours() < REFRESH_HOUR) return false;
+    var d = isoOfStamp(updatedAt);
+    return !!d && d < todayIso;
+  }
+
+  var NOT_REFRESHED_PARENTS = "Planas šiandien dar neatnaujintas, rodoma vakar sudaryta diena.";
+  var END_NOT_REFRESHED = "Planas šiandien dar neatnaujintas. Papildomos užduotys atsiras vėliau.";
+  var END_REST = "Daugiau užduočių šiandien nėra. Gali ilsėtis!";
+  var BACK_TO_DAY = "Grįžti į dieną";
+
+  // The end screen's line in the place of „Dar vienas senas darbas“, or "":
+  // only when nextOld gives nothing (`next` null) and no task was put off
+  // (their list is there). `notRefreshed`: notRefreshedToday.
+  function endLine(next, skippedCount, notRefreshed) {
+    if (next || +skippedCount > 0) return "";
+    return notRefreshed ? END_NOT_REFRESHED : END_REST;
+  }
+
   // "gruodžio 2 d. 18:40", on the device's own clock.
   function refreshedLabel(d) {
     return MONTHS_GEN[d.getMonth()] + " " + d.getDate() + " d. " + pad(d.getHours()) + ":" + pad(d.getMinutes());
@@ -1024,6 +1018,8 @@
 
   var MEDIA_KINDS = ["narration", "intro"];
   var LISTEN = "▶ Klausyk pamoką";
+  var LISTEN_INTRO = "▶ Naujos temos paaiškinimas"; // an explanation of a new topic (kind intro)
+  var INTRO_OWN = "Mūsų paaiškinimas, ne mokytojos."; // the parents' line of an intro
   var LISTEN_AGAIN = "✓ Išklausyta · klausyti dar kartą";
   var MEDIA_FAILED = "Įrašo dabar atidaryti nepavyko.";
   var MEDIA_TOGGLE = "Tekstas";
@@ -1075,16 +1071,22 @@
     return out;
   }
 
-  // What the child is offered, as lesson id -> entry: one entry a lesson, a
-  // narration before an intro, else the first one sent; a recording that is
-  // off is skipped, so a lesson's other recording is offered in its place.
+  // What the child is offered, as lesson id -> [entries]: every recording of
+  // the lesson that is not off, the intros first (an explanation of a new
+  // topic before the narration of the teacher's slides), else in the
+  // server's order. A lesson with none is not in the map.
   function mediaByLesson(res) {
     var out = {};
     mediaList(res).forEach(function (m) {
       if (m.off) return;
-      var had = out[m.lesson_id];
-      if (had && !(had.kind !== "narration" && m.kind === "narration")) return;
-      out[m.lesson_id] = m;
+      var a = out[m.lesson_id] = out[m.lesson_id] || [];
+      if (m.kind === "intro") {
+        var i = 0;
+        while (i < a.length && a[i].kind === "intro") i++;
+        a.splice(i, 0, m);
+      } else {
+        a.push(m);
+      }
     });
     return out;
   }
@@ -1129,20 +1131,31 @@
     return { state: "failed", text: MEDIA_SET_FAILED };
   }
 
-  // The entry of a lesson, or null.
+  // The entries of a lesson (a map of mediaByLesson or mediaAllByLesson), or
+  // null.
   function mediaFor(media, lesson) {
     if (!media || !lesson || lesson.id == null) return null;
     return media[String(lesson.id)] || null;
   }
 
-  // The button's words: „▶ Klausyk pamoką“, or after it was heard to the end
+  // The button's words: „▶ Naujos temos paaiškinimas“ for an intro,
+  // „▶ Klausyk pamoką“ for a narration, or after it was heard to the end
   // „✓ Išklausyta · klausyti dar kartą“.
-  function listenText(entry) { return entry && entry.heard_at ? LISTEN_AGAIN : LISTEN; }
+  function listenText(entry) {
+    if (entry && entry.heard_at) return LISTEN_AGAIN;
+    return entry && entry.kind === "intro" ? LISTEN_INTRO : LISTEN;
+  }
 
-  // What the task screen shows for its lesson's recording, or null.
+  // What the task screen shows for one recording of its lesson, or null.
   function listenView(entry) {
     if (!entry) return null;
     return { id: entry.id, url: entry.url, text: listenText(entry), heard: !!entry.heard_at };
+  }
+
+  // Every button of a task screen, one per recording the child is offered
+  // (mediaFor of mediaByLesson: the intro first); an empty list for none.
+  function listenViews(entries) {
+    return (Array.isArray(entries) ? entries : entries ? [entries] : []).map(listenView).filter(Boolean);
   }
 
   // The recording reached its end: should plan_media_heard be called now?
@@ -1155,21 +1168,20 @@
   }
 
   // The media after plan_media_heard answered: that entry heard at `at` (the
-  // first time only). A new map (or list, for a list); the old one is not
-  // changed.
+  // first time only). A new list (for a list) or map (lesson id -> entry or
+  // [entries]); the old one is not changed.
   function mediaHeard(media, id, at) {
+    var when = at || new Date().toISOString();
+    function one(m) {
+      if (Array.isArray(m)) return m.map(one);
+      if (!m || m.id !== String(id) || m.heard_at) return m;
+      var c = {};
+      Object.keys(m).forEach(function (f) { c[f] = m[f]; });
+      c.heard_at = when;
+      return c;
+    }
     var out = Array.isArray(media) ? [] : {};
-    Object.keys(media || {}).forEach(function (k) {
-      var m = media[k];
-      if (m && m.id === String(id) && !m.heard_at) {
-        var c = {};
-        Object.keys(m).forEach(function (f) { c[f] = m[f]; });
-        c.heard_at = at || new Date().toISOString();
-        out[k] = c;
-      } else {
-        out[k] = m;
-      }
-    });
+    Object.keys(media || {}).forEach(function (k) { out[k] = one(media[k]); });
     return out;
   }
 
@@ -1184,12 +1196,16 @@
   }
 
   // The parents' part of a row: the line, the „Tekstas“ toggle and, when it is
-  // open, the narration and under it the reason.
+  // open, the narration and under it the reason. `own`: an intro is our
+  // explanation, not the teacher's: „Mūsų paaiškinimas, ne mokytojos.“, shown
+  // under the reason (and under the line while „Tekstas“ is closed); "" for a
+  // narration.
   function mediaParentView(entry, open) {
     if (!entry) return null;
     var o = !!open;
     return { id: entry.id, line: heardLine(entry), toggle: MEDIA_TOGGLE, open: o,
-      narration: o ? entry.narration : "", reason: o ? entry.reason : "" };
+      narration: o ? entry.narration : "", reason: o ? entry.reason : "",
+      own: entry.kind === "intro" ? INTRO_OWN : "" };
   }
 
   // The parents' switch beside „Tekstas“: on, a quiet „Išjungti“; off,
@@ -1227,10 +1243,10 @@
 
   // ---- where a recording is played (briefs VOICE-7, UNIFY-4) ----
   //
-  // The child plays a recording on its lesson's own task screen; a lesson
-  // with a recording not heard is never hidden (dayTasks, voiceHeld) and its
-  // stop on the path carries 🎧 („su įrašu“ for a screen reader). The parents'
-  // view plays a recording too, on or off; the end of a recording counts as
+  // The child plays a recording on its lesson's own task screen, wherever the
+  // builder put the lesson (a recording puts no lesson on the path, brief
+  // DAY-2-page); its stop on the path carries 🎧 („su įrašu“ for a screen
+  // reader) while a recording of it is not heard. The parents' view plays a recording too, on or off; the end of a recording counts as
   // heard only on the child's task screen.
 
   var VOICE_MARK = "su įrašu";
@@ -1251,7 +1267,9 @@
   }
 
   // The mock's answer to plan_media_day, made up, with the mock's own clip:
-  // a narration on the day's nature lesson (`<who>3`), and two on old work
+  // on the day's maths lesson (`<who>1`) an explanation of a new topic
+  // (`intro`) and a narration, so both buttons show, the intro first; a
+  // narration on the day's nature lesson (`<who>3`); and two on old work
   // (`later`): one on `<who>6`, not heard, and one on `<who>7`, heard the day
   // before `day`. A day without a lesson has none of it. In the variant
   // "back" the nature lesson's starts switched off.
@@ -1260,15 +1278,21 @@
     (lessons || []).forEach(function (x) { by[String(x.id).replace(/^[hl]/, "")] = x; });
     var heardAt = (parseDate(day) ? shiftDate(day, -1) : "2026-12-10") + "T15:30:00Z";
     var out = [];
-    function add(n, narration, heard, off) {
+    function add(n, narration, heard, off, kind) {
       var l = by[n];
       if (!l) return;
+      var intro = kind === "intro";
       out.push({
-        id: "m-" + l.id, lesson_id: l.id, kind: "narration", title: l.title, url: MOCK_MEDIA_FILE,
-        narration: narration, reason: "Pavyzdys: skaidrėse yra teorija, bet nėra paaiškinimo.",
+        id: (intro ? "i-" : "m-") + l.id, lesson_id: l.id, kind: intro ? "intro" : "narration", title: l.title,
+        url: MOCK_MEDIA_FILE, narration: narration,
+        reason: intro ? "Pavyzdys: nauja tema, mokytoja prisegė tik vadovėlio puslapius."
+          : "Pavyzdys: skaidrėse yra teorija, bet nėra paaiškinimo.",
         heard_at: heard ? heardAt : null, off: !!off,
       });
     }
+    add("1", "Šiandien mokysimės dalinti iš vienaženklio skaičiaus. Turime dvylika obuolių ir tris lėkštes. " +
+      "Kiek obuolių bus kiekvienoje lėkštėje? Pasakyk garsiai.", false, false, "intro");
+    add("1", "Pažiūrėk į skaidrę. Dalyba yra dalijimas po lygiai. Kiek kartų trys telpa dvylikoje?", false, false);
     add("3", "Pažiūrėk į paveikslėlį. Vanduo iš jūros kyla į dangų, ten virsta debesimis, " +
       "o iš debesų vėl krinta lietumi. Kaip manai, kur nuteka lietaus vanduo? Pasakyk garsiai.", false, variant === "back");
     add("6", "Žiemą medžiai stovi be lapų, o laukus dengia sniegas. Pažiūrėk pro langą: " +
@@ -1419,7 +1443,11 @@
   // "done" the pool empty too; "returned" a hand-in the evening check did not
   // find, first; "back" the day's maths lesson ticked and one of its steps
   // given back by a parent („Grąžinti“), first; "stars" the stars screen;
-  // "free" no lessons of its own; "stale" last written long ago; "empty" no plan. Sundays have no plan.
+  // "free" no lessons of its own; "stale" last written long ago; "empty" no plan;
+  // "yesterday" as "done" (the day's own and the pool done), last written the
+  // evening before at 20:00 on the device's clock (brief DAY-2-page: the plan
+  // not refreshed today; from 08:00 the end screen and the parents' view say
+  // so). Sundays have no plan.
   function mockDay(who, day, variant, nowMs) {
     var now = nowMs == null ? Date.now() : nowMs;
     var nowIso = new Date(now).toISOString();
@@ -1429,12 +1457,12 @@
       var own = lessons.filter(function (l) { return l.lane === "today"; });
       if (variant === "free") {
         lessons = lessons.filter(function (l) { return l.lane !== "today"; });
-      } else if (variant === "later" || variant === "end" || variant === "done" || variant === "stars") {
+      } else if (variant === "later" || variant === "end" || variant === "done" || variant === "stars" || variant === "yesterday") {
         own.forEach(function (l) { tickAll(l, nowIso); });
       }
       var pool = oldPool(lessons);
       if (variant === "end" || variant === "stars") tickAll(pool[0], nowIso);
-      if (variant === "done") pool.forEach(function (l) { tickAll(l, nowIso); });
+      if (variant === "done" || variant === "yesterday") pool.forEach(function (l) { tickAll(l, nowIso); });
       if (variant === "returned") {
         var back = pool.filter(function (l) { return taskKind(l) === "handin"; })[0];
         back.steps.forEach(function (s) { s.returned = true; s.returned_by = "reader"; });
@@ -1448,10 +1476,13 @@
       }
     }
     var p = progress(lessons);
+    var eve = new Date(now);
+    eve.setDate(eve.getDate() - 1);
+    eve.setHours(20, 0, 0, 0);
     return {
       learner: who, day: day, lessons: lessons,
       progress: { done: p.done, total: p.total }, waiting: p.waiting,
-      updated_at: !lessons.length ? null
+      updated_at: !lessons.length ? null : variant === "yesterday" ? eve.toISOString()
         : new Date(now - (variant === "stale" ? 60 : 2) * 60 * 60 * 1000).toISOString(),
       stars: mockStars(lessons, day, now),
       uploads: uploadsOf({ lessons: lessons, day: day }),
@@ -1467,7 +1498,7 @@
     isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, isReturned: isReturned,
     lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
-    IN_ORDER_SUBJECTS: IN_ORDER_SUBJECTS, oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
+    oldDue: oldDue, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
     extraAfterPress: extraAfterPress, finIndex: finIndex,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,
@@ -1483,16 +1514,16 @@
     dueLabel: dueLabel, lateFirst: lateFirst, progress: progress,
     loginOutcome: loginOutcome, setupOutcome: setupOutcome, setupCheck: setupCheck,
     cleanSetupCode: cleanSetupCode,
-    isStale: isStale, refreshedLabel: refreshedLabel, extraKey: extraKey, readExtra: readExtra,
+    isStale: isStale, notRefreshedToday: notRefreshedToday, refreshedLabel: refreshedLabel,
+    NOT_REFRESHED_PARENTS: NOT_REFRESHED_PARENTS, endLine: endLine, BACK_TO_DAY: BACK_TO_DAY, extraKey: extraKey, readExtra: readExtra,
     skipKey: skipKey, readSkip: readSkip,
-    LISTEN: LISTEN, LISTEN_AGAIN: LISTEN_AGAIN, MEDIA_FAILED: MEDIA_FAILED, MOCK_MEDIA_FILE: MOCK_MEDIA_FILE,
+    LISTEN: LISTEN, LISTEN_INTRO: LISTEN_INTRO, LISTEN_AGAIN: LISTEN_AGAIN, INTRO_OWN: INTRO_OWN, MEDIA_FAILED: MEDIA_FAILED, MOCK_MEDIA_FILE: MOCK_MEDIA_FILE,
     mediaUrl: mediaUrl, mediaByLesson: mediaByLesson, mediaFor: mediaFor, listenText: listenText,
-    listenView: listenView, heardToSend: heardToSend, mediaHeard: mediaHeard, heardLine: heardLine,
+    listenView: listenView, listenViews: listenViews, heardToSend: heardToSend, mediaHeard: mediaHeard, heardLine: heardLine,
     mediaParentView: mediaParentView, mediaPlaces: mediaPlaces, mockMedia: mockMedia,
     mediaList: mediaList, mediaAllByLesson: mediaAllByLesson, mediaSetOff: mediaSetOff,
     mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
     VOICE_MARK: VOICE_MARK, VOICE_SIGN: VOICE_SIGN, PARENT_LISTEN: PARENT_LISTEN, endOf: endOf, parentListen: parentListen,
-    voiceHeld: voiceHeld, oldPlace: oldPlace,
     mockDay: mockDay, mockTrainerDone: mockTrainerDone,
   };
 })(typeof window !== "undefined" ? window : this);
