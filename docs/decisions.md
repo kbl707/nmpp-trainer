@@ -627,3 +627,45 @@ subject, oldest first, one lesson per timetable slot, as maths already works
 happens on the path again, at the school's pace; what still waits beyond the
 day's slots stays bonus work with its 5 stars.
 
+
+## #17 — A fixed amount of study every day, whatever the school posts · 2026-12-16 · decided by operator (design by advisor)
+
+The operator could not see how much his children study, and a week with little
+posted by the school left a day almost empty. His word: H 90 minutes, L 60
+minutes a day, also when the school posts nothing new. Lithuanian, maths and
+English lead; social studies must be there; music, physical activity and arts
+are there too, as a really small part. New topics get an explanation with
+voice, and the change after a mistake that came out of the research goes into
+the same update.
+
+Design (briefs `DAY-1-fixed-day`, `DAY-2-page`, `VOICE-8-new-topic`,
+`TRAIN-1-learn-from-mistake`; merged together, on his yes):
+- A day, Monday to Friday, is filled in this order: work with a deadline; one
+  maths lesson; one Lithuanian lesson; the trainer; the day's third subject
+  (English on Monday, Wednesday and Friday, social studies on Tuesday, nature
+  science on Thursday); one small subject when there is room (music, physical
+  education, art, technology, religion). Below the amount it is topped up with
+  a second lesson of the leading subjects. This replaces "one stop per
+  timetable slot" (#16, first amendment).
+- A lesson every step of which the child has ticked no longer takes a place
+  while it waits for a parent.
+- A lesson not done stays in the pool until it is done; it no longer vanishes
+  after a week. The pool starts with the week of 2026-11-30.
+- Where the school's lessons do not reach the amount, our own sets do; the
+  plan run says how many minutes are missing, so the weekly content round can
+  write them.
+- The day after today is stored too, so a failed morning update leaves a whole
+  day, and a failed update is tried again every hour.
+- Minutes are the plan's estimates; live lessons are not counted.
+- Lessons with voice, decision #15 case 2, is built: a short explanation of a
+  new maths or Lithuanian language topic that has no explanation from the
+  teacher. It is our own content for the topic, not a retelling, and says so to
+  the parents. Proposed with it, waiting for the operator's yes: an unheard
+  recording holds back only recordings of its own kind (until now an unheard
+  religion recording stopped everything else for that child).
+- The trainer after a mistake: first wrong try, try again, and only then a hint
+  can be opened; second wrong try, the solution step by step; then one similar
+  task. Changes SPEC §7.3.
+
+Next, as an update of its own: what the parents see (done, left, coming days,
+progress) and H's path to the March tests with its measuring.

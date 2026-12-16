@@ -1,6 +1,6 @@
 # nmpp-trainer — brief
 
-As of: 2026-12-06. Rewritten in place; history lives in git.
+As of: 2026-12-16. Rewritten in place; history lives in git.
 Entry point for any chat. Read this first, then the last 7 days of
 `docs/ops-log.md`.
 
@@ -173,6 +173,14 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   its lesson (2026-12-15); first amendment the same day: the day follows the
   school timetable, the next open lesson of every timetabled subject, one per
   slot
+- #17 A fixed amount of study a day, H 90 and L 60 minutes, also when the
+  school posts nothing new: maths and Lithuanian every day, English three times
+  a week, social studies and nature science once, one small subject when there
+  is room; unfinished lessons stay until done; explanations with voice for new
+  maths and Lithuanian topics; after a second mistake the solution in steps and
+  a similar task (2026-12-16; briefs `DAY-1-fixed-day`, `DAY-2-page`,
+  `VOICE-8-new-topic`, `TRAIN-1-learn-from-mistake`, being built, nothing live;
+  the next update is `PROGRESS-0-parents-and-test`)
 
 ## Open items
 | Item | Owner | Due | Where |
