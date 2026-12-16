@@ -37,6 +37,7 @@
   var KIND_TAGS = { test: "Kontrolinis", homework: "Namų darbai", trainer: "Treniruotė", extra: "Papildomai" };
   var LINK_KINDS = ["video", "pdf", "doc", "post", "other"];
   var LANES = ["today", "later", "parent"];
+  var MAIN_SUBJECTS = ["lietuviu", "matematika", "anglu"];
   var CLASSROOM_TODO = "https://classroom.google.com/a/not-turned-in/all";
   var DAY_BONUS = 10; // only for the mock and for an older server; the server's own is in plan_day
   var OLD_BONUS = 5;  // the same for the old-work bonus; the server's own is plan_day's old_bonus
@@ -269,28 +270,32 @@
 
   // ---- the old-work pool ----
 
-  // The deadline of an old task: a hand-in's date, or null.
-  function oldDue(lesson) {
-    var h = lesson && lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
-    return h ? parseDate(h.due) : null;
+  // 0: a hand-in with a date; 1: a hand-in without one, or an Eduka task;
+  // 2: Lithuanian, maths, English; 3: the rest. (The lead of missed maths
+  // lessons, rank -1, is gone: maths is on the path every day, brief
+  // DAY-2-page.)
+  function oldRank(lesson) {
+    var kind = taskKind(lesson);
+    var hand = kind === "handin";
+    var h = lesson.hand_in && typeof lesson.hand_in === "object" ? lesson.hand_in : null;
+    if (hand && h && parseDate(h.due)) return 0;
+    if (hand || lesson.source === "eduka") return 1;
+    if (MAIN_SUBJECTS.indexOf(lesson.subject) >= 0) return 2;
+    return 3;
   }
 
-  // The `later` lessons with an open step, by deadline (the earliest first),
-  // then in the server's order; a task without a deadline after those with
-  // one (brief DAY-2-page: missed maths lessons no longer lead, maths is on
-  // the path every day).
+  // The `later` lessons with an open step, ranked: hand-ins with a date, the
+  // most recent date first; then ranks 1–3, each in the server's order
+  // (decision #14, fourth amendment).
   function oldPool(lessons) {
     var list = [];
     (lessons || []).forEach(function (l, i) {
       if (laneOf(l) !== "later" || openSteps(l) === 0) return;
-      list.push({ l: l, i: i, due: oldDue(l) });
+      list.push({ l: l, i: i, r: oldRank(l), due: l.hand_in && parseDate(l.hand_in.due) });
     });
     list.sort(function (a, b) {
-      if (a.due !== b.due) {
-        if (!a.due) return 1;
-        if (!b.due) return -1;
-        return a.due < b.due ? -1 : 1;
-      }
+      if (a.r !== b.r) return a.r - b.r;
+      if (a.r === 0 && a.due !== b.due) return a.due < b.due ? 1 : -1;
       return a.i - b.i;
     });
     return list.map(function (x) { return x.l; });
@@ -1498,7 +1503,7 @@
     isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, isReturned: isReturned,
     lessonReturned: lessonReturned, sumPoints: sumPoints, openPoints: openPoints,
     taskKind: taskKind, latestTickDay: latestTickDay, taskDone: taskDone,
-    oldDue: oldDue, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
+    oldRank: oldRank, oldPool: oldPool, dayTasks: dayTasks, nextOld: nextOld,
     extraAfterPress: extraAfterPress, finIndex: finIndex,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,

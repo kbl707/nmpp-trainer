@@ -953,8 +953,8 @@ and played: the parents' „▶ Klausyti“ (decision #15, brief
 `VOICE-7-find-recordings`), and a recording that lives in its lesson: the
 child's list „Pamokos su balsu“ is gone (brief `UNIFY-4-recording-in-lesson`),
 and the page that follows the fixed day (decision #17, brief `DAY-2-page`):
-a recording no longer puts an old lesson on the path, the old work is ordered
-by deadline, the end screen says why it offers nothing and leads back to the
+a recording no longer puts an old lesson on the path, missed maths lessons
+no longer lead the old work, the end screen says why it offers nothing and leads back to the
 path, the parents see when today's plan was not refreshed, and an
 explanation of a new topic has a button of its own. The builder
 that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
@@ -1280,13 +1280,14 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   already in the list (`PlanCore.extraAfterPress`), so the offered task is
   always added, and a place taken by a put-off task is not handed out again.
   `parent` lessons are never shown to the child.
-- **The old pool** (`PlanCore.oldPool`): the `later` lessons with an open
-  step, by deadline (a hand-in's date, `PlanCore.oldDue`), the earliest
-  first, then in the server's order; the tasks without a deadline come after
-  those with one, in the server's order (brief `DAY-2-page`: missed maths
-  lessons no longer lead the old work, since maths is on the path every
-  day; the rank by subject and kind is gone). The child never sees the pool
-  or its size.
+- **The old pool** (`PlanCore.oldPool`, `PlanCore.oldRank`): the `later`
+  lessons with an open step, ranked (decision #14, fourth amendment): a
+  hand-in with a date, the most recent date first; a hand-in with no date or
+  an Eduka task; `lietuviu`, `matematika`, `anglu`; the rest. Inside every
+  rank but the hand-ins with a date the server's order stays. Missed maths
+  lessons no longer lead the old work (brief `DAY-2-page`: maths is on the
+  path every day; `IN_ORDER_SUBJECTS` and its rank are gone). The child
+  never sees the pool or its size.
 - **The day's plan** (at the start and after every task): the child's
   character sticker, „Šiandienos planas“ (and the date on another day), the
   tasks as a winding path of stops (subject sticker, subject — a trainer

@@ -332,12 +332,12 @@ test("dayTasks: returned first, the day's own, old done today, then the old task
   const lessons = [
     L("t1", "matematika", "lesson", "today", [step("t1a", "child", "open")]),
     L("p1", "muzika", "homework", "parent", [step("p1a", "auto", "open")]),                  // never the child's
-    L("o1", "daile", "lesson", "later", [step("o1a", "child", "open")]),                      // pool, first by server order
+    L("o1", "daile", "lesson", "later", [step("o1a", "child", "open")]),                      // pool, rank 3
     L("t2", "anglu", "lesson", "today", [done("t2a", DAYX)]),
     L("r1", "anglu", "test", "later", [step("r1a", "auto", "open", { kind: "hand_in", returned: true })]),
     L("d1", "gamta", "lesson", "later", [done("d1a", DAYX)]),                                 // old, done today
     L("d2", "gamta", "lesson", "later", [done("d2a", "2026-12-08")]),                         // done yesterday
-    L("o2", "matematika", "lesson", "later", [step("o2a", "child", "open")]),                 // pool, second
+    L("o2", "matematika", "lesson", "later", [step("o2a", "child", "open")]),                 // pool, rank 2
     L("rp", "muzika", "homework", "parent", [step("rpa", "auto", "open", { returned: true })]), // parent, even returned
     L("rt", "kita", "lesson", "today", [step("rta", "child", "open", { returned: true })]),   // a returned today lesson
   ];
@@ -345,13 +345,13 @@ test("dayTasks: returned first, the day's own, old done today, then the old task
   let ts = C.dayTasks(lessons, DAYX, 0);
   eq(ids(ts), ["r1", "rt", "t1", "t2", "d1"]);
   eq(ts.map((t) => [t.old, t.returned]), [[true, true], [false, true], [false, false], [false, false], [true, false]]);
-  // the end screen's button: extra grows; the pool's first not in the list (no deadlines: the server's order)
+  // the end screen's button: extra grows; the pool's best not in the list (maths before art)
   eq(ids(C.dayTasks(lessons, DAYX, 1)), ["r1", "rt", "t1", "t2", "d1"]);
   eq(ids(C.dayTasks(lessons, DAYX, 2)), ["r1", "rt", "t1", "t2", "d1"]);
-  eq(ids(C.dayTasks(lessons, DAYX, 3)), ["r1", "rt", "t1", "t2", "d1", "o1"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 3)), ["r1", "rt", "t1", "t2", "d1", "o2"]);
   // each press is one more place, filled in pool order while the pool lasts
-  eq(ids(C.dayTasks(lessons, DAYX, 4)), ["r1", "rt", "t1", "t2", "d1", "o1", "o2"]);
-  eq(ids(C.dayTasks(lessons, DAYX, 9)), ["r1", "rt", "t1", "t2", "d1", "o1", "o2"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 4)), ["r1", "rt", "t1", "t2", "d1", "o2", "o1"]);
+  eq(ids(C.dayTasks(lessons, DAYX, 9)), ["r1", "rt", "t1", "t2", "d1", "o2", "o1"]);
   // without the returned one and the one done today: no press, no old task;
   // one press, one; two presses, two
   const fresh = lessons.filter((l) => !["r1", "d1"].includes(l.id));
@@ -359,12 +359,12 @@ test("dayTasks: returned first, the day's own, old done today, then the old task
   eq(ids(ts), ["rt", "t1", "t2"]);
   assert.ok(ts.every((t) => !t.old));
   ts = C.dayTasks(fresh, DAYX, 1);
-  eq(ids(ts), ["rt", "t1", "t2", "o1"]);
+  eq(ids(ts), ["rt", "t1", "t2", "o2"]);
   assert.strictEqual(ts[3].old, true);
-  eq(ids(C.dayTasks(fresh, DAYX, 2)), ["rt", "t1", "t2", "o1", "o2"]);
+  eq(ids(C.dayTasks(fresh, DAYX, 2)), ["rt", "t1", "t2", "o2", "o1"]);
   // the press as the page makes it always adds the offered task
   assert.strictEqual(C.extraAfterPress(0, C.dayTasks(lessons, DAYX, 0)), 3);
-  eq(ids(C.dayTasks(lessons, DAYX, C.extraAfterPress(0, C.dayTasks(lessons, DAYX, 0)))), ["r1", "rt", "t1", "t2", "d1", "o1"]);
+  eq(ids(C.dayTasks(lessons, DAYX, C.extraAfterPress(0, C.dayTasks(lessons, DAYX, 0)))), ["r1", "rt", "t1", "t2", "d1", "o2"]);
   // a parent lesson never; an old task done on another day is in that day's list
   assert.ok(!ids(C.dayTasks(lessons, DAYX, 9)).some((x) => ["p1", "rp", "d2"].includes(x)));
   eq(ids(C.dayTasks(lessons, "2026-12-08", 0)), ["r1", "rt", "t1", "t2", "d2"]);
@@ -392,7 +392,7 @@ test("dayTasks and the screens: a day object without the new keys (no returned, 
   assert.strictEqual(C.oldWeekCount({ stars: before, lessons: old }, DAYX), 0);
 });
 
-test("oldPool: by deadline, the earliest first, then the server's order", () => {
+test("oldPool: dated hand-ins most recent first, then undated hand-ins and Eduka, main subjects, the rest", () => {
   const H = (due) => ({ hand_in: { where: "Classroom", due, state: "open" } });
   const lessons = [
     L("art", "daile", "lesson", "later", [step("1", "child", "open")]),
@@ -409,15 +409,8 @@ test("oldPool: by deadline, the earliest first, then the server's order", () => 
     L("hMid", "daile", "homework", "later", [step("12", "auto", "open", { kind: "hand_in" })], H("2026-11-30")),
   ];
   eq(C.oldPool(lessons).map((l) => l.id),
-    ["hOld", "hMid", "hNew", "art", "lt", "edu", "hNone", "music", "en"]);
-  eq(lessons.map(C.oldDue), [null, null, "2026-11-20", null, "2026-12-05", null, null, null, null, null, "2026-12-06", "2026-11-30"]);
-  // one deadline twice: the server's order between them
-  const twins = [L("b", "anglu", "test", "later", [step("b1", "auto", "open")], H("2026-12-01")),
-    L("a", "lietuviu", "homework", "later", [step("a1", "auto", "open")], H("2026-12-01"))];
-  eq(C.oldPool(twins).map((l) => l.id), ["b", "a"]);
-  // a date that is not a real one counts as none
-  eq(C.oldPool([L("x", "anglu", "test", "later", [step("x1", "auto", "open")], H("2026-13-01")),
-    L("y", "anglu", "test", "later", [step("y1", "auto", "open")], H("2026-12-01"))]).map((l) => l.id), ["y", "x"]);
+    ["hNew", "hMid", "hOld", "edu", "hNone", "lt", "en", "art", "music"]);
+  eq(lessons.slice(0, 8).map(C.oldRank), [3, 2, 0, 1, 0, 1, 3, 2]);
   eq(C.oldPool([]), []);
 });
 
@@ -434,12 +427,12 @@ test("currentTask, taskStates and nextOld: skipped tasks wait; the end's button"
   assert.strictEqual(C.currentTask(ts, {}), 1);
   eq(plain(C.taskStates(ts, { b: true })), ["done", "skip", "now"]);
   assert.strictEqual(C.currentTask(ts, { b: true, c: true }), -1);
-  // the end screen offers the pool's first (no deadlines: the server's order) ...
-  assert.strictEqual(C.nextOld(lessons, ts).id, "x");
+  // the end screen offers the pool's first (Lithuanian before art) ...
+  assert.strictEqual(C.nextOld(lessons, ts).id, "y");
   // ... a press puts it in the list, and the next offer is the one after it
   const ts1 = C.dayTasks(lessons, DAYX, C.extraAfterPress(0, ts));
-  eq(ids(ts1), ["a", "b", "c", "x"]);
-  assert.strictEqual(C.nextOld(lessons, ts1).id, "y");
+  eq(ids(ts1), ["a", "b", "c", "y"]);
+  assert.strictEqual(C.nextOld(lessons, ts1).id, "x");
   assert.strictEqual(C.openPoints(lessons[1]), 1);
 });
 
@@ -595,7 +588,7 @@ test("extraKey and readExtra: one small number per learner and day", () => {
 
 // ---- old work put off (brief FIX-old-task-put-off) ----
 
-const PDAY = "2026-12-07"; // the mock day of h: pool h8 h9 h6 h7 h10
+const PDAY = "2026-12-07"; // the mock day of h: pool h9 h8 h10 h7 h6
 const pday = () => plain(C.mockDay("h", PDAY, "1", Date.parse("2026-12-07T09:00:00Z")).lessons);
 // every open step of lesson `id` ticked on `iso`
 const tickAll = (lessons, id, iso) => lessons.map((l) => l.id !== id ? l : Object.assign({}, l, {
@@ -620,22 +613,22 @@ function page(lessons) {
 
 test("put off: an offered old task put off, one press opens the second of the pool, in the list", () => {
   const ls = pday();
-  eq(C.oldPool(ls).map((l) => l.id), ["h8", "h9", "h6", "h7", "h10"]);
+  eq(C.oldPool(ls).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
   const p = page(ls);
   eq(olds(p.tasks()), []);
-  assert.strictEqual(p.press(), "h8");
-  eq(olds(p.tasks()), ["h8"]);
-  p.putOff("h8");
+  assert.strictEqual(p.press(), "h9");
+  eq(olds(p.tasks()), ["h9"]);
+  p.putOff("h9");
   const id = p.press();
-  assert.strictEqual(id, "h9");
-  eq(olds(p.tasks()), ["h8", "h9"]);
+  assert.strictEqual(id, "h8");
+  eq(olds(p.tasks()), ["h9", "h8"]);
   eq(plain(C.taskStates(p.tasks(), p.S.skipped)).slice(-2), ["skip", "next"]);
 });
 
 test("put off: three put-offs and presses open three different tasks, in pool order, each in the list", () => {
   const p = page(pday());
-  assert.strictEqual(p.press(), "h8");
-  p.putOff("h8");
+  assert.strictEqual(p.press(), "h9");
+  p.putOff("h9");
   const opened = [];
   for (let i = 0; i < 3; i++) {
     const id = p.press();
@@ -643,51 +636,51 @@ test("put off: three put-offs and presses open three different tasks, in pool or
     opened.push(id);
     p.putOff(id);
   }
-  eq(opened, ["h9", "h6", "h7"]);
-  eq(olds(p.tasks()), ["h8", "h9", "h6", "h7"]);
-  assert.strictEqual(C.nextOld(pday(), p.tasks()).id, "h10");
+  eq(opened, ["h8", "h10", "h7"]);
+  eq(olds(p.tasks()), ["h9", "h8", "h10", "h7"]);
+  assert.strictEqual(C.nextOld(pday(), p.tasks()).id, "h6");
 });
 
 test("put off: an old task done today, then a press opens the next pool task, in the list", () => {
-  const ls = tickAll(pday(), "h8", PDAY);
+  const ls = tickAll(pday(), "h9", PDAY);
   const p = page(ls);
-  eq(olds(p.tasks()), ["h8"]);
+  eq(olds(p.tasks()), ["h9"]);
   const id = p.press();
-  assert.strictEqual(id, "h9");
-  eq(olds(p.tasks()), ["h8", "h9"]);
+  assert.strictEqual(id, "h8");
+  eq(olds(p.tasks()), ["h9", "h8"]);
 });
 
 test("put off: after the page is opened again the put-off task stays put off, the button gives the next", () => {
   const p = page(pday());
-  p.press(); // h8 opened
-  p.putOff("h8");
   p.press(); // h9 opened
+  p.putOff("h9");
+  p.press(); // h8 opened
   // opened again: the stored count and the stored ids, a fresh visit
   const stored = C.readSkip(JSON.stringify(Object.keys(p.S.putOff)));
   const skipped = Object.assign({}, stored);
   const ts = C.dayTasks(pday(), PDAY, p.S.extra, stored);
-  eq(olds(ts), ["h8", "h9"]);
-  assert.strictEqual(ts[C.currentTask(ts, skipped)].id !== "h8", true);
+  eq(olds(ts), ["h9", "h8"]);
+  assert.strictEqual(ts[C.currentTask(ts, skipped)].id !== "h9", true);
   eq(plain(C.taskStates(ts, skipped)).slice(-2), ["skip", "next"]);
-  // the day's own done: h9 is the current task, h8 stays put off
+  // the day's own done: h8 is the current task, h9 stays put off
   let ls = pday();
   for (const t of ["h1", "h2", "h3", "h4", "h5"]) ls = tickAll(ls, t, PDAY);
   const ts2 = C.dayTasks(ls, PDAY, p.S.extra, stored);
-  assert.strictEqual(ts2[C.currentTask(ts2, skipped)].id, "h9");
-  assert.strictEqual(C.nextOld(ls, ts2).id, "h6");
+  assert.strictEqual(ts2[C.currentTask(ts2, skipped)].id, "h8");
+  assert.strictEqual(C.nextOld(ls, ts2).id, "h10");
 });
 
 test("put off: another day's list without put-off ids has no old task, a press gives the top of the pool again", () => {
   const ts = C.dayTasks(pday(), "2026-12-08", 0, C.readSkip(null));
   eq(olds(ts), []);
-  eq(olds(C.dayTasks(pday(), "2026-12-08", 1)), ["h8"]);
+  eq(olds(C.dayTasks(pday(), "2026-12-08", 1)), ["h9"]);
 });
 
 test("put off: every pool task put off, nextOld gives nothing", () => {
   const ls = pday();
-  const all = { h8: true, h9: true, h6: true, h7: true, h10: true };
+  const all = { h9: true, h8: true, h10: true, h7: true, h6: true };
   const ts = C.dayTasks(ls, PDAY, 0, all);
-  eq(olds(ts), ["h8", "h9", "h6", "h7", "h10"]);
+  eq(olds(ts), ["h9", "h8", "h10", "h7", "h6"]);
   assert.strictEqual(C.nextOld(ls, ts), null);
   assert.strictEqual(C.currentTask(ts, Object.assign({ h1: true, h2: true, h3: true, h4: true, h5: true }, all)), -1);
 });
@@ -695,9 +688,9 @@ test("put off: every pool task put off, nextOld gives nothing", () => {
 test("skipKey and readSkip: task ids only, anything unreadable is an empty list", () => {
   assert.strictEqual(C.skipKey("l", PDAY), "plan:skip:l:2026-12-07");
   assert.strictEqual(C.skipKey("zz", PDAY), "plan:skip:h:2026-12-07");
-  eq(C.readSkip('["h8","h9"]'), { h8: true, h9: true });
+  eq(C.readSkip('["h9","h8"]'), { h9: true, h8: true });
   eq(C.readSkip('["a1b2c3d4-0000-4000-8000-000000000001", 7]'), { "a1b2c3d4-0000-4000-8000-000000000001": true, "7": true });
-  for (const bad of [null, undefined, "", "[]", "{}", "abc", "[", '{"h8":true}', "42", '"h8"', "[null, {}, [], \"\"]"]) {
+  for (const bad of [null, undefined, "", "[]", "{}", "abc", "[", '{"h9":true}', "42", '"h9"', "[null, {}, [], \"\"]"]) {
     eq(C.readSkip(bad), {}, String(bad));
   }
 });
@@ -717,16 +710,16 @@ test("put off: no put-off ids, extra 0, 1 and 2, the list for a child who does e
   let ls = pday();
   eq(ids(C.dayTasks(ls, PDAY, 0)), before(ls, 0));
   eq(ids(C.dayTasks(ls, PDAY, 0, {})), ["h1", "h2", "h3", "h4", "h5"]);
-  eq(ids(C.dayTasks(ls, PDAY, 1, {})), ["h1", "h2", "h3", "h4", "h5", "h8"]);
-  for (const t of ["h1", "h2", "h3", "h4", "h5", "h8"]) ls = tickAll(ls, t, PDAY);
+  eq(ids(C.dayTasks(ls, PDAY, 1, {})), ["h1", "h2", "h3", "h4", "h5", "h9"]);
+  for (const t of ["h1", "h2", "h3", "h4", "h5", "h9"]) ls = tickAll(ls, t, PDAY);
   eq(ids(C.dayTasks(ls, PDAY, 0)), before(ls, 0));
-  eq(ids(C.dayTasks(ls, PDAY, 0)), ["h1", "h2", "h3", "h4", "h5", "h8"]); // done today stays
+  eq(ids(C.dayTasks(ls, PDAY, 0)), ["h1", "h2", "h3", "h4", "h5", "h9"]); // done today stays
   eq(ids(C.dayTasks(ls, PDAY, 1)), before(ls, 1));
-  eq(ids(C.dayTasks(ls, PDAY, 2, {})), ["h1", "h2", "h3", "h4", "h5", "h8", "h9"]);
-  ls = tickAll(ls, "h9", PDAY);
+  eq(ids(C.dayTasks(ls, PDAY, 2, {})), ["h1", "h2", "h3", "h4", "h5", "h9", "h8"]);
+  ls = tickAll(ls, "h8", PDAY);
   eq(ids(C.dayTasks(ls, PDAY, 2)), before(ls, 2));
   eq(ids(C.dayTasks(ls, PDAY, 3)), before(ls, 3)); // done ones keep the server's order
-  eq(ids(C.dayTasks(ls, PDAY, 3)), ["h1", "h2", "h3", "h4", "h5", "h8", "h9", "h6"]);
+  eq(ids(C.dayTasks(ls, PDAY, 3)), ["h1", "h2", "h3", "h4", "h5", "h8", "h9", "h10"]);
 });
 
 test("starsOf and starCount: the server's stars, or what the lessons say", () => {
@@ -1111,25 +1104,32 @@ const orderPool = () => [
   L("own", "gamta", "lesson", "today", [step("o7", "child", "open")]),
 ];
 
-test("order: missed maths lessons no longer lead the old work (brief DAY-2-page)", () => {
+test("order: missed maths lessons no longer lead the old work; the approved ranks stay (brief DAY-2-page)", () => {
   assert.strictEqual(C.IN_ORDER_SUBJECTS, undefined);
-  assert.strictEqual(C.oldRank, undefined);
   const ls = orderPool();
-  // by deadline, then the server's order: maths keeps its place among the rest
-  eq(C.oldPool(ls).map((l) => l.id), ["hDue", "lt", "m62", "hNone", "edu", "m72"]);
-  // the server's order holds among tasks without a deadline: 72 sent first comes first
+  // dated hand-ins, undated hand-ins and Eduka, then Lithuanian, maths, English in the server's order, then the rest
+  eq(C.oldPool(ls).map((l) => l.id), ["hDue", "hNone", "edu", "lt", "m62", "m72"]);
+  eq(ls.map(C.oldRank), [2, 0, 2, 1, 1, 2, 3]);
+  // the server's order holds inside a rank: 72 sent first comes first
   const swapped = [ls[5], ls[0], ls[1], ls[2], ls[3], ls[4]];
-  eq(C.oldPool(swapped).map((l) => l.id), ["hDue", "m72", "lt", "m62", "hNone", "edu"]);
+  eq(C.oldPool(swapped).map((l) => l.id), ["hDue", "hNone", "edu", "m72", "lt", "m62"]);
+  // a `later` maths lesson is rank 2 like a `today` one
+  assert.strictEqual(C.oldRank(L("mt", "matematika", "lesson", "today", [])), 2);
 });
 
-test("order: a maths hand-in, a maths Eduka card and a maths lesson by deadline, then the server's order", () => {
+test("order: a maths hand-in and a maths Eduka card keep their ranks", () => {
   const ls = [
     L("mEdu", "matematika", "lesson", "later", [step("e1", "auto", "open")], { source: "eduka" }),
     L("mHandDue", "matematika", "homework", "later", [step("e2", "auto", "open", { kind: "hand_in" })], HI("2026-12-04")),
     L("mHandStep", "matematika", "test", "later", [step("e3", "auto", "open", { kind: "hand_in" })]),
     L("m62", "matematika", "lesson", "later", [step("e4", "child", "open")]),
   ];
+  eq(ls.map(C.oldRank), [1, 0, 1, 2]);
   eq(C.oldPool(ls).map((l) => l.id), ["mHandDue", "mEdu", "mHandStep", "m62"]);
+  // two dated hand-ins: the most recent date first
+  const two = [L("a", "anglu", "test", "later", [step("a1", "auto", "open", { kind: "hand_in" })], HI("2026-11-20")),
+    L("b", "anglu", "test", "later", [step("b1", "auto", "open", { kind: "hand_in" })], HI("2026-12-01"))];
+  eq(C.oldPool(two).map((l) => l.id), ["b", "a"]);
 });
 
 test("order: the end screen offers the pool in that order, one press at a time", () => {
@@ -1139,10 +1139,10 @@ test("order: the end screen offers the pool in that order, one press at a time",
   assert.strictEqual(C.nextOld(ls, ts0).id, "hDue");
   const ts = C.dayTasks(ls, DAYX, 1);
   eq(ids(ts), ["own", "hDue"]);
-  assert.strictEqual(C.nextOld(ls, ts).id, "lt");
+  assert.strictEqual(C.nextOld(ls, ts).id, "hNone");
   const ts1 = C.dayTasks(ls, DAYX, 2);
-  eq(ids(ts1), ["own", "hDue", "lt"]);
-  assert.strictEqual(C.nextOld(ls, ts1).id, "m62");
+  eq(ids(ts1), ["own", "hDue", "hNone"]);
+  assert.strictEqual(C.nextOld(ls, ts1).id, "edu");
 });
 
 test("order: a put-off task keeps its place, the button gives the next", () => {
@@ -1151,15 +1151,15 @@ test("order: a put-off task keeps its place, the button gives the next", () => {
   const tasks = () => C.dayTasks(ls, DAYX, S.extra, S.putOff);
   eq(ids(tasks()), ["own", "hDue"]);
   const ts = tasks();
-  assert.strictEqual(C.nextOld(ls, ts).id, "lt");
+  assert.strictEqual(C.nextOld(ls, ts).id, "hNone");
   S.extra = C.extraAfterPress(S.extra, ts);
-  eq(ids(tasks()), ["own", "hDue", "lt"]);
+  eq(ids(tasks()), ["own", "hDue", "hNone"]);
   eq(plain(C.taskStates(tasks(), { hDue: true })), ["now", "skip", "next"]);
-  assert.strictEqual(C.nextOld(ls, tasks()).id, "m62");
+  assert.strictEqual(C.nextOld(ls, tasks()).id, "edu");
 });
 
 test("order: the mock's pool", () => {
-  eq(C.oldPool(pday()).map((l) => l.id), ["h8", "h9", "h6", "h7", "h10"]);
+  eq(C.oldPool(pday()).map((l) => l.id), ["h9", "h8", "h10", "h7", "h6"]);
 });
 
 
@@ -1717,19 +1717,19 @@ test("dayTasks: a recording puts no old lesson on the path; it is old work like 
     const done2 = ls.map((l) => l.lane === "today" ? Object.assign({}, l, { steps: l.steps.map((x) => done(x.id, DAYX)) }) : l);
     assert.strictEqual(C.currentTask(C.dayTasks(done2, DAYX, 0, {}, media), {}), -1);
   }
-  // the end screen offers it in pool order (no deadlines: the server's order)
+  // the end screen offers it in pool order (Lithuanian first, then the rest in the server's order)
   const media = VMEDIA([{ lesson_id: "v1" }]);
   let ts = C.dayTasks(ls, DAYX, 0, {});
-  assert.strictEqual(C.nextOld(ls, ts).id, "v1");
+  assert.strictEqual(C.nextOld(ls, ts).id, "o1");
   assert.strictEqual(C.extraAfterPress(0, ts), 1);
-  ts = C.dayTasks(ls, DAYX, 1, {});
-  eq(ids(ts), ["t1", "t2", "v1"]);
-  eq(ts.map((t) => [t.old, t.returned]), [[false, false], [false, false], [true, false]]);
+  ts = C.dayTasks(ls, DAYX, 2, {});
+  eq(ids(ts), ["t1", "t2", "o1", "v1"]);
+  eq(ts.map((t) => [t.old, t.returned]), [[false, false], [false, false], [true, false], [true, false]]);
   assert.strictEqual(C.finIndex(ts), 2); // after the day's star, like any old task
   // its stop carries 🎧 while it is not heard, and „Iš anksčiau“
-  eq(plain(C.stopInfo(ts[2], "next", media)), { opens: true, name: "Tikyba", sub: "Iš anksčiau · v1", voice: true,
+  eq(plain(C.stopInfo(ts[3], "next", media)), { opens: true, name: "Tikyba", sub: "Iš anksčiau · v1", voice: true,
     label: "Tikyba, su įrašu, Iš anksčiau · v1, atidaryti užduotį" });
-  assert.strictEqual(C.nextOld(ls, ts).id, "o1");
+  assert.strictEqual(C.nextOld(ls, ts).id, "o2");
   // the builder put it on the day (lane today): it is the day's own, with its recording
   const own = ls.map((l) => l.id === "v1" ? Object.assign({}, l, { lane: "today" }) : l);
   ts = C.dayTasks(own, DAYX, 0, {});
@@ -1800,7 +1800,7 @@ test("mock: an intro and a narration on the maths lesson, a narration on nature 
     eq(ids(ts), [who + "1", who + "2", who + "3", who + "4", who + "5"]);
     assert.strictEqual(C.finIndex(ts), 5);
     eq(ts.map((t) => C.stopInfo(t, "next", media).voice), [true, false, true, false, false]);
-    assert.strictEqual(C.nextOld(d.lessons, ts).id, who + "8");
+    assert.strictEqual(C.nextOld(d.lessons, ts).id, who + "9");
   }
   // mock=back: the nature lesson's is off: no mark there
   const b = C.mockDay("h", DAYX, "back", now);
