@@ -185,3 +185,9 @@ Write the line, commit, push, then report done.
 - 2026-12-16 02:38 UTC · nightly lessons · Chrome+voice+storage · L tikyba made 3:00, slides 12 of 12; H tikyba made 3:04, slides 12 of 12 · —
 
 - 2026-12-16 02:39 UTC · advisor · school-sync (Mac) · on the operator's yes: PR #20 (MAIL-1, the daily email follows the plan page) merged and installed after the nightly lessons run had finished; installed copy identical to master, both launchd jobs loaded; dry run from the installed copy: H 4 of 4, L 2 of 6, nothing sent, day state unchanged; no real email from the new code yet, first one due on the next evening check · e2aca76
+
+- 2026-12-16 22:32 UTC · advisor · Supabase · on the operator's yes: migration `sets_more_subjects` applied, trainer sets may also be English, social studies and nature science; check read back, no row touched · loccjeqdokzazmjgsyxj
+
+- 2026-12-16 22:34 UTC · advisor · school-sync (Mac) · on the operator's yes: PRs #21 (VOICE-8) and #22 (DAY-1, the fixed day) merged and installed; 327 of 328 tests (the known date-dependent one fails); installed copy identical to master, both launchd jobs loaded; no plan run with the new code yet; nightly voice task's instructions unchanged · 2428511
+
+- 2026-12-16 22:40 UTC · advisor · GitHub Pages · on the operator's yes: PRs #28 (TRAIN-1) and #27 (DAY-2) merged; #28 published, #27's publish failed twice on GitHub's side ("no artifacts", then "multiple artifacts" on the re-run); published by the run of this commit · 6175527

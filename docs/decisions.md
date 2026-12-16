@@ -669,3 +669,19 @@ Design (briefs `DAY-1-fixed-day`, `DAY-2-page`, `VOICE-8-new-topic`,
 
 Next, as an update of its own: what the parents see (done, left, coming days,
 progress) and H's path to the March tests with its measuring.
+
+**Amendment 2026-12-16 (operator, first) — live, with corrections; models of
+three makers.** The update went live without the explanations with voice.
+- There are no live lessons now: the plan is all the children's study. The
+  amounts stay H 90 and L 60 for the start.
+- Corrections made while building: a dated maths or Lithuanian test takes that
+  subject's place in the day; the third subject comes in only when the day has
+  room; weeks posted long after their time stay out, except H's English; 24, 25
+  and 26 December and 1 January are free days.
+- Our own content, the explanations with voice and the trainer tasks, is
+  checked by models of three makers: Claude writes, OpenAI's and Google's
+  models check, each alone; the child sees nothing they disagree about until
+  the operator decides (brief `CHECK-1-three-makers`). Explanations with voice
+  start only when this check works; the nightly task keeps its old
+  instructions until then. Trainer tasks are checked by a second Claude until
+  then.

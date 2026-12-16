@@ -179,8 +179,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   is room; unfinished lessons stay until done; explanations with voice for new
   maths and Lithuanian topics; after a second mistake the solution in steps and
   a similar task (2026-12-16; briefs `DAY-1-fixed-day`, `DAY-2-page`,
-  `VOICE-8-new-topic`, `TRAIN-1-learn-from-mistake`, being built, nothing live;
-  the next update is `PROGRESS-0-parents-and-test`)
+  `VOICE-8-new-topic`, `TRAIN-1-learn-from-mistake`). Live 2026-12-16 (PRs 27
+  and 28, school-sync PRs 21 and 22) except the explanations with voice: they
+  wait for a check by models of three makers (first amendment, brief
+  `CHECK-1-three-makers`, being built; needs an OpenAI key from the operator).
+  The next update is `PROGRESS-0-parents-and-test`
 
 ## Open items
 | Item | Owner | Due | Where |
