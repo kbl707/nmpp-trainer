@@ -226,6 +226,16 @@ on the school's Vilnius date.
 Amendment 2026-11-28 (operator): the lesson block keeps every subject. The
 advisor asked whether to cut it to Lithuanian, maths and English after the first
 live email (10 lines for H, 8 for L); the answer was "Keep all subjects".
+Amendment 2026-12-15 (operator): the email follows the plan page. It called
+confirmed work late, listed lessons already done and repeated old work every day,
+so nobody read it. It now says, per child, what of the day's plan is done and what
+is left, what waits for a parent, what is due in Classroom within a week, and what
+is new. Old work (overdue by more than a week, closed for hand-in, or with no
+deadline and not new) is not listed, only counted in one line with a link. This
+replaces "every open Classroom assignment in full" and the lesson block for every
+subject (2026-11-28). What stays: one email in the evening; when Classroom was not
+read, the email says so. A self-check mismatch goes to the logs, not the email.
+Brief `MAIL-1-from-the-plan`.
 
 ## #14 — Home-study plan page · 2026-12-03 · decided by operator (design by advisor)
 
