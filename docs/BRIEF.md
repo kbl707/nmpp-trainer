@@ -93,8 +93,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 - #13 School work reaches the operator in one daily email, sent in the evening
   after the Classroom check. Since the amendment of 2026-12-15 it follows the
   plan page: done, left, waiting for a parent, due within a week, new; old work
-  is only counted (brief `MAIL-1-from-the-plan`, being built; until it is
-  installed the old full list goes out). The daily Classroom check has no end
+  is only counted (brief `MAIL-1-from-the-plan`, installed
+  2026-12-16 UTC; the first real email from it is not checked yet). The daily Classroom check has no end
   date (2026-11-25, evening confirmed 2026-11-26)
 - #14 Home-study plan page: until mid-January 2027 only the Lithuanian lessons
   are attended live, everything else is studied at home from a daily plan page

@@ -183,3 +183,5 @@ Write the line, commit, push, then report done.
 - 2026-12-16 00:33 UTC · daily mail check · Gmail+Classroom via Chrome · H 2 new assignments (maths, English; due Jan 8/10), Classroom 12 open (5 missing, self-check MISMATCH 12 vs 18), links 97/97; L 0 new, Classroom 7 open (1 missing, OK), links 73/73; archived 1+1; Mokykla email sent · —
 
 - 2026-12-16 02:38 UTC · nightly lessons · Chrome+voice+storage · L tikyba made 3:00, slides 12 of 12; H tikyba made 3:04, slides 12 of 12 · —
+
+- 2026-12-16 02:39 UTC · advisor · school-sync (Mac) · on the operator's yes: PR #20 (MAIL-1, the daily email follows the plan page) merged and installed after the nightly lessons run had finished; installed copy identical to master, both launchd jobs loaded; dry run from the installed copy: H 4 of 4, L 2 of 6, nothing sent, day state unchanged; no real email from the new code yet, first one due on the next evening check · e2aca76
