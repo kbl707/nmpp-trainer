@@ -692,6 +692,135 @@ details.old[open] > summary::before { content: "▾"; }
 .code-row .field { flex: 1 1 180px; width: auto; }
 .code-row .btn { flex: 1 1 auto; }
 
+/* ---- the parents' tabs and the overview (#apzvalga; decision #18) ----
+   Quiet colours; the words always carry the meaning. Chip text contrast on
+   its background: good 4.9:1, mid 7.6:1, bad 6.1:1, few 5.9:1. */
+
+body.p-wide { --col: 1000px; }
+
+.p-tabs { display: flex; gap: 8px; margin-top: 12px; border-bottom: 1.5px solid var(--line); }
+.p-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  margin-bottom: -1.5px;
+  border: 1.5px solid transparent;
+  border-radius: 10px 10px 0 0;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 16px;
+  text-decoration: none;
+}
+.p-tab[aria-current="page"] {
+  border-color: var(--line);
+  border-bottom-color: var(--paper);
+  background: var(--paper);
+  color: var(--accent-dark);
+}
+.p-tab:focus-visible, .ov-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.p-overview { margin-top: 14px; }
+.ov-card { border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.ov-card h3 { font-size: 17px; margin-bottom: 8px; }
+.ov-card h3.ov-big { font-size: 20px; }
+.ov-small { margin-top: 8px; font-size: 16px; color: var(--muted); }
+.ov-line { margin: 8px 0; color: var(--muted); }
+
+.ov-bar { position: relative; height: 12px; background: var(--faint); border-radius: 6px; overflow: hidden; }
+.ov-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); border-radius: 6px; }
+
+.ov-tcard { padding: 6px 8px; }
+.ov-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.ov-table th { font-size: 14px; color: var(--muted); text-align: left; font-weight: 700; padding: 6px 8px; }
+.ov-table td { padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+.ov-row.ov-has { cursor: pointer; }
+.ov-subj { font-weight: 700; white-space: nowrap; }
+.ov-toggle {
+  font: inherit;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent-dark);
+  cursor: pointer;
+  text-align: left;
+}
+.ov-time { min-width: 130px; }
+.ov-time .ov-num { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }
+.ov-left .ov-num { white-space: nowrap; }
+.ov-chips { line-height: 2; }
+.ov-none { color: var(--muted); font-size: 14px; }
+
+.ov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 4px 2px 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ov-chip.good { background: #e3f5e5; color: #1d6b2a; }
+.ov-chip.mid { background: #fff0c9; color: var(--wait); }
+.ov-chip.bad { background: #fde5e5; color: #9b1c1c; }
+.ov-chip.few { background: #eceff4; color: #4a5160; }
+
+.ov-topics td { background: #f5f7fa; padding: 4px 12px 10px; }
+.ov-tlist li { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 6px 0; }
+.ov-tlist li + li { border-top: 1px solid var(--faint); }
+.ov-tname { flex: 1 1 auto; min-width: 0; }
+.ov-tlist .ov-chip { flex: none; }
+
+.ov-days { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.ov-day { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
+.ov-day b { font-size: 16px; }
+.ov-mins { color: var(--muted); }
+.ov-miss { color: var(--wait); font-weight: 700; }
+@media (min-width: 720px) {
+  .ov-days { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* „Iki testų“: one thin line, small dots, no strong colour */
+.ov-calm h3 { color: var(--muted); }
+.ov-path { position: relative; height: 2px; background: var(--line); margin: 22px 8px 12px; }
+.ov-path i { position: absolute; top: -4px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--paper); border: 2px solid #9aa4b4; }
+.ov-path i.past { background: #9aa4b4; }
+.ov-path i.now { background: var(--muted); border-color: var(--muted); }
+.ov-path i.end { background: var(--soft); border-color: var(--soft); }
+.ov-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--muted); }
+.ov-ends b { color: var(--ink); font-weight: 700; }
+.ov-right { text-align: right; }
+.ov-next { margin-top: 12px; font-size: 16px; }
+.ov-note { margin-top: 4px; font-size: 14px; color: var(--muted); }
+
+/* a phone: the same four-column table, compact; the overview drops the
+   outer frame's border and side padding to win width */
+@media (max-width: 600px) {
+  body.p-wide .wrap { padding-left: 8px; padding-right: 8px; }
+  body.p-wide .parents { border: 0; padding-left: 0; padding-right: 0; }
+  .ov-card { padding: 12px 10px; }
+  .ov-tcard { padding: 4px 2px; }
+  .ov-table { font-size: 14px; }
+  .ov-table th { font-size: 13px; padding: 4px 3px; vertical-align: bottom; }
+  .ov-table td { padding: 8px 3px; }
+  .ov-toggle { padding: 4px 2px; margin-left: -2px; }
+  .ov-time { min-width: 0; width: 86px; }
+  .ov-time .ov-bar { width: 80px; }
+  .ov-time .ov-num { font-size: 13px; white-space: nowrap; }
+  .ov-left .ov-num { white-space: normal; }
+  .ov-chip { font-size: 13px; padding: 1px 7px; margin-right: 2px; }
+  .ov-chips { line-height: 1.8; }
+  .ov-topics td { padding: 2px 8px 8px; }
+  .ov-tlist .ov-chip { margin-right: 0; }
+}
+
 /* ---- small screens and short ones ---- */
 
 @media (max-width: 520px) {
@@ -707,6 +836,12 @@ details.old[open] > summary::before { content: "▾"; }
   body.who-l .dlab b { font-size: 20px; }
   /* under the row's text, in line with it (past the checkbox) */
   .row-acts { margin-left: 40px; }
+  /* the panel's head row (title, H, L, „Uždaryti“) on one line */
+  .p-head { flex-wrap: nowrap; gap: 6px; }
+  .p-head h2 { flex: 1 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; }
+  .p-switch { gap: 6px; }
+  .p-switch .btn { min-width: 44px; padding: 6px 10px; }
+  #parents-close { padding: 6px 10px; }
 }
 
 /* 1280 × 800 and other short screens: a little less air */

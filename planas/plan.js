@@ -73,7 +73,13 @@
     rewards: 0,       // how many bands this visit (the next sticker)
     holdUntil: 0,
     sel: {},          // step id -> chosen in the approval list (overrides the default)
-    panelOpen: location.hash === "#patvirtinti", // a parent's bookmark opens the panel
+    panelOpen: C.tabOf(location.hash) != null, // a parent's bookmark opens the panel
+    tab: C.tabOf(location.hash) || "approve", // the parents' tab: overview (#apzvalga) | approve (#patvirtinti)
+    // the parents' overview (plan_overview; kept apart from the day)
+    ov: null,         // the last overview read
+    ovState: null,    // the last read's outcome: ok | failed | missing (PlanCore.overviewOutcome)
+    ovLoading: false,
+    ovOpen: { matematika: true }, // subject code -> its topics unfolded
     earlierOpen: false, // „Iš ankstesnių dienų“ unfolded; folded each time the panel opens
     busy: false,      // an approval or an undo is on its way
     // lessons with voice (plan_media_day; kept apart from the day, so a failed
@@ -188,7 +194,7 @@
       body: JSON.stringify(body),
     }).then(function (r) {
       clearTimeout(timer);
-      if (!r.ok) throw new Error("http");
+      if (!r.ok) { var err = new Error("http"); err.status = r.status; throw err; }
       return r.json();
     }, function (e) {
       clearTimeout(timer);
@@ -302,6 +308,7 @@
         heard[b.p_media] = heard[b.p_media] || new Date().toISOString();
         return { ok: true, heard_at: heard[b.p_media] };
       },
+      plan_overview: function () { return C.mockOverview(P.who, P.day, P.mock); },
       plan_setup: function (b) {
         var code = String(b.p_setup).trim().toLowerCase();
         var family = String(b.p_family).trim();
@@ -1069,7 +1076,7 @@
     parentsPlayerPut = false;
     var panel = $("parents");
     panel.hidden = !S.panelOpen || !S.data;
-    if (panel.hidden) return;
+    if (panel.hidden) { document.body.classList.remove("p-wide"); return; }
     var lessons = S.data.lessons;
 
     $("parents-title").textContent = C.parentsTitle(P.who, P.day, today);
@@ -1082,6 +1089,14 @@
     ["h", "l"].forEach(function (w) {
       $("switch-" + w).setAttribute("aria-pressed", w === P.who ? "true" : "false");
     });
+    // the two tabs: the one shown is marked; the other's part is hidden
+    var onOverview = S.tab === "overview";
+    $("tab-overview").setAttribute("aria-current", onOverview ? "page" : "false");
+    $("tab-approve").setAttribute("aria-current", onOverview ? "false" : "page");
+    $("p-overview").hidden = !onOverview;
+    $("p-approve").hidden = onOverview;
+    document.body.classList.toggle("p-wide", onOverview);
+    if (onOverview) renderOverview($("p-overview"));
 
     // Laukia patvirtinimo: what the child ticked, today's parent steps, then
     // the earlier ones folded. A row's choice is kept in S.sel, so folding the
@@ -1400,6 +1415,224 @@
     });
   }
 
+  // ---- the parents' overview (#apzvalga; decision #18) ----
+  //
+  // Read when its tab opens and when the page comes back to the front (with
+  // the day). Kept apart from the day: a failed read shows the last one with
+  // the usual notice, or a retry; a database without plan_overview yet
+  // answers 404 and the tab says „Apžvalga dar neparuošta.“ Every number and
+  // word comes from PlanCore; text goes in as text, a bar's width through
+  // element.style (the page's CSP allows no inline style).
+
+  function loadOverview() {
+    if (S.ovLoading) return;
+    var token = mock ? "mock" : getToken();
+    if (!token) return;
+    S.ovLoading = true;
+    var who = P.who;
+    var done = function (res, err) {
+      S.ovLoading = false;
+      if (who !== P.who) return;
+      var out = C.overviewOutcome(res, err);
+      if (out === "auth") { toGate(true); return; }
+      if (out === "ok") S.ov = res;
+      S.ovState = out;
+      if (S.panelOpen && S.tab === "overview") renderParents();
+    };
+    call("plan_overview", {
+      p_token: token, p_learner: P.who, p_day: P.day,
+      p_offset: -new Date().getTimezoneOffset(), // the device's minutes east of UTC
+    }).then(function (res) { done(res, null); }, function (e) { done(null, e || new Error("failed")); });
+  }
+
+  function bar(pct, label) {
+    var b = el("div", "ov-bar");
+    b.setAttribute("role", "img");
+    b.setAttribute("aria-label", label);
+    var i = el("i");
+    i.style.width = pct + "%";
+    b.appendChild(i);
+    return b;
+  }
+
+  function chip(state) {
+    var c = el("span", "ov-chip " + state.key);
+    c.appendChild(hidden(el("span", null, state.sign)));
+    c.appendChild(document.createTextNode(" " + state.text.slice(state.sign.length + 1)));
+    return c;
+  }
+
+  function renderOverview(box) {
+    box.textContent = "";
+    var v = C.overviewView(S.ovState, S.ov);
+    if (v.notice) {
+      box.appendChild(notice(C.OV_OLD, "Bandyti dar kartą", function () { S.ovState = null; renderParents(); loadOverview(); }));
+    }
+    if (!v.show) {
+      var p = el("p", "ov-line", v.line);
+      box.appendChild(p);
+      if (v.retry) {
+        var r = el("button", "btn small", "Bandyti dar kartą");
+        r.type = "button";
+        r.addEventListener("click", function () { S.ovState = null; renderParents(); loadOverview(); });
+        box.appendChild(r);
+      }
+      return;
+    }
+    var ov = v.show;
+
+    // 1. the week
+    var wk = C.weekCard(ov, P.who, P.day, today);
+    var card = el("div", "ov-card");
+    card.appendChild(el("h3", "ov-big", wk.title));
+    card.appendChild(bar(wk.pct, wk.done + " iš " + wk.goal + " min"));
+    card.appendChild(el("p", "ov-small", wk.line));
+    box.appendChild(card);
+
+    // 2. the subjects
+    var tc = el("div", "ov-card ov-tcard");
+    var table = el("table", "ov-table");
+    var thead = el("thead");
+    var hr = el("tr");
+    ["Dalykas", "Laikas šią savaitę", "Liko darbų", "Temos"].forEach(function (h) {
+      var th = el("th", null, h);
+      th.scope = "col";
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    var tbody = el("tbody");
+    C.subjectRows(ov, P.who).forEach(function (row) {
+      var tr = el("tr", "ov-row");
+      var has = row.topics.length > 0;
+      var open = has && !!S.ovOpen[row.code];
+      var td1 = el("td", "ov-subj");
+      var tid = "ov-topics-" + row.code;
+      if (has) {
+        var b = el("button", "ov-toggle");
+        b.type = "button";
+        b.setAttribute("aria-expanded", open ? "true" : "false");
+        b.setAttribute("aria-controls", tid);
+        b.appendChild(document.createTextNode(row.label + " "));
+        b.appendChild(hidden(el("span", "ov-caret", open ? "▴" : "▾")));
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          S.ovOpen[row.code] = !S.ovOpen[row.code];
+          renderParents();
+          var again = document.querySelector("#p-overview tr.ov-row[data-code='" + row.code + "'] .ov-toggle");
+          if (again) again.focus();
+        });
+        td1.appendChild(b);
+        // the whole row opens it too (the button is what keyboards use)
+        tr.classList.add("ov-has");
+        tr.addEventListener("click", function () { b.click(); });
+      } else {
+        td1.appendChild(el("span", "ov-name", row.label));
+      }
+      tr.setAttribute("data-code", row.code);
+      tr.appendChild(td1);
+
+      var td2 = el("td", "ov-time");
+      td2.appendChild(bar(row.pct, row.label + ": " + row.done + " iš " + row.goal + " min"));
+      td2.appendChild(el("span", "ov-num", row.timeText));
+      tr.appendChild(td2);
+
+      var td3 = el("td", "ov-left");
+      td3.appendChild(el("span", "ov-num", row.leftText));
+      tr.appendChild(td3);
+
+      var td4 = el("td", "ov-chips");
+      if (!row.chips.length) td4.appendChild(el("span", "ov-none", "dar nematuojame"));
+      row.chips.forEach(function (c) {
+        var s = el("span", "ov-chip " + c.key);
+        s.appendChild(hidden(el("span", null, c.label)));
+        s.appendChild(el("span", "sr-only", c.aria));
+        td4.appendChild(s);
+      });
+      tr.appendChild(td4);
+      tbody.appendChild(tr);
+
+      if (has) {
+        var tr2 = el("tr", "ov-topics");
+        tr2.id = tid;
+        tr2.hidden = !open;
+        var td = el("td");
+        td.colSpan = 4;
+        var ul = el("ul", "ov-tlist");
+        row.topics.forEach(function (t) {
+          var li = el("li");
+          li.appendChild(el("span", "ov-tname", t.label));
+          li.appendChild(chip(t.state));
+          ul.appendChild(li);
+        });
+        td.appendChild(ul);
+        tr2.appendChild(td);
+        tbody.appendChild(tr2);
+      }
+    });
+    table.appendChild(tbody);
+    tc.appendChild(table);
+    box.appendChild(tc);
+
+    // 3. the coming days
+    var dc = el("div", "ov-card");
+    dc.appendChild(el("h3", null, "Artimiausios dienos"));
+    var days = C.outlookDays(ov.outlook, P.day, 5);
+    if (!days || !days.length) {
+      dc.appendChild(el("p", "ov-small", C.OV_NO_OUTLOOK));
+    } else {
+      var grid = el("ul", "ov-days");
+      days.forEach(function (d) {
+        var li = el("li", "ov-day");
+        li.appendChild(el("b", null, d.label));
+        d.lines.forEach(function (ln) { li.appendChild(el("span", null, ln)); });
+        li.appendChild(el("span", "ov-mins", d.minutesText));
+        if (d.missingLine) li.appendChild(el("span", "ov-miss", d.missingLine));
+        grid.appendChild(li);
+      });
+      dc.appendChild(grid);
+    }
+    box.appendChild(dc);
+
+    // 4. H only: the quiet line to the tests
+    var tv = P.who === "h" ? C.testsView(today) : null;
+    if (tv) {
+      var tcard = el("div", "ov-card ov-calm");
+      tcard.appendChild(el("h3", null, "Iki testų"));
+      var ln = el("div", "ov-path");
+      ln.setAttribute("role", "img");
+      ln.setAttribute("aria-label", "Nuo šiandien iki kovo 1 dienos; pakeliui bandomieji testai: " +
+        tv.dots.map(function (d) { return d.label + (d.past ? " (praėjo)" : ""); }).join("; "));
+      var now = el("i", "now");
+      now.style.left = "0%";
+      ln.appendChild(now);
+      tv.dots.forEach(function (d) {
+        var dot = el("i", d.past ? "past" : null);
+        dot.style.left = d.left + "%";
+        ln.appendChild(dot);
+      });
+      var end = el("i", "end");
+      end.style.left = "100%";
+      ln.appendChild(end);
+      tcard.appendChild(ln);
+      var ends = el("div", "ov-ends");
+      ends.appendChild(el("span", null, "Šiandien"));
+      var right = el("span", "ov-right");
+      tv.ends.forEach(function (e, i) {
+        if (i) right.appendChild(el("br"));
+        right.appendChild(el("b", null, e.date));
+        right.appendChild(document.createTextNode(" " + e.what));
+      });
+      ends.appendChild(right);
+      tcard.appendChild(ends);
+      tcard.appendChild(el("p", "ov-next", tv.next));
+      box.appendChild(tcard);
+    }
+
+    // 5. the note
+    box.appendChild(el("p", "ov-note", C.OV_NOTE));
+  }
+
   function closePanel() {
     S.panelOpen = false;
     clearParentCode();
@@ -1407,7 +1640,7 @@
     msg("reopen-msg", "");
     msg("return-msg", "");
     S.mediaMsg = null;
-    if (location.hash === "#patvirtinti" && window.history && history.replaceState) {
+    if (C.tabOf(location.hash) && window.history && history.replaceState) {
       history.replaceState(null, "", location.pathname + location.search);
     }
     // the child's page comes back as it was (S.screen and S.cur were kept)
@@ -1449,7 +1682,9 @@
     S.media = {};
     S.mediaMsg = null;
     // a parent's #patvirtinti opens the panel again once the device is in
-    S.panelOpen = location.hash === "#patvirtinti";
+    S.panelOpen = C.tabOf(location.hash) != null;
+    S.ov = null;
+    S.ovState = null;
     showState("");
     $("top").hidden = false;
     $("dots").hidden = true;
@@ -1593,6 +1828,7 @@
       if (fin != null) celebrate(fin, wasPassed);
       else render();
       loadMedia(); // after the day: whatever it answers, the day stays as it is
+      if (S.panelOpen && S.tab === "overview") loadOverview();
     }).catch(function () {
       S.loading = false;
       S.offline = true;
@@ -1623,8 +1859,23 @@
   // the form and the plan are two views of one address: start over on a switch
   window.addEventListener("hashchange", function () {
     if ((location.hash === "#setup") !== SETUP) location.reload();
-    else if (location.hash === "#patvirtinti" && !S.panelOpen) { S.panelOpen = true; S.earlierOpen = false; render(); window.scrollTo(0, 0); }
-    else if (location.hash !== "#patvirtinti" && S.panelOpen) closePanel();
+    else if (C.tabOf(location.hash)) {
+      var tab = C.tabOf(location.hash);
+      var opening = !S.panelOpen;
+      if (tab !== S.tab) {
+        // the parent code lives on the approvals tab: leaving it empties the field
+        if (tab !== "approve") clearParentCode();
+        // the parents' player lives under a row of the approvals tab
+        if (tab !== "approve" && S.player && S.player.where === "parents") stopPlayer();
+        S.mediaMsg = null;
+      }
+      S.tab = tab;
+      if (opening) { S.panelOpen = true; S.earlierOpen = false; }
+      render();
+      if (opening) window.scrollTo(0, 0);
+      if (tab === "overview" && S.data) loadOverview();
+    }
+    else if (S.panelOpen) closePanel();
   });
   $("parents-close").addEventListener("click", closePanel);
   $("switch-h").addEventListener("click", function () { switchTo("h"); });

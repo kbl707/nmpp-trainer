@@ -1494,6 +1494,343 @@
     };
   }
 
+  // ---- the parents' overview (#apzvalga; decision #18, brief PROGRESS-1-overview) ----
+
+  // The two tabs of the parents' view: the address's hash says which one.
+  var TAB_HASH = { overview: "#apzvalga", approve: "#patvirtinti" };
+  function tabOf(hash) {
+    if (hash === TAB_HASH.overview) return "overview";
+    if (hash === TAB_HASH.approve) return "approve";
+    return null;
+  }
+
+  // The week's goals in minutes per subject row: the only place they are set.
+  var WEEK_GOALS = {
+    h: { matematika: 150, lietuviu: 150, anglu: 60, kiti: 90 },
+    l: { matematika: 90, lietuviu: 120, anglu: 45, kiti: 45 },
+  };
+  var OV_SUBJECTS = [
+    { code: "matematika", label: "Matematika" },
+    { code: "lietuviu", label: "Lietuvių" },
+    { code: "anglu", label: "Anglų" },
+    { code: "kiti", label: "Kiti dalykai" },
+  ];
+  // The dates of H's way to the tests (the operator may change them).
+  var TEST_DATES = {
+    practice: [["2026-12-22", "2026-12-23"], ["2027-01-27"], ["2027-02-10"], ["2027-02-22"]],
+    reading: "2027-03-01",
+    maths: "2027-03-03",
+  };
+  // A topic "can": at least this share right at the first try, of at least
+  // this many tasks, on at least this many days; "learning" from MID_PCT.
+  var CAN_PCT = 85, MID_PCT = 60, MIN_TASKS = 10, MIN_DAYS = 2;
+  var OV_NOTE = "Laikas apytikslis, skaičiuojamas pagal užduotis. „Moka“: bent 85 % teisingai iš pirmo karto per 30 dienų, bent 10 užduočių, bent dvi dienos.";
+  var OV_NO_OUTLOOK = "Artimiausių dienų planas atsiras po kito atnaujinimo.";
+  var OV_MISSING = "Apžvalga dar neparuošta.";
+  var OV_FAILED = "Apžvalgos įkelti nepavyko.";
+  var OV_OLD = "Nėra ryšio. Rodoma anksčiau įkelta apžvalga.";
+  var NBSP = " ";
+
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+
+  // "2 val. 55 min", "7 val.", "55 min", "0 min".
+  function hoursText(min) {
+    var m = Math.max(0, Math.round(num(min)));
+    var h = Math.floor(m / 60), r = m % 60;
+    if (!h) return r + " min";
+    return h + " val." + (r ? " " + r + " min" : "");
+  }
+
+  // A bar's width in per cent: never past 100, 0 without a goal.
+  function barPct(done, goal) {
+    var d = num(done), g = num(goal);
+    if (g <= 0 || d <= 0) return 0;
+    return Math.min(100, Math.round(100 * d / g));
+  }
+
+  function capital(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  // The week card: {title, done, goal, pct, line}.
+  function weekCard(ov, who, dayIso, todayIso) {
+    var goals = WEEK_GOALS[who === "l" ? "l" : "h"];
+    var subj = (ov && ov.week && ov.week.subjects) || {};
+    var done = 0, goal = 0;
+    OV_SUBJECTS.forEach(function (s) { done += num(subj[s.code]); goal += goals[s.code]; });
+    var t = (ov && ov.today) || {};
+    var when = dayIso && todayIso && dayIso !== todayIso ? capital(shortDate(dayIso)) + ":" : "Šiandien";
+    var line;
+    if (!num(t.total)) line = when + " užduočių nėra.";
+    else if (!num(t.left)) line = when + " viskas padaryta.";
+    else line = when + " " + num(t.done) + " iš " + num(t.total) + " min. Liko darbų: " + num(t.left);
+    return {
+      title: "Ši savaitė: " + hoursText(done) + " iš " + hoursText(goal),
+      done: done, goal: goal, pct: barPct(done, goal), line: line,
+    };
+  }
+
+  // A topic's chip: {key: good | mid | bad | few, sign, word, pct, text}.
+  // Sign and word always; the colour only helps.
+  function topicState(t) {
+    var n = num(t && t.n), right = num(t && t.right), days = num(t && t.days);
+    if (n < MIN_TASKS) return { key: "few", sign: "?", word: "Per mažai užduočių", pct: null, text: "? Per mažai užduočių" };
+    var pct = Math.round(100 * right / n);
+    var s = pct >= CAN_PCT && days >= MIN_DAYS ? { key: "good", sign: "✔", word: "Moka" }
+      : pct >= MID_PCT ? { key: "mid", sign: "◐", word: "Mokosi" }
+      : { key: "bad", sign: "✖", word: "Dar nemoka" };
+    s.pct = pct;
+    s.text = s.sign + " " + s.word + " · " + pct + NBSP + "%";
+    return s;
+  }
+
+  var CHIP_ORDER = ["good", "mid", "bad", "few"];
+  var CHIP_SIGN = { good: "✔", mid: "◐", bad: "✖", few: "?" };
+  var CHIP_WORD = { good: "moka", mid: "mokosi", bad: "dar nemoka", few: "per mažai užduočių" };
+
+  // The table's rows: one per subject, in the fixed order.
+  function subjectRows(ov, who) {
+    var goals = WEEK_GOALS[who === "l" ? "l" : "h"];
+    var week = (ov && ov.week && ov.week.subjects) || {};
+    var school = (ov && ov.school) || {};
+    var topics = (ov && Array.isArray(ov.topics)) ? ov.topics : [];
+    return OV_SUBJECTS.map(function (s) {
+      var done = Math.round(num(week[s.code])), goal = goals[s.code];
+      var sc = school[s.code] || {};
+      var total = num(sc.total), sdone = Math.min(num(sc.done), total);
+      var own = topics.filter(function (t) { return t && t.subject === s.code; }).map(function (t) {
+        return { slug: t.slug, label: String(t.label == null ? "" : t.label), state: topicState(t) };
+      });
+      var counts = {};
+      own.forEach(function (t) { counts[t.state.key] = (counts[t.state.key] || 0) + 1; });
+      return {
+        code: s.code, label: s.label,
+        done: done, goal: goal, pct: barPct(done, goal), timeText: done + " / " + goal + " min",
+        left: total - sdone, total: total, leftText: (total - sdone) + " iš " + total,
+        topics: own,
+        chips: CHIP_ORDER.filter(function (k) { return counts[k]; }).map(function (k) {
+          return { key: k, sign: CHIP_SIGN[k], count: counts[k], label: CHIP_SIGN[k] + " " + counts[k], aria: counts[k] + " " + CHIP_WORD[k] };
+        }),
+      };
+    });
+  }
+
+  // ---- the coming days ----
+
+  var DAY_SHORT = ["Sekm.", "Pirm.", "Antr.", "Treč.", "Ketv.", "Penkt.", "Šešt."];
+  var OUTLOOK_NAMES = {
+    matematika: "Matematika", lietuviu: "Lietuvių", anglu: "Anglų", gamta: "Gamta",
+    pasaulis: "Pasaulio pažinimas", visuomene: "Visuomeninis", daile: "Dailė", muzika: "Muzika",
+    technologijos: "Technologijos", fizinis: "Fizinis", informatika: "Informatika",
+    tikyba: "Tikyba", etika: "Etika", klase: "Klasės valandėlė",
+  };
+  var TEST_NAMES = { matematika: "Matematikos kontrolinis", lietuviu: "Lietuvių kalbos kontrolinis", anglu: "Anglų kalbos kontrolinis" };
+
+  // "Ketv. 17"
+  function dayShort(iso) { var t = parts(iso); return DAY_SHORT[t.getUTCDay()] + " " + t.getUTCDate(); }
+
+  // Lesson numbers joined: numbers and ranges („58–59“, also „58-59“) are read
+  // as numbers and merged, two or more in a row as a range („81“, „82“,
+  // „83–84“ → „81–84“), so only gaps give commas („13, 15“). Anything else
+  // stays as given, in its place by its first number when it has one (else
+  // at the end).
+  function lessonNumbers(list) {
+    var spans = [], odd = [];
+    (list || []).forEach(function (v) {
+      var s = String(v == null ? "" : v).trim();
+      if (!s) return;
+      var m = /^(\d+)(?:\s*[-–—]\s*(\d+))?$/.exec(s);
+      if (m) {
+        var a = +m[1], b = m[2] == null ? a : +m[2];
+        spans.push(a <= b ? [a, b] : [b, a]);
+        return;
+      }
+      if (odd.some(function (o) { return o.text === s; })) return;
+      var f = /\d+/.exec(s);
+      odd.push({ key: f ? +f[0] : Infinity, text: s, at: odd.length });
+    });
+    spans.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
+    var runs = [];
+    spans.forEach(function (sp) {
+      var last = runs[runs.length - 1];
+      if (last && sp[0] <= last[1] + 1) last[1] = Math.max(last[1], sp[1]);
+      else runs.push([sp[0], sp[1]]);
+    });
+    var items = runs.map(function (r, i) {
+      return { key: r[0], text: r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1], at: -1, n: i };
+    }).concat(odd);
+    items.sort(function (x, y) {
+      if (x.key !== y.key) return x.key < y.key ? -1 : 1;
+      return x.at - y.at; // a number before a text with the same first number
+    });
+    return items.map(function (x) { return x.text; }).join(", ");
+  }
+
+  // One day's lines: a line per subject in the order the stops come, a test as
+  // „Matematikos kontrolinis“, all trainers as one „Treniruotė“ / „Treniruotės“.
+  function dayLines(stops) {
+    var order = [], by = {}, tests = [], trainers = 0;
+    (Array.isArray(stops) ? stops : []).forEach(function (s) {
+      if (!s || typeof s !== "object") return;
+      if (s.kind === "trainer") { if (!trainers) order.push("#trainer"); trainers++; return; }
+      if (s.kind === "test") {
+        var tn = TEST_NAMES[s.subject] || "Kontrolinis · " + (OUTLOOK_NAMES[s.subject] || subjectLabel(s.subject));
+        if (tests.indexOf(tn) < 0) { tests.push(tn); order.push("#test:" + tn); }
+        return;
+      }
+      var key = String(s.subject == null ? "" : s.subject);
+      if (!by[key]) { by[key] = []; order.push(key); }
+      by[key].push(s.lesson_no);
+    });
+    return order.map(function (k) {
+      if (k === "#trainer") return trainers > 1 ? "Treniruotės" : "Treniruotė";
+      if (k.indexOf("#test:") === 0) return k.slice(6);
+      var nos = lessonNumbers(by[k]);
+      var name = OUTLOOK_NAMES[k] || subjectLabel(k) || "Kita";
+      return nos ? name + " " + nos : name;
+    });
+  }
+
+  // The next `n` days of the outlook after `dayIso`: [{day, label, lines,
+  // minutes, minutesText, missing, missingLine}]; null without an outlook.
+  function outlookDays(outlook, dayIso, n) {
+    if (!outlook || !Array.isArray(outlook.days)) return null;
+    return outlook.days.filter(function (d) { return d && parseDate(d.day) && d.day > dayIso; })
+      .sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; })
+      .slice(0, n == null ? 5 : n)
+      .map(function (d) {
+        var miss = Math.round(num(d.missing)), mins = Math.round(num(d.minutes));
+        var lines = dayLines(d.stops);
+        if (!lines.length && d.kind === "rest") lines = ["Laisva diena"];
+        return {
+          day: d.day, label: dayShort(d.day), lines: lines, minutes: mins, minutesText: mins + " min",
+          missing: miss, missingLine: miss >= 10 ? "+ " + miss + " min mūsų užduočių" : null,
+        };
+      });
+  }
+
+  // ---- H's way to the tests ----
+
+  var ORDINALS = ["pirmas", "antras", "trečias", "ketvirtas", "penktas", "šeštas"];
+
+  function daysBetween(a, b) { return Math.round((parts(b) - parts(a)) / 86400000); }
+
+  // "gruodžio 22–23 d." or "sausio 27 d."
+  function datesText(list) {
+    if (list.length < 2) return shortDate(list[0]);
+    var a = parts(list[0]), b = parts(list[list.length - 1]);
+    if (a.getUTCMonth() === b.getUTCMonth()) return MONTHS_GEN[a.getUTCMonth()] + " " + a.getUTCDate() + "–" + b.getUTCDate() + " d.";
+    return shortDate(list[0]) + " – " + shortDate(list[list.length - 1]);
+  }
+
+  // The quiet card „Iki testų“: {dots [{left, past, label}], next} — dots
+  // placed by their real dates between today (0 %) and the reading test
+  // (100 %); null (hidden) after the last test. `dates` defaults to TEST_DATES.
+  function testsView(todayIso, dates) {
+    var D = dates || TEST_DATES;
+    if (!todayIso || todayIso > D.maths) return null;
+    var span = daysBetween(todayIso, D.reading);
+    var dots = D.practice.map(function (p, i) {
+      var past = p[p.length - 1] < todayIso;
+      var left = span <= 0 ? 100 : Math.max(0, Math.min(100, Math.round(1000 * daysBetween(todayIso, p[0]) / span) / 10));
+      return { left: left, past: past, label: capital(ORDINALS[i] || (i + 1) + "-as") + " bandomasis testas, " + datesText(p) };
+    });
+    var next = null;
+    D.practice.some(function (p, i) {
+      if (p[p.length - 1] >= todayIso) { next = (ORDINALS[i] || (i + 1) + "-as") + " bandomasis testas, " + datesText(p); return true; }
+      return false;
+    });
+    if (!next) next = todayIso <= D.reading ? "skaitymo testas, " + shortDate(D.reading) : "matematikos testas, " + shortDate(D.maths);
+    return {
+      dots: dots, next: "Kitas žingsnis: " + next.replace(/\.$/, "") + ".",
+      ends: [{ date: capital(MONTHS_GEN[parts(D.reading).getUTCMonth()]) + " " + parts(D.reading).getUTCDate(), what: "skaitymas" },
+        { date: capital(MONTHS_GEN[parts(D.maths).getUTCMonth()]) + " " + parts(D.maths).getUTCDate(), what: "matematika" }],
+    };
+  }
+
+  // ---- reading the overview ----
+
+  // What a plan_overview call came to: "ok", "auth" (the token was refused),
+  // "missing" (the database has no such function yet: the REST layer answers
+  // 404), or "failed" (anything else: no connection, a timeout, a bad answer).
+  function overviewOutcome(res, err) {
+    if (err) return err.status === 404 ? "missing" : "failed";
+    if (res && res.error === "auth") return "auth";
+    if (res && typeof res === "object" && !res.error && res.today && res.week) return "ok";
+    return "failed";
+  }
+
+  // What the tab shows after a read: {show: the overview to draw or null,
+  // line: a calm line or null, notice: the old one is shown, retry}.
+  function overviewView(state, last) {
+    if (state === "ok") return { show: last, line: null, notice: false, retry: false };
+    if (state === "missing") return { show: null, line: OV_MISSING, notice: false, retry: false };
+    if (state === "failed") return last ? { show: last, line: null, notice: true, retry: true }
+      : { show: null, line: OV_FAILED, notice: false, retry: true };
+    return { show: last, line: last ? null : "Kraunama…", notice: false, retry: false };
+  }
+
+  // ?mock=: a made-up overview (made-up numbers). mock=empty: no outlook and
+  // no answers.
+  function mockOverview(who, day, variant) {
+    var l = who === "l";
+    var empty = variant === "empty";
+    var topics = [];
+    var seeds = l
+      ? [["matematika", "daugyba", "Daugyba iš 2, 3, 4, 5", 20, 19, 3], ["matematika", "atimtis", "Atimtis išardant dešimtį", 12, 8, 2],
+         ["matematika", "sekos", "Skaičių sekos", 10, 5, 2], ["matematika", "palyginti", "Kiek daugiau, kiek mažiau", 4, 3, 1],
+         ["matematika", "eile", "Veiksmai iš eilės", 0, 0, 0], ["lietuviu", "tekstas", "Teksto supratimas", 30, 28, 5],
+         ["lietuviu", "zodis", "Praleistas žodis", 14, 13, 1], ["lietuviu", "skiemenys", "Žodžių dėliojimas iš skiemenų", 40, 30, 6],
+         ["lietuviu", "rasymas", "Rašymas", 0, 0, 0]]
+      : [["matematika", "daugyba", "Daugybos lentelė", 40, 38, 6], ["matematika", "rastu", "Skaičiavimas raštu", 30, 24, 4],
+         ["matematika", "plotas", "Perimetras ir plotas", 12, 11, 1], ["matematika", "lygtys", "Lygtys su x", 20, 13, 3],
+         ["matematika", "laikas", "Laikas ir trukmė", 25, 12, 4], ["matematika", "uzdaviniai", "Kelių veiksmų uždaviniai", 15, 7, 3],
+         ["matematika", "trupmenos", "Trupmenos ir dešimtainiai", 6, 2, 1], ["matematika", "diagramos", "Diagramos ir lentelės", 0, 0, 0],
+         ["lietuviu", "tekstas", "Teksto supratimas", 22, 20, 4], ["lietuviu", "kalba", "Kalba: laikai ir linksniai", 18, 8, 3],
+         ["lietuviu", "kurimas", "Teksto kūrimas", 0, 0, 0]];
+    seeds.forEach(function (s) {
+      topics.push({ subject: s[0], slug: s[1], label: s[2], n: empty ? 0 : s[3], right: empty ? 0 : s[4], days: empty ? 0 : s[5] });
+    });
+    // the outlook's day kinds: study (Monday to Friday), saturday, rest
+    var days = [], k = 0;
+    for (var i = 1; days.length < 8 && i < 14; i++) {
+      var d = shiftDate(day, i);
+      var wd = parts(d).getUTCDay();
+      var goal = l ? 60 : 90;
+      if (wd === 0) { days.push({ day: d, kind: "rest", minutes: 0, missing: 0, stops: [] }); continue; }
+      if (wd === 6) {
+        days.push({ day: d, kind: "saturday", minutes: 30, missing: 0, stops: [
+          { subject: "lietuviu", lesson_no: "58-59", kind: "lesson", minutes: 20 },
+          { subject: "matematika", lesson_no: null, kind: "trainer", minutes: 10 }] });
+        continue;
+      }
+      var stops = [
+        { subject: "matematika", lesson_no: String(40 + k), kind: k === 2 ? "test" : "lesson", minutes: 25 },
+        { subject: "lietuviu", lesson_no: String(60 + 2 * k), kind: "lesson", minutes: 20 },
+        { subject: "lietuviu", lesson_no: String(61 + 2 * k), kind: "lesson", minutes: 15 },
+        { subject: "matematika", lesson_no: null, kind: "trainer", minutes: 10 },
+      ];
+      if (k % 2) stops.push({ subject: "matematika", lesson_no: null, kind: "trainer", minutes: 10 });
+      if (k === 0) stops.push({ subject: "lietuviu", lesson_no: "62–63", kind: "lesson", minutes: 10 });
+      if (k === 1 || k === 3) stops.push({ subject: "gamta", lesson_no: String(10 + k), kind: "lesson", minutes: 15 },
+        { subject: "gamta", lesson_no: String(12 + k), kind: "lesson", minutes: 15 });
+      if (k === 4) stops.push({ subject: "anglu", lesson_no: null, kind: "lesson", minutes: 15 });
+      var mins = stops.reduce(function (a, st) { return a + st.minutes; }, 0);
+      days.push({ day: d, kind: "study", minutes: mins, missing: Math.max(0, goal - mins), stops: stops });
+      k++;
+    }
+    var mon = mondayOf(day);
+    return {
+      learner: l ? "l" : "h", day: day,
+      today: empty ? { done: 0, total: 0, left: 0 } : l ? { done: 35, total: 65, left: 2 } : { done: 50, total: 90, left: 3 },
+      week: { from: mon, to: shiftDate(mon, 6), subjects: empty ? { matematika: 0, lietuviu: 0, anglu: 0, kiti: 0 }
+        : l ? { matematika: 95, lietuviu: 40, anglu: 20, kiti: 15 } : { matematika: 70, lietuviu: 85, anglu: 10, kiti: 30 } },
+      school: empty ? { matematika: { done: 0, total: 0 }, lietuviu: { done: 0, total: 0 }, anglu: { done: 0, total: 0 }, kiti: { done: 0, total: 0 } }
+        : l ? { matematika: { done: 9, total: 12 }, lietuviu: { done: 6, total: 10 }, anglu: { done: 3, total: 5 }, kiti: { done: 4, total: 9 } }
+        : { matematika: { done: 10, total: 14 }, lietuviu: { done: 7, total: 12 }, anglu: { done: 2, total: 4 }, kiti: { done: 8, total: 20 } },
+      topics: topics,
+      outlook: empty ? null : { updated_at: new Date().toISOString(), days: days },
+    };
+  }
+
   global.PlanCore = {
     isoFromDate: isoFromDate, parseDate: parseDate, shiftDate: shiftDate,
     shortDate: shortDate, dateLabel: dateLabel, mondayOf: mondayOf, plural: plural,
@@ -1530,5 +1867,10 @@
     mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
     VOICE_MARK: VOICE_MARK, VOICE_SIGN: VOICE_SIGN, PARENT_LISTEN: PARENT_LISTEN, endOf: endOf, parentListen: parentListen,
     mockDay: mockDay, mockTrainerDone: mockTrainerDone,
+    tabOf: tabOf, TAB_HASH: TAB_HASH, WEEK_GOALS: WEEK_GOALS, OV_SUBJECTS: OV_SUBJECTS, TEST_DATES: TEST_DATES,
+    OV_NOTE: OV_NOTE, OV_NO_OUTLOOK: OV_NO_OUTLOOK, OV_MISSING: OV_MISSING, OV_FAILED: OV_FAILED, OV_OLD: OV_OLD,
+    hoursText: hoursText, barPct: barPct, weekCard: weekCard, topicState: topicState, subjectRows: subjectRows,
+    dayShort: dayShort, lessonNumbers: lessonNumbers, dayLines: dayLines, outlookDays: outlookDays,
+    testsView: testsView, overviewOutcome: overviewOutcome, overviewView: overviewView, mockOverview: mockOverview,
   };
 })(typeof window !== "undefined" ? window : this);

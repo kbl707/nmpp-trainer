@@ -33,10 +33,12 @@
        above the parents' view alike. -->
   <div id="notices"></div>
 
-  <!-- „Tėvams“: approvals, giving back, uploads, points, undo. Opened by #patvirtinti in
-       the address; nothing on the child's screens leads here. While it is
-       open it is a view of its own: the child's header and screens are not
-       shown. „H“ / „L“ open the other child's panel for the same day. -->
+  <!-- „Tėvams“: two tabs, „Apžvalga“ (#apzvalga: the week, the subjects, the
+       coming days) and „Patvirtinimas“ (#patvirtinti: approvals, giving back,
+       uploads, points, undo). Opened by either hash in the address; nothing on
+       the child's screens leads here. While it is open it is a view of its
+       own: the child's header and screens are not shown. „H“ / „L“ open the
+       other child's panel for the same day and the same tab. -->
   <section id="parents" class="card parents" hidden aria-labelledby="parents-title">
     <div class="p-head">
       <h2 id="parents-title">Tėvams</h2>
@@ -50,6 +52,16 @@
          line, for the parents only. -->
     <p id="parents-fresh" class="msg calm" hidden></p>
 
+    <nav class="p-tabs" aria-label="Tėvų skiltys">
+      <a id="tab-overview" class="p-tab" href="#apzvalga">Apžvalga</a>
+      <a id="tab-approve" class="p-tab" href="#patvirtinti">Patvirtinimas</a>
+    </nav>
+
+    <!-- „Apžvalga“: drawn by plan.js from plan_overview (PlanCore.weekCard,
+         subjectRows, outlookDays, testsView). -->
+    <div id="p-overview" class="p-overview" hidden></div>
+
+    <div id="p-approve">
     <div class="p-sec">
       <h3>Laukia patvirtinimo</h3>
       <p id="approve-hint" class="hint"></p>
@@ -94,6 +106,7 @@
       <h3>Patvirtinta šiandien</h3>
       <ul id="approved-list" class="line-list"></ul>
       <p id="reopen-msg" class="msg" role="status"></p>
+    </div>
     </div>
   </section>
 

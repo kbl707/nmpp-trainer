@@ -48,11 +48,14 @@ button („Atidaryti pamoką“ / „Atidaryti Classroom“ / „Pradėti“, th
 „Dar vienas senas darbas“, and „Mano žvaigždutės“ behind the star counter.
 The child's header holds only the day's dots and the star counter; a parent
 uses the address: `?who=l` for the other child, `&date=…` for another day,
-`&sound=0` for silence, and `#patvirtinti` for the parents' view (uploads,
-approvals, points and undo). The parents' view is a view of its own: while it
-is open none of the child's screens is shown; „H“ / „L“ at its top open the
-other child's panel for the same day, and „Uždaryti“ brings the child's page
-back. Every row with a date carries a label: „vėluoja nuo …“ in red tones
+`&sound=0` for silence, and `#apzvalga` or `#patvirtinti` for the parents'
+view. It has two tabs: „Apžvalga“ (`#apzvalga`: the week's minutes against a
+goal, a row per subject with time, school work left and topics, the next five
+days and, for H, a quiet line to the March tests) and „Patvirtinimas“
+(`#patvirtinti`: uploads, approvals, points and undo). The parents' view is a
+view of its own: while it is open none of the child's screens is shown; „H“ /
+„L“ at its top open the other child's panel for the same day and tab, and
+„Uždaryti“ brings the child's page back. Every row with a date carries a label: „vėluoja nuo …“ in red tones
 (the only red on the site), „iki šiandien“ in amber, „iki …“ and „be termino“
 plain; late rows come first, the oldest first. A hand-in whose steps are all
 confirmed is no longer listed under „Įkelti į Classroom“. Stickers are PNGs in
@@ -68,7 +71,10 @@ confirmed is no longer listed under „Įkelti į Classroom“. Stickers are PNG
   `plan_tick`, `plan_approve`, `plan_reopen`, `plan_setup`
   (`supabase/migrations/2026-12-04-plan.sql`, then `2026-12-04-plan-2-lanes.sql`,
   then `2026-12-06-plan-3-stars.sql`: returned steps and the held day bonus;
-  then `2026-12-06-plan-4-uploads.sql`: confirmed hand-ins leave the upload list).
+  then `2026-12-06-plan-4-uploads.sql`: confirmed hand-ins leave the upload list;
+  later shapes up to `2026-12-17-plan-11-overview.sql`: `plan_overview`, the
+  parents' overview, with `plan_steps.done_at`, `plan_topics` and
+  `plan_outlook`).
   The plan itself is written by `plan_put_day`, which the anon key cannot call.
 - Setting or changing the codes: put a one-time setup code's hash into
   `plan_access.setup_hash` by SQL, then open `/planas/#setup` (not linked from
@@ -83,7 +89,9 @@ confirmed is no longer listed under „Įkelti į Classroom“. Stickers are PNG
   `mock=returned` a returned hand-in, `mock=end` the end of the day,
   `mock=done` the end with no old work left, `mock=stars` a week for the stars
   screen, `mock=empty` and `mock=stale` those states.
-  Adding `#patvirtinti` to any plan address opens the parents' view (the mock
+  Adding `#apzvalga` opens the parents' overview with made-up numbers for
+  either child (`mock=empty`: no coming days and no answers yet).
+  Adding `#patvirtinti` to any plan address opens the parents' approvals (the mock
   day also holds two parents-only hand-ins: one due on the viewed day and one
   already confirmed, which the upload list leaves out);
   `?mock=1#setup` shows the setup form without calling the server.
