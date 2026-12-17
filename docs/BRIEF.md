@@ -186,8 +186,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   tried with the real models, needs an OpenAI key from the operator).
   The next update is `PROGRESS-0-parents-and-test`
   Second amendment 2026-12-17: half the time in the school's holidays,
-  2026-12-21 to 2027-01-03 (H 45, L 30); being built (`DAY-3-light-days`,
-  `DAY-4-light-weeks-page`)
+  2026-12-21 to 2027-01-03 (H 45, L 30); live 2026-12-17 (school-sync PR 25
+  `DAY-3-light-days`, PR 31 `DAY-4-light-weeks-page`)
 - #18 The parents' overview, one row per subject (time, school work left,
   topics), the next five days and H's quiet line to the March tests. Live
   2026-12-17 (PR 29; school-sync PR 24): `PROGRESS-1-overview`,
