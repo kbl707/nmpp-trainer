@@ -1256,3 +1256,213 @@ body.learner-l .speak-btn {
   line-height: 1.4;
   color: #5b6270;
 }
+
+/* ---- Test mode (SPEC.md §7.5) ------------------------------------------- */
+
+/* a task with its text beside it needs a wider page */
+@media (min-width: 900px) {
+  #app.app-wide { max-width: 1180px; }
+}
+
+.test-title {
+  font-size: 28px;
+  line-height: 1.3;
+  text-align: center;
+  margin: 0 0 16px;
+}
+
+.test-intro p { margin: 0 0 12px; }
+
+.test-summary {
+  font-size: 21px;
+  font-weight: 700;
+  text-align: center;
+  margin: 18px 0 0;
+}
+
+.test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.test-time {
+  margin: 0;
+  font-size: 19px;
+}
+
+/* the last five minutes: bold, nothing flashes */
+.test-time-last { font-weight: 700; }
+
+.test-finish-top {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  background: var(--paper);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* The row of numbers. Empty: dashed border. Answered: solid border, tinted,
+   a dot under the number. Current: thick dark border, bold, a bar under it. */
+.test-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.test-num {
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 2px dashed #8ea6c4;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.test-num.answered {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--ok-bg);
+}
+
+.test-num.answered .test-num-mark {
+  width: 7px;
+  height: 7px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.test-num.current {
+  border: 3px solid var(--ink);
+  font-weight: 700;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.test-task-label {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+  text-align: center;
+  margin: 0 0 14px;
+}
+
+.test-compare {
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+  margin: 0 0 18px;
+  white-space: pre-wrap;
+}
+
+.test-nav .btn,
+.test-confirm .btn-row .btn { flex: 1; }
+
+.test-empty-line {
+  font-size: 21px;
+  text-align: center;
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .test-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .test-split .passage-panel { margin-bottom: 0; }
+  .test-split .passage-panel .passage-body { max-height: calc(100vh - 150px); }
+}
+
+/* the result: every task, a press opens its solution */
+.test-result {
+  text-align: left;
+  margin-top: 24px;
+}
+
+.test-result-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.test-result-row {
+  font-family: inherit;
+  font-size: 19px;
+  width: 100%;
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 2px solid var(--grid-line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.test-result-row[aria-expanded="true"] { border-color: var(--accent); }
+
+.test-result-mark { font-weight: 700; }
+.test-result-mark.right { color: var(--success); font-size: 22px; }
+
+.test-result-pts {
+  white-space: nowrap;
+  text-align: right;
+  min-width: 3.5em;
+}
+
+.test-solution {
+  border: 2px solid var(--accent);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  margin-top: -8px;
+  padding: 18px 18px 14px;
+  background: var(--paper);
+}
+
+.test-solution .prompt {
+  font-size: 21px;
+  text-align: left;
+  margin-bottom: 12px;
+}
+
+.test-solution .item-svg-wrap { margin-bottom: 12px; }
+.test-given { margin: 8px 0 4px; }
+.test-solution .reveal-answer { margin: 0 0 12px; }
+.test-solution .reveal-steps { margin: 0; }
+
+@media (max-width: 480px) {
+  .test-result-row { grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .test-result-pts { grid-column: 2; grid-row: 1; }
+  .test-result-mark { grid-column: 1 / span 2; }
+}
+
+/* focus is moved to these for screen readers and Enter; no ring needed */
+.test-title:focus,
+.test-task-label:focus,
+.test-confirm .prompt:focus { outline: none; }

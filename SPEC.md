@@ -325,6 +325,30 @@ shapes, `<path>`, `<text>`, `<g>`, `<defs>`/`<use href="#…">`, gradients.
 **All five** are available on both learners' pages (every other item type works
 the same way on either); an unknown `type` still falls back to `open_schema`.
 
+## 5.9 `test_start` — a practice test, and `points`
+
+A set whose **first** item is `test_start` is a practice test (decision #19,
+brief `TEST-1-test-mode`). No column and no migration: the first item decides.
+
+```jsonc
+{ "id": "…", "type": "test_start", "prompt": "Bandomasis testas: matematika",
+  "data": { "minutes": 60, "text": "A few lines before the start (\n\n = new paragraph)." } }
+```
+
+- `data.minutes`: a whole number 1–600; anything else is 60.
+- Every scored item of a test carries `"points": 1 | 2`; missing or any other
+  value counts as 1.
+- Types a test uses: `number_input`, `choice`, `compare`, `match` (data and
+  answer as in §5). `passage` items are no screen of their own; a task finds
+  its `passage_ref` anywhere in the set, before or after it. Any other type,
+  or a task whose data/answer does not fit its type, is left out with a
+  `console.warn`.
+- `steps` (§5) are shown only in the result; `hint` and `again` are never used.
+- Pure rules in `games.js` (`isTest`, `testStart`, `testTasks`, `itemPoints`,
+  `scoreTest`, `timeLeft`, `testRow`, the Lithuanian lines), tested in
+  `tests/games.test.js`. Right or wrong is `NMPPGames.checkAnswer`, the same
+  function the normal items use.
+
 ## 6. Security / RLS
 
 Single-family app, no auth, but the anon key is public in the page source:
@@ -645,6 +669,57 @@ rewarded set gives nothing.
   is shown again (then a short finish screen). Opening clears the marker.
 - **Stats.** `weekly_stats().stars_earned` = answer stars × the day's
   multiplier (`results.stars_multiplier`) + opened-chest stars.
+
+## 7.5 Test mode
+
+For a set that is a test (§5.9), on both trainer pages; the screens are in
+`test-mode.js`. A set without `test_start` behaves exactly as before.
+
+1. **Start**: the title (`prompt`), the text, „20 užduočių · 30 taškų · 60
+   minučių“ (counted from the tasks, Lithuanian number forms) and „Pradėti
+   testą“. The time starts there; nothing is saved before it.
+2. **A task a screen**: „3 užduotis · 2 taškai“, the picture (§5.3), the
+   prompt, the answer field. A task with `passage_ref` has its text beside it
+   on a screen at least 900 px wide (the page widens) and above it on a
+   narrower one; the text is open. „Atgal“ and „Toliau“ (Enter). An answer may
+   be left empty and changed until the end; going back shows what was given. A
+   number field takes what `Number()` takes, as a normal item; a choice can be
+   changed; a match pair can be undone (✕). Nothing says right or wrong: no
+   praise, sound, stars, think-lock, retry line or hint.
+3. **The row of numbers** 1…n above the task, a press goes to that task. Empty:
+   dashed border. Answered: solid border, tinted, a dot under the number.
+   Current: thick dark border, bold, a bar under it (`aria-current="step"`).
+   Wraps on a narrow screen; targets 44 px. A match counts as answered only
+   when every pair is made.
+4. **Time left**: „Liko 43 min“, whole minutes rounded up; in the last 5
+   minutes bold, nothing flashes. Only time with the page open counts: the page
+   adds the real time between its one-second ticks (at most a minute at once,
+   for a sleeping device) and saves it with the answers every 5 s, at every
+   answer and when the page is hidden. A reload goes on at the same task with
+   the same time left. At 0 the test ends by itself: „Laikas baigėsi“, then
+   the save.
+5. **End**: „Baigti testą“ after the last task and beside the numbers. It first
+   asks „Ar baigti testą?“ with „Dar 3 užduotys be atsakymo“ (or „Atsakei į
+   visas užduotis.“), „Grįžti“ and „Baigti“.
+6. **Result**: the normal save path (§7: retry, the unsaved row, then
+   `record_progress`), the chest and the stars as for any set. The end screen
+   shows „21 iš 30 taškų“ in place of „Teisingai: …“, then a list of the tasks:
+   „3 užduotis“, ✓ or „dar pasimokysim“, „2 iš 2“. A press opens the task: the
+   prompt, the picture, „Tavo atsakymas: …“ („nėra atsakymo“ when empty),
+   „Teisingas atsakymas: …“ and the steps under „Žiūrėk, kaip sprendžiama:“.
+   The music link and the „Dar liko“ buttons stay.
+
+**Saved.** One `results` row as for any set. `answers` in the items' order,
+one per task: `{item_id, answer, correct, seconds, attempts: 1, points,
+max_points, stars}`. `answer` has the normal shape (§5); an empty one (and a
+match with pairs missing) is `null` with `correct: false` and `skipped: true`.
+`points` = `max_points` when right, else 0; `stars` = `points`; `seconds` = the
+time on the task over all visits; `duration_seconds` = the time with the page
+open. While the test runs the device keeps
+`nmpp:progress:{learner}:{set}` = `{test: true, current, responses, ms,
+elapsedMs, answers, lastElapsedMs, …}`, where `answers` is already the shape
+above, so an unfinished test of an earlier day is flushed as interrupted like
+any set.
 
 ## 8. Pages / routes
 

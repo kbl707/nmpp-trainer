@@ -530,7 +530,7 @@
   let session = null; // { taskSet, index, answers, sessionStartMs, itemStartMs, attempts }
 
   function updateTopbar() {
-    if (!session) {
+    if (!session || session.test) {
       topbarEl.hidden = true;
       return;
     }
@@ -923,9 +923,11 @@
       .join("");
   }
 
-  function buildPassagePanel(passage) {
+  // `opts.open`: start open on any screen (the test mode); otherwise open
+  // except on a phone.
+  function buildPassagePanel(passage, opts) {
     const isMobile = window.matchMedia("(max-width: 559px)").matches;
-    let expanded = !isMobile;
+    let expanded = opts && opts.open ? true : !isMobile;
     const panel = el(`
       <section class="passage-panel" role="region" aria-label="Tekstas">
         <div class="passage-panel-header">
@@ -1017,10 +1019,10 @@
           return;
         }
         if (selected === null) return;
-        const result = submitScoredAttempt(item, retryMsg, () => ({
-          answer: { index: selected },
-          correct: !!(item.answer && selected === item.answer.index),
-        }));
+        const result = submitScoredAttempt(item, retryMsg, () => {
+          const answer = { index: selected };
+          return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
+        });
         if (result === "exhausted") {
           revealed = true;
           hideHintOnReveal(container);
@@ -1094,10 +1096,10 @@
           return;
         }
         if (locked || selected === null) return;
-        const result = submitScoredAttempt(item, retryMsg, () => ({
-          answer: { sign: selected },
-          correct: !!(item.answer && selected === item.answer.sign),
-        }));
+        const result = submitScoredAttempt(item, retryMsg, () => {
+          const answer = { sign: selected };
+          return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
+        });
         if (result === "exhausted") {
           revealed = true;
           hideHintOnReveal(container);
@@ -1213,13 +1215,8 @@
         }
         if (pairs.length !== left.length) return;
         const result = submitScoredAttempt(item, retryMsg, () => {
-          const wanted = (item.answer && item.answer.pairs) || [];
-          const wantedSet = new Set(wanted.map((p) => p[0] + ":" + p[1]));
-          const gotSet = new Set(pairs.map((p) => p[0] + ":" + p[1]));
-          return {
-            answer: { pairs },
-            correct: wantedSet.size === gotSet.size && [...wantedSet].every((p) => gotSet.has(p)),
-          };
+          const answer = { pairs };
+          return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
         });
         if (result === "exhausted") {
           revealed = true;
@@ -2204,11 +2201,10 @@
         retryMsg.hidden = false;
         return;
       }
-      const val = Number(raw);
-      const result = submitScoredAttempt(item, retryMsg, () => ({
-        answer: { value: Number.isNaN(val) ? raw : val },
-        correct: !Number.isNaN(val) && val === item.answer.value,
-      }));
+      const result = submitScoredAttempt(item, retryMsg, () => {
+        const answer = window.NMPPGames.numberAnswer(raw);
+        return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
+      });
       if (result === "exhausted") {
         revealed = true;
         hideHintOnReveal(container);
@@ -2376,7 +2372,37 @@
 
   // ---- session lifecycle ------------------------------------------------
 
+  // The test mode (SPEC.md §7.5) draws its own screens (test-mode.js) and
+  // hands the finished answers back to the same save path as any set.
+  // (A stale cached page without test-mode.js still runs normal sets.)
+  const testMode = window.NMPPTestMode && window.NMPPTestMode.create({
+    screenEl,
+    appEl: document.getElementById("app"),
+    topbarEl,
+    saveProgress,
+    loadProgress,
+    buildPassagePanel,
+    attachItemSvg,
+    submit(answers, elapsedMs) {
+      if (!session || !session.test) return;
+      session.answers = answers;
+      session.index = session.taskSet.items.length;
+      session.sessionStartMs = Date.now() - elapsedMs;
+      submitSession();
+    },
+  });
+
   function beginSession(taskSet) {
+    if (window.NMPPGames.isTest(taskSet.items)) {
+      stopTimer();
+      if (!testMode) {
+        screenEl.innerHTML = `<p class="empty">Perkrauk puslapį.</p>`;
+        return;
+      }
+      session = { taskSet, index: 0, answers: [], sessionStartMs: Date.now(), itemStartMs: Date.now(), attempt: 0, test: true };
+      testMode.start(taskSet);
+      return;
+    }
     const saved = loadProgress(taskSet.id);
     if (saved) {
       session = {
@@ -2537,12 +2563,15 @@
     const shownStars = reward && typeof reward.set_stars === "number" ? reward.set_stars : setStars;
     const isReplay = !!(reward && reward.replay);
     const totalStars = chest && typeof chest.total_stars === "number" ? chest.total_stars : reward && reward.total_stars;
+    // A test (§7.5) shows its points instead of the count, and every task below.
+    const isTest = window.NMPPGames.isTest(session.taskSet.items);
+    const testPts = window.NMPPGames.testPoints(session.answers);
 
     screenEl.innerHTML = `
       <div class="end-screen">
         <div class="star" aria-hidden="true">${AVATAR}</div>
         <p class="end-title">${leftSets.length > 0 ? `${escapeHtml(SUBJECT_LABELS[session.taskSet.subject] || session.taskSet.subject)} — atlikta!` : "Šiandien — atlikta!"}</p>
-        <p class="end-score">Teisingai: ${correct_count} iš ${total_autochecked}</p>
+        <p class="end-score">${isTest ? escapeHtml(window.NMPPGames.pointsLine(testPts.got, testPts.max)) : `Teisingai: ${correct_count} iš ${total_autochecked}`}</p>
         <p class="end-stars">${isReplay ? "⭐ Šio rinkinio žvaigždutės jau įskaitytos" : `⭐ +${shownStars}${reward && reward.doubled ? " · Dviguba diena ×2" : ""}`}</p>
         ${chest ? `<p class="end-chest">🎁 Skrynia: ${escapeHtml(chestRewardText(chest))}</p>` : ""}
         ${reward ? `<p class="end-total">Iš viso: ⭐ ${totalStars}</p>` : ""}
@@ -2585,6 +2614,8 @@
         endScreen.appendChild(badgesWrap);
       }
     }
+
+    if (isTest && testMode) endScreen.appendChild(testMode.resultSection(session.taskSet.items, session.answers));
 
     const weekCard = buildWeekCard(weekly);
     if (weekCard) endScreen.appendChild(weekCard);
@@ -2689,6 +2720,7 @@
         itemStartMs: Date.now(),
         attempt: 0,
         submitting: true,
+        test: window.NMPPGames.isTest(taskSet.items),
       };
       renderSaveFailed(row, session.answers.reduce((sum, a) => sum + (a.stars || 0), 0));
       return;

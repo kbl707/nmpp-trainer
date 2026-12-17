@@ -139,7 +139,7 @@ A `check` job runs before every deploy and on every pull request (PRs never
 deploy). Run the same checks locally; no npm install needed, Node 20+:
 
 ```
-for f in app.js games.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
+for f in app.js games.js test-mode.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
 python3 -m py_compile scripts/stamp-version.py
 node --test tests/*.test.js
 ```
