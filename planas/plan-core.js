@@ -1707,6 +1707,60 @@
       });
   }
 
+  // ---- what is left of this week (brief PROGRESS-3-week-left) ----
+
+  var WL_TITLE = "Liko iš šios savaitės";
+  var WL_DONE = "Šios savaitės mokyklos darbai padaryti.";
+  var WL_LATER = "Galima ir vėliau";
+  var WL_RANK = { matematika: 0, lietuviu: 1, anglu: 2 };
+
+  function wlName(code) { return OUTLOOK_NAMES[code] || subjectLabel(code) || "Kita"; }
+  function wlTitle(t) { return String(t == null ? "" : t).trim(); }
+
+  // The card „Liko iš šios savaitės“ from the answer's week_left: {title,
+  // total, lessons [{text, minutesText}] (one line per subject), handIns
+  // [{text, minutesText, late}], later [{text}], line (nothing left) | null};
+  // null when the answer has no week_left (the older function).
+  function weekLeft(ov, todayIso) {
+    if (!ov || !Array.isArray(ov.week_left)) return null;
+    var items = ov.week_left.filter(function (x) { return x && typeof x === "object"; });
+    var now = items.filter(function (x) { return x.later !== true; });
+    var total = now.reduce(function (a, x) { return a + Math.max(0, Math.round(num(x.minutes))); }, 0);
+    var order = [], by = {};
+    now.forEach(function (x) {
+      if (x.kind === "hand_in") return;
+      var k = String(x.subject == null ? "" : x.subject);
+      if (!by[k]) { by[k] = { nos: [], minutes: 0 }; order.push(k); }
+      by[k].nos.push(x.lesson_no);
+      by[k].minutes += Math.max(0, Math.round(num(x.minutes)));
+    });
+    order.sort(function (a, b) {
+      var ra = a in WL_RANK ? WL_RANK[a] : 3, rb = b in WL_RANK ? WL_RANK[b] : 3;
+      return ra - rb || (a < b ? -1 : a > b ? 1 : 0);
+    });
+    var lessons = order.map(function (k) {
+      var nos = lessonNumbers(by[k].nos);
+      return { subject: k, text: nos ? wlName(k) + " " + nos : wlName(k), minutesText: by[k].minutes + " min" };
+    });
+    var handIns = now.filter(function (x) { return x.kind === "hand_in"; }).map(function (x) {
+      var due = parseDate(x.due) ? x.due : null;
+      var late = !!(due && todayIso && due < todayIso);
+      var when = !due ? "" : late ? ", vėluoja, buvo iki " + shortDate(due) : ", iki " + shortDate(due);
+      return { text: wlName(String(x.subject == null ? "" : x.subject)) + ": " + wlTitle(x.title) + when,
+        minutesText: Math.max(0, Math.round(num(x.minutes))) + " min", late: late };
+    });
+    var later = items.filter(function (x) { return x.later === true; }).map(function (x) {
+      var due = parseDate(x.due) ? x.due : null;
+      return { text: wlTitle(x.title) + (due ? ", iki " + shortDate(due) : "") };
+    });
+    var empty = !now.length;
+    return {
+      title: empty ? WL_TITLE : WL_TITLE + ": " + hoursText(total), total: total,
+      lessons: lessons, handIns: handIns, later: later, laterTitle: WL_LATER,
+      line: empty ? WL_DONE : null,
+    };
+  }
+
   // ---- H's way to the tests ----
 
   var ORDINALS = ["pirmas", "antras", "trečias", "ketvirtas", "penktas", "šeštas"];
@@ -1768,8 +1822,8 @@
     return { show: last, line: last ? null : "Kraunama…", notice: false, retry: false };
   }
 
-  // ?mock=: a made-up overview (made-up numbers). mock=empty: no outlook and
-  // no answers.
+  // ?mock=: a made-up overview (made-up numbers). mock=empty: no outlook, no
+  // answers and nothing left of the week.
   function mockOverview(who, day, variant) {
     var l = who === "l";
     var empty = variant === "empty";
@@ -1818,6 +1872,28 @@
       k++;
     }
     var mon = mondayOf(day);
+    // what is left of this week (made-up titles)
+    var wl = empty ? [] : l ? [
+      { subject: "matematika", lesson_no: "31", title: "Pamoka", kind: "lesson", minutes: 25, due: null, later: false },
+      { subject: "matematika", lesson_no: "32", title: "Pamoka", kind: "lesson", minutes: 20, due: null, later: false },
+      { subject: "lietuviu", lesson_no: "40", title: "Pamoka", kind: "lesson", minutes: 15, due: null, later: false },
+      { subject: "lietuviu", lesson_no: "41-42", title: "Pamoka", kind: "lesson", minutes: 30, due: null, later: false },
+      { subject: "lietuviu", lesson_no: null, title: "Piešinys apie rudenį", kind: "hand_in", minutes: 20, due: shiftDate(mon, 4), later: false },
+      { subject: "daile", lesson_no: null, title: "Spalvų ratas", kind: "hand_in", minutes: 20, due: shiftDate(mon, 25), later: true },
+    ] : [
+      { subject: "matematika", lesson_no: "52", title: "Pamoka", kind: "lesson", minutes: 20, due: null, later: false },
+      { subject: "matematika", lesson_no: "53", title: "Pamoka", kind: "lesson", minutes: 25, due: null, later: false },
+      { subject: "matematika", lesson_no: "55", title: "Pamoka", kind: "lesson", minutes: 25, due: null, later: false },
+      { subject: "matematika", lesson_no: null, title: "Pratybos", kind: "lesson", minutes: 15, due: null, later: false },
+      { subject: "lietuviu", lesson_no: "48", title: "Pamoka", kind: "lesson", minutes: 20, due: null, later: false },
+      { subject: "lietuviu", lesson_no: "49-51", title: "Pamoka", kind: "lesson", minutes: 25, due: null, later: false },
+      { subject: "anglu", lesson_no: null, title: "Pamoka", kind: "lesson", minutes: 15, due: null, later: false },
+      { subject: "gamta", lesson_no: "12", title: "Pamoka", kind: "lesson", minutes: 15, due: null, later: false },
+      { subject: "matematika", lesson_no: null, title: "Uždavinių lapas", kind: "hand_in", minutes: 20, due: shiftDate(mon, 4), later: false },
+      { subject: "lietuviu", lesson_no: null, title: "Laiškas draugui apie savo mėgstamiausią metų laiką ir tai, ką tada veiki", kind: "hand_in", minutes: 30, due: mon, later: false },
+      { subject: "anglu", lesson_no: null, title: "Žodžių kortelės", kind: "hand_in", minutes: 10, due: null, later: false },
+      { subject: "pasaulis", lesson_no: null, title: "Projektas apie savo miestą", kind: "hand_in", minutes: 30, due: shiftDate(mon, 24), later: true },
+    ];
     return {
       learner: l ? "l" : "h", day: day,
       today: empty ? { done: 0, total: 0, left: 0 } : l ? { done: 35, total: 65, left: 2 } : { done: 50, total: 90, left: 3 },
@@ -1828,6 +1904,7 @@
         : { matematika: { done: 10, total: 14 }, lietuviu: { done: 7, total: 12 }, anglu: { done: 2, total: 4 }, kiti: { done: 8, total: 20 } },
       topics: topics,
       outlook: empty ? null : { updated_at: new Date().toISOString(), days: days },
+      week_left: wl,
     };
   }
 
@@ -1872,5 +1949,6 @@
     hoursText: hoursText, barPct: barPct, weekCard: weekCard, topicState: topicState, subjectRows: subjectRows,
     dayShort: dayShort, lessonNumbers: lessonNumbers, dayLines: dayLines, outlookDays: outlookDays,
     testsView: testsView, overviewOutcome: overviewOutcome, overviewView: overviewView, mockOverview: mockOverview,
+    weekLeft: weekLeft, WL_TITLE: WL_TITLE, WL_DONE: WL_DONE, WL_LATER: WL_LATER,
   };
 })(typeof window !== "undefined" ? window : this);
