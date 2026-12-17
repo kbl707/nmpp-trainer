@@ -1940,6 +1940,272 @@
     };
   }
 
+  // ---- the practice tests (decision #19, brief TEST-2-parents-result) ----
+  //
+  // plan_tests gives the learner's finished tests: {set_id, day, subject,
+  // title, items, answers, duration_seconds, submitted_at}. Everything below
+  // reads them defensively: a broken item or answer never breaks the card.
+
+  var TEST_TYPES = ["number_input", "choice", "compare", "match"];
+  var TESTS_FAILED = "Bandomųjų testų įkelti nepavyko.";
+  var TESTS_OLD = "Nėra ryšio. Rodomi anksčiau įkelti testai.";
+  var TOPIC_OTHER = "Kitos užduotys";
+  var SHORT_PROMPT = 60;
+
+  function isObj(v) { return v != null && typeof v === "object" && !Array.isArray(v); }
+  function str(v) { return v == null ? "" : String(v); }
+
+  // A test's points of one item: 1 or 2, anything else 1 (TEST-1).
+  function itemMax(item) { return isObj(item) && (item.points === 1 || item.points === 2) ? item.points : 1; }
+
+  // „taško“ after a number ending in 1 (not 11), else „taškų“: „15 iš 21 taško“.
+  function pointsGen(n) { var a = Math.abs(n) % 100; return a % 10 === 1 && a !== 11 ? "taško" : "taškų"; }
+  function scoreText(got, max) { return got + " iš " + max + " " + pointsGen(max); }
+
+  // "35 s", "1 min 20 s", "2 min"; nothing for a missing or broken number.
+  function secondsText(v) {
+    var s = Number(v);
+    if (v == null || v === "" || !isFinite(s) || s < 0) return "";
+    s = Math.round(s);
+    if (s < 60) return s + " s";
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + " min" + (r ? " " + r + " s" : "");
+  }
+
+  // Whole minutes used: at least 1 once any time was spent.
+  function minutesUsed(sec) {
+    var s = Number(sec);
+    if (!isFinite(s) || s <= 0) return 0;
+    return Math.max(1, Math.round(s / 60));
+  }
+
+  // The prompt's beginning: whole words up to SHORT_PROMPT characters, then „…“.
+  function promptShort(p) {
+    var s = str(p).replace(/\s+/g, " ").trim();
+    if (s.length <= SHORT_PROMPT) return s;
+    var cut = s.slice(0, SHORT_PROMPT);
+    var sp = cut.lastIndexOf(" ");
+    if (sp > SHORT_PROMPT / 2) cut = cut.slice(0, sp);
+    return cut.replace(/[\s,;:.–-]+$/, "") + "…";
+  }
+
+  function numText(v) {
+    if (typeof v === "number" && isFinite(v)) return String(v).replace(".", ",");
+    var s = str(v).trim();
+    return s;
+  }
+
+  // What an answer of an item says, as text: a number, the chosen option,
+  // „2340 < 2430“, „SUMA – 12 + 4; …“. "" when it cannot be read.
+  function answerText(item, ans) {
+    if (!isObj(item) || !isObj(ans)) return "";
+    var d = isObj(item.data) ? item.data : {};
+    switch (item.type) {
+      case "number_input":
+      case "quick_math":
+        return ans.value == null ? "" : numText(ans.value);
+      case "choice": {
+        var o = Array.isArray(d.options) ? d.options : [];
+        var i = ans.index;
+        return typeof i === "number" && i >= 0 && i < o.length && o[i] != null ? str(o[i]) : "";
+      }
+      case "compare": {
+        if (["<", ">", "="].indexOf(ans.sign) < 0) return "";
+        return d.left != null && d.right != null ? numText(d.left) + " " + ans.sign + " " + numText(d.right) : ans.sign;
+      }
+      case "match": {
+        var L = Array.isArray(d.left) ? d.left : [], R = Array.isArray(d.right) ? d.right : [];
+        if (!Array.isArray(ans.pairs)) return "";
+        var out = [];
+        ans.pairs.slice().sort(function (a, b) { return (Array.isArray(a) ? a[0] : 0) - (Array.isArray(b) ? b[0] : 0); })
+          .forEach(function (p) {
+            if (Array.isArray(p) && L[p[0]] != null && R[p[1]] != null) out.push(str(L[p[0]]) + " – " + str(R[p[1]]));
+          });
+        return out.join("; ");
+      }
+    }
+    return "";
+  }
+
+  // The solution's steps: 1 to 5 non-empty texts, else none (SPEC §5).
+  function stepsOf(item) {
+    var s = isObj(item) && item.steps;
+    if (!Array.isArray(s) || !s.length || s.length > 5) return [];
+    for (var i = 0; i < s.length; i++) if (typeof s[i] !== "string" || !s[i].trim()) return [];
+    return s.slice();
+  }
+
+  // One task of a test, in order: {no, id, type, prompt, text, short, mark
+  // (right | wrong | empty), sign, markText, got, max, pointsText, seconds,
+  // given, right, steps, svg, svgAlt, topic}.
+  function testTasks(test) {
+    var items = test && Array.isArray(test.items) ? test.items : [];
+    var answers = test && Array.isArray(test.answers) ? test.answers : [];
+    var byId = {};
+    answers.forEach(function (a) { if (isObj(a) && a.item_id != null && !byId[a.item_id]) byId[a.item_id] = a; });
+    var out = [];
+    items.forEach(function (it) {
+      if (!isObj(it) || it.id == null) return;
+      if (it.type === "test_start" || it.type === "passage") return;
+      var a = byId[it.id];
+      if (TEST_TYPES.indexOf(it.type) < 0 && !a) return;
+      var max = a && (a.max_points === 1 || a.max_points === 2) ? a.max_points : itemMax(it);
+      var empty = !a || a.skipped === true || a.answer == null;
+      var right = !empty && a.correct === true;
+      var got = right ? (typeof a.points === "number" && isFinite(a.points) ? Math.max(0, Math.min(max, a.points)) : max) : 0;
+      var mark = empty ? "empty" : right ? "right" : "wrong";
+      var d = isObj(it.data) ? it.data : {};
+      var given = empty ? "" : answerText(it, a.answer);
+      out.push({
+        no: out.length + 1, id: str(it.id), type: str(it.type),
+        prompt: str(it.prompt), text: typeof d.text === "string" ? d.text : "",
+        short: promptShort(it.prompt),
+        mark: mark,
+        sign: mark === "right" ? "✓" : mark === "wrong" ? "✗" : "",
+        markText: mark === "right" ? "teisingai" : mark === "wrong" ? "neteisingai" : "neatsakyta",
+        got: got, max: max, pointsText: got + " iš " + max + " tšk.",
+        seconds: a ? secondsText(a.seconds) : "",
+        given: empty ? "neatsakyta" : (given || "—"),
+        right: answerText(it, it.answer) || "—",
+        steps: stepsOf(it),
+        svg: typeof d.svg === "string" ? d.svg : null,
+        svgAlt: typeof d.svg_alt === "string" ? d.svg_alt : "",
+        topic: typeof it.topic === "string" ? it.topic : null,
+      });
+    });
+    return out;
+  }
+
+  // The topics of a test in the labels of the overview's `topics`, each with
+  // points got of points possible, weakest first (the lowest share, then the
+  // most points at stake, then the label). Tasks with no topic or a topic
+  // the overview does not know go together under „Kitos užduotys“, last
+  // among equals.
+  function testTopics(tasks, topics) {
+    var labels = {};
+    (Array.isArray(topics) ? topics : []).forEach(function (t) {
+      if (isObj(t) && t.slug != null && t.label != null && !labels[t.slug]) labels[t.slug] = str(t.label);
+    });
+    var groups = {}, order = [];
+    (tasks || []).forEach(function (k) {
+      var key = k.topic && labels[k.topic] ? k.topic : "";
+      if (!groups[key]) { groups[key] = { slug: key || null, label: key ? labels[key] : TOPIC_OTHER, got: 0, max: 0 }; order.push(key); }
+      groups[key].got += k.got;
+      groups[key].max += k.max;
+    });
+    return order.map(function (k) { return groups[k]; }).filter(function (g) { return g.max > 0; })
+      .sort(function (a, b) {
+        var ra = a.got / a.max, rb = b.got / b.max;
+        if (ra !== rb) return ra - rb;
+        if (a.max !== b.max) return b.max - a.max;
+        if (!a.slug !== !b.slug) return a.slug ? -1 : 1;
+        return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+      })
+      .map(function (g) { return { slug: g.slug, label: g.label, got: g.got, max: g.max, pct: barPct(g.got, g.max), text: g.got + " iš " + g.max + " tšk." }; });
+  }
+
+  // One test as the card shows it: the row and, opened, its topics and tasks.
+  // null for something that is not a test at all.
+  function testView(test, topics) {
+    if (!isObj(test) || test.set_id == null) return null;
+    var tasks = testTasks(test);
+    var got = 0, max = 0;
+    tasks.forEach(function (k) { got += k.got; max += k.max; });
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(str(test.day).slice(0, 10)) ? str(test.day).slice(0, 10) : null;
+    var mins = minutesUsed(test.duration_seconds);
+    return {
+      id: str(test.set_id), day: day, date: day ? capital(shortDate(day)) : "",
+      subject: subjectLabel(test.subject), title: str(test.title),
+      got: got, max: max, pct: barPct(got, max), score: scoreText(got, max),
+      minutes: mins, minutesText: mins + " min",
+      topics: testTopics(tasks, topics), tasks: tasks,
+    };
+  }
+
+  // The card's tests, newest day first as the server sends them; broken ones
+  // left out.
+  function testsList(res, topics) {
+    var list = res && Array.isArray(res.tests) ? res.tests : [];
+    var out = [];
+    list.forEach(function (t) {
+      var v = null;
+      try { v = testView(t, topics); } catch (e) { v = null; }
+      if (v) out.push(v);
+    });
+    return out;
+  }
+
+  // What a plan_tests call came to: ok | auth | missing (404) | failed.
+  function testsOutcome(res, err) {
+    if (err) return err.status === 404 ? "missing" : "failed";
+    if (res && res.error === "auth") return "auth";
+    if (isObj(res) && !res.error && Array.isArray(res.tests)) return "ok";
+    return "failed";
+  }
+
+  // What the card shows: {show: the tests to draw, line, retry}. No card at
+  // all (null) without a finished test, before the first answer, or when the
+  // database has no plan_tests yet.
+  function testsCard(state, last) {
+    var has = Array.isArray(last) && last.length > 0;
+    if (state === "failed") return has ? { show: last, line: TESTS_OLD, retry: true } : { show: [], line: TESTS_FAILED, retry: true };
+    if (state === "missing") return null;
+    return has ? { show: last, line: null, retry: false } : null;
+  }
+
+  // ?mock=: two made-up tests for H (maths and Lithuanian); L and mock=empty
+  // have none.
+  function mockTests(who, day, variant) {
+    if (who === "l" || variant === "empty") return { tests: [] };
+    var clock = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="54" fill="#fff" stroke="#333" stroke-width="3"/>' +
+      '<line x1="60" y1="60" x2="60" y2="22" stroke="#333" stroke-width="3"/><line x1="60" y1="60" x2="88" y2="60" stroke="#333" stroke-width="5"/></svg>';
+    var rect = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 110"><rect x="10" y="10" width="160" height="80" fill="#eef3ff" stroke="#335" stroke-width="2"/>' +
+      '<text x="90" y="105" font-size="14" text-anchor="middle">8 cm</text><text x="185" y="55" font-size="14">4 cm</text></svg>';
+    var M = [
+      ["number_input", "Apskaičiuok: 7 · 8", 1, "daugyba", { value: 56 }, { value: 56 }],
+      ["number_input", "Apskaičiuok: 405 − 178", 1, "rastu", { value: 227 }, { value: 237 }],
+      ["choice", "Kiek valandų rodo laikrodis?", 1, "laikas", { index: 1 }, { index: 1 }, { options: ["2:00", "3:00", "12:15"], svg: clock, svg_alt: "Laikrodis su dviem rodyklėmis." }],
+      ["compare", "Palygink skaičius.", 1, "rastu", { sign: "<" }, { sign: "<" }, { left: 2340, right: 2430 }],
+      ["number_input", "Stačiakampio ilgis 8 cm, plotis 4 cm. Koks jo perimetras centimetrais?", 2, "plotas", { value: 24 }, { value: 32 }, { svg: rect, svg_alt: "Stačiakampis, kraštinės pažymėtos centimetrais." }],
+      ["number_input", "Išspręsk lygtį: x + 15 = 42. Kiek lygus x?", 2, "lygtys", { value: 27 }, { value: 27 }],
+      ["match", "Sujunk veiksmą su jo atsakymu.", 2, "daugyba", { pairs: [[0, 1], [1, 0], [2, 2]] }, { pairs: [[0, 1], [1, 2], [2, 0]] }, { left: ["6 · 4", "3 · 9", "5 · 5"], right: ["27", "24", "25"] }],
+      ["number_input", "Parduotuvėje buvo 120 obuolių. Pirmą dieną pardavė 40, antrą dieną – dvigubai mažiau nei pirmą. Kiek obuolių liko?", 2, "uzdaviniai", { value: 60 }, { value: 70 }],
+      ["choice", "Kuri trupmena didžiausia?", 1, "trupmenos", { index: 2 }, null, { options: ["1/4", "1/3", "1/2"] }],
+      ["number_input", "Kiek minučių yra 2 valandose ir 15 minučių?", 2, "laikas", { value: 135 }, { value: 125 }],
+      ["number_input", "Lentelėje parodyta, kiek knygų perskaitė klasė: pirmadienį 12, antradienį 9. Kiek iš viso?", 1, "diagramos", { value: 21 }, { value: 21 }],
+      ["number_input", "Apskaičiuok: 3 600 : 9", 2, "rastu", { value: 400 }, { value: 400 }],
+    ];
+    var L = [
+      ["choice", "Kur vyko pasakojimo veiksmas?", 1, "tekstas", { index: 0 }, { index: 0 }, { options: ["Prie ežero", "Mieste", "Kalnuose"] }],
+      ["choice", "Kodėl berniukas grįžo namo anksčiau?", 2, "tekstas", { index: 2 }, { index: 1 }, { options: ["Jam nusibodo", "Pradėjo lyti", "Jis pamiršo kuprinę"] }],
+      ["choice", "Kuris veiksmažodis pavartotas būtuoju kartiniu laiku?", 1, "kalba", { index: 1 }, { index: 1 }, { options: ["bėga", "bėgo", "bėgs"] }],
+      ["match", "Sujunk žodį su jo linksniu.", 2, "kalba", { pairs: [[0, 0], [1, 1]] }, null, { left: ["namo", "namui"], right: ["kilmininkas", "naudininkas"] }],
+      ["choice", "Kuris sakinys tinka pasakojimo pabaigai?", 2, "kurimas", { index: 0 }, { index: 2 }, { options: ["Visi grįžo pavargę, bet laimingi.", "Buvo kartą.", "Kitą rytą."] }],
+      ["number_input", "Kiek pastraipų yra antrajame tekste?", 1, null, { value: 4 }, { value: 4 }],
+    ];
+    function build(rows, id) {
+      var items = [{ id: id + "-0", type: "test_start", prompt: "Bandomasis testas", data: { minutes: 60, text: "Sugalvotas testas." } }];
+      var answers = [];
+      rows.forEach(function (r, i) {
+        var it = { id: id + "-" + (i + 1), type: r[0], prompt: r[1], points: r[2], data: r[6] || {}, answer: r[4] };
+        if (r[3]) it.topic = r[3];
+        if (i % 3 === 0) it.steps = ["Perskaityk užduotį dar kartą.", "Užrašyk, ką žinai.", "Apskaičiuok ir patikrink."];
+        items.push(it);
+        var given = r[5];
+        var ok = given != null && JSON.stringify(given) === JSON.stringify(r[4]);
+        answers.push(given == null
+          ? { item_id: it.id, answer: null, correct: false, skipped: true, seconds: 20 + 7 * i, attempts: 1, points: 0, max_points: r[2], stars: 0 }
+          : { item_id: it.id, answer: given, correct: ok, seconds: 40 + 13 * i, attempts: 1, points: ok ? r[2] : 0, max_points: r[2], stars: ok ? r[2] : 0 });
+      });
+      return { items: items, answers: answers };
+    }
+    var m = build(M, "mock-m"), lt = build(L, "mock-l");
+    return { tests: [
+      { set_id: "mock-test-lt", day: shiftDate(day, -2), subject: "lietuviu", title: "Bandomasis testas: lietuvių kalba", items: lt.items, answers: lt.answers, duration_seconds: 41 * 60 + 10, submitted_at: shiftDate(day, -2) + "T10:00:00Z" },
+      { set_id: "mock-test-mat", day: shiftDate(day, -3), subject: "matematika", title: "Bandomasis testas: matematika", items: m.items, answers: m.answers, duration_seconds: 52 * 60 + 30, submitted_at: shiftDate(day, -3) + "T10:00:00Z" },
+    ] };
+  }
+
   global.PlanCore = {
     isoFromDate: isoFromDate, parseDate: parseDate, shiftDate: shiftDate,
     shortDate: shortDate, dateLabel: dateLabel, mondayOf: mondayOf, plural: plural,
@@ -1982,5 +2248,9 @@
     dayShort: dayShort, lessonNumbers: lessonNumbers, dayLines: dayLines, outlookDays: outlookDays,
     testsView: testsView, overviewOutcome: overviewOutcome, overviewView: overviewView, mockOverview: mockOverview,
     weekLeft: weekLeft, wlTitle: wlTitle, WL_TITLE: WL_TITLE, WL_DONE: WL_DONE, WL_LATER: WL_LATER,
+    TEST_TYPES: TEST_TYPES, TESTS_FAILED: TESTS_FAILED, TESTS_OLD: TESTS_OLD, TOPIC_OTHER: TOPIC_OTHER,
+    pointsGen: pointsGen, scoreText: scoreText, secondsText: secondsText, minutesUsed: minutesUsed, promptShort: promptShort,
+    answerText: answerText, testTasks: testTasks, testTopics: testTopics, testView: testView, testsList: testsList,
+    testsOutcome: testsOutcome, testsCard: testsCard, mockTests: mockTests,
   };
 })(typeof window !== "undefined" ? window : this);

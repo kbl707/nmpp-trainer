@@ -2490,3 +2490,153 @@ test("wlTitle: week label, „Tema:“ and one trailing full stop dropped; nothi
   assert.strictEqual(v.handIns[0].text, "Lietuvių: Laiškas draugui, iki gruodžio 18 d.");
   assert.deepStrictEqual(v.later, [{ text: "Anglų: Kortelės, iki sausio 8 d." }]);
 });
+
+// ---- the practice tests on the overview (brief TEST-2-parents-result) ----
+
+const T_ITEMS = [
+  { id: "s", type: "test_start", prompt: "Bandomasis testas", data: { minutes: 60 } },
+  { id: "p", type: "passage", prompt: "Tekstas", data: { text: "…" } },
+  { id: "1", type: "number_input", prompt: "Apskaičiuok: 7 · 8", data: {}, answer: { value: 56 }, points: 1, topic: "daugyba", steps: ["7 · 8 = 56"] },
+  { id: "2", type: "choice", prompt: "Kuri trupmena didžiausia?", data: { options: ["1/4", "1/3", "1/2"] }, answer: { index: 2 }, points: 2, topic: "trupmenos" },
+  { id: "3", type: "compare", prompt: "Palygink.", data: { left: 2340, right: 2430 }, answer: { sign: "<" }, points: 2, topic: "daugyba" },
+  { id: "4", type: "match", prompt: "Sujunk.", data: { left: ["6 · 4", "3 · 9"], right: ["27", "24"] }, answer: { pairs: [[0, 1], [1, 0]] }, points: 7, topic: "nera" },
+];
+const T_ANSWERS = [
+  { item_id: "1", answer: { value: 56 }, correct: true, seconds: 35, attempts: 1, points: 1, max_points: 1, stars: 1 },
+  { item_id: "2", answer: { index: 0 }, correct: false, seconds: 80, attempts: 1, points: 0, max_points: 2, stars: 0 },
+  { item_id: "3", answer: null, correct: false, skipped: true, seconds: 4, attempts: 1, points: 0, max_points: 2, stars: 0 },
+  { item_id: "4", answer: { pairs: [[1, 0], [0, 1]] }, correct: true, seconds: 120, attempts: 1, points: 1, max_points: 1, stars: 1 },
+];
+const T_TOPICS = [
+  { subject: "matematika", slug: "daugyba", label: "Daugybos lentelė" },
+  { subject: "matematika", slug: "trupmenos", label: "Trupmenos ir dešimtainiai" },
+];
+const T_TEST = { set_id: "x", day: "2099-01-05", subject: "matematika", title: "T", items: T_ITEMS, answers: T_ANSWERS, duration_seconds: 52 * 60 + 29 };
+
+test("pointsGen and scoreText: „taško“ after a number ending in 1 (not 11), else „taškų“", () => {
+  assert.strictEqual(C.scoreText(21, 30), "21 iš 30 taškų");
+  assert.strictEqual(C.scoreText(15, 21), "15 iš 21 taško");
+  assert.strictEqual(C.scoreText(0, 11), "0 iš 11 taškų");
+  assert.strictEqual(C.scoreText(1, 1), "1 iš 1 taško");
+  assert.strictEqual(C.scoreText(3, 25), "3 iš 25 taškų");
+});
+
+test("secondsText, minutesUsed, promptShort", () => {
+  assert.strictEqual(C.secondsText(35), "35 s");
+  assert.strictEqual(C.secondsText(80), "1 min 20 s");
+  assert.strictEqual(C.secondsText(120), "2 min");
+  assert.strictEqual(C.secondsText(null), "");
+  assert.strictEqual(C.secondsText("x"), "");
+  assert.strictEqual(C.minutesUsed(52 * 60 + 29), 52);
+  assert.strictEqual(C.minutesUsed(10), 1);
+  assert.strictEqual(C.minutesUsed(0), 0);
+  assert.strictEqual(C.minutesUsed(undefined), 0);
+  assert.strictEqual(C.promptShort("Trumpa."), "Trumpa.");
+  const long = "Parduotuvėje buvo 120 obuolių. Pirmą dieną pardavė 40, antrą dieną dvigubai mažiau nei pirmą.";
+  const s = C.promptShort(long);
+  assert.ok(s.length <= 61 && s.endsWith("…") && long.startsWith(s.slice(0, -1)), s);
+  assert.strictEqual(C.promptShort(null), "");
+});
+
+test("answerText: every type; broken answers give an empty text", () => {
+  assert.strictEqual(C.answerText(T_ITEMS[2], { value: 56 }), "56");
+  assert.strictEqual(C.answerText(T_ITEMS[2], { value: 2.5 }), "2,5");
+  assert.strictEqual(C.answerText(T_ITEMS[3], { index: 2 }), "1/2");
+  assert.strictEqual(C.answerText(T_ITEMS[3], { index: 9 }), "");
+  assert.strictEqual(C.answerText(T_ITEMS[4], { sign: "<" }), "2340 < 2430");
+  assert.strictEqual(C.answerText(T_ITEMS[4], { sign: "?" }), "");
+  assert.strictEqual(C.answerText(T_ITEMS[5], { pairs: [[1, 0], [0, 1]] }), "6 · 4 – 24; 3 · 9 – 27");
+  assert.strictEqual(C.answerText(T_ITEMS[5], { pairs: "x" }), "");
+  assert.strictEqual(C.answerText(T_ITEMS[5], { pairs: [[5, 5], null] }), "");
+  assert.strictEqual(C.answerText(null, { value: 1 }), "");
+  assert.strictEqual(C.answerText(T_ITEMS[2], null), "");
+  assert.strictEqual(C.answerText({ id: "q", type: "weird" }, { value: 1 }), "");
+});
+
+test("testTasks: scored items in order, marks, points, the texts and the steps", () => {
+  const t = plain(C.testTasks(T_TEST));
+  assert.deepStrictEqual(t.map((k) => [k.no, k.id, k.mark, k.sign, k.markText, k.pointsText, k.seconds]), [
+    [1, "1", "right", "✓", "teisingai", "1 iš 1 tšk.", "35 s"],
+    [2, "2", "wrong", "✗", "neteisingai", "0 iš 2 tšk.", "1 min 20 s"],
+    [3, "3", "empty", "", "neatsakyta", "0 iš 2 tšk.", "4 s"],
+    [4, "4", "right", "✓", "teisingai", "1 iš 1 tšk.", "2 min"],
+  ]);
+  assert.strictEqual(t[0].given, "56");
+  assert.deepStrictEqual(t[0].steps, ["7 · 8 = 56"]);
+  assert.strictEqual(t[1].given, "1/4");
+  assert.strictEqual(t[1].right, "1/2");
+  assert.strictEqual(t[2].given, "neatsakyta");
+  assert.strictEqual(t[2].right, "2340 < 2430");
+  assert.deepStrictEqual(t[1].steps, []);
+});
+
+test("testTasks: a broken item or answer never breaks it", () => {
+  const items = [null, 5, { type: "number_input" }, { id: "a", type: "number_input", prompt: 7, data: "x", answer: "y", points: 3, steps: ["", "x"] },
+    { id: "b", type: "choice", prompt: "B", data: { options: ["x"] }, answer: { index: 0 } }, { id: "c", type: "open_schema", prompt: "C" }];
+  const answers = [null, "x", { item_id: "a", answer: { value: "zz" }, correct: true, points: 99 }, { item_id: "a", answer: { value: 1 }, correct: false }];
+  const t = plain(C.testTasks({ items, answers }));
+  assert.deepStrictEqual(t.map((k) => [k.id, k.mark, k.got, k.max, k.given, k.right]), [
+    ["a", "right", 1, 1, "zz", "—"],
+    ["b", "empty", 0, 1, "neatsakyta", "x"],
+  ]);
+  assert.deepStrictEqual(t[0].steps, []);
+  assert.deepStrictEqual(plain(C.testTasks(null)), []);
+  assert.deepStrictEqual(plain(C.testTasks({ items: "x", answers: 5 })), []);
+});
+
+test("testTopics: in the overview's labels, points got of possible, weakest first; unknown ones together", () => {
+  const tp = plain(C.testTopics(C.testTasks(T_TEST), T_TOPICS));
+  assert.deepStrictEqual(tp.map((x) => [x.label, x.text]), [
+    ["Trupmenos ir dešimtainiai", "0 iš 2 tšk."],
+    ["Daugybos lentelė", "1 iš 3 tšk."],
+    ["Kitos užduotys", "1 iš 1 tšk."],
+  ]);
+  // without the overview's topics everything is „Kitos užduotys“
+  assert.deepStrictEqual(plain(C.testTopics(C.testTasks(T_TEST), null)).map((x) => x.text), ["2 iš 6 tšk."]);
+  // equal shares: more points at stake first, then a named topic before the others
+  const tasks = [{ topic: "a", got: 0, max: 1 }, { topic: "b", got: 0, max: 2 }, { topic: null, got: 0, max: 2 }];
+  assert.deepStrictEqual(plain(C.testTopics(tasks, [{ slug: "a", label: "A" }, { slug: "b", label: "B" }])).map((x) => x.label), ["B", "Kitos užduotys", "A"]);
+});
+
+test("testView and testsList: the row's texts; broken tests left out", () => {
+  const v = plain(C.testView(T_TEST, T_TOPICS));
+  assert.strictEqual(v.date, "Sausio 5 d.");
+  assert.strictEqual(v.subject, "Matematika");
+  assert.strictEqual(v.score, "2 iš 6 taškų");
+  assert.strictEqual(v.pct, 33);
+  assert.strictEqual(v.minutesText, "52 min");
+  assert.strictEqual(v.tasks.length, 4);
+  const l = plain(C.testsList({ tests: [T_TEST, null, { title: "no id" }, { set_id: "y", day: "bad", items: null }] }, T_TOPICS));
+  assert.deepStrictEqual(l.map((x) => [x.id, x.date, x.score]), [["x", "Sausio 5 d.", "2 iš 6 taškų"], ["y", "", "0 iš 0 taškų"]]);
+  assert.deepStrictEqual(plain(C.testsList(null)), []);
+});
+
+test("testsOutcome and testsCard: no card without a test or without the function; failed: the calm line and retry", () => {
+  assert.strictEqual(C.testsOutcome({ tests: [] }, null), "ok");
+  assert.strictEqual(C.testsOutcome({ error: "auth" }, null), "auth");
+  assert.strictEqual(C.testsOutcome(null, { status: 404 }), "missing");
+  assert.strictEqual(C.testsOutcome(null, { status: 500 }), "failed");
+  assert.strictEqual(C.testsOutcome(null, new Error("x")), "failed");
+  assert.strictEqual(C.testsOutcome({ nope: 1 }, null), "failed");
+  const some = [{ id: "x" }];
+  assert.strictEqual(C.testsCard("ok", []), null);
+  assert.strictEqual(C.testsCard(null, null), null);
+  assert.strictEqual(C.testsCard("missing", some), null);
+  assert.deepStrictEqual(plain(C.testsCard("ok", some)), { show: some, line: null, retry: false });
+  assert.deepStrictEqual(plain(C.testsCard("failed", some)), { show: some, line: C.TESTS_OLD, retry: true });
+  assert.deepStrictEqual(plain(C.testsCard("failed", null)), { show: [], line: C.TESTS_FAILED, retry: true });
+});
+
+test("mockTests: two made-up tests for H, newest first; L and mock=empty none", () => {
+  const m = plain(C.mockTests("h", "2099-01-10", "1"));
+  assert.strictEqual(m.tests.length, 2);
+  assert.deepStrictEqual(m.tests.map((t) => t.day), ["2099-01-08", "2099-01-07"]);
+  const v = m.tests.map((t) => plain(C.testView(t, C.mockOverview("h", "2099-01-10", "1").topics)));
+  v.forEach((x) => assert.ok(x.max > 0 && x.tasks.length > 0 && x.topics.length > 0));
+  assert.ok(v[1].tasks.some((k) => k.svg && k.svgAlt), "a picture");
+  assert.ok(v[1].tasks.some((k) => k.mark === "empty") && v[1].tasks.some((k) => k.mark === "wrong") && v[1].tasks.some((k) => k.mark === "right"));
+  assert.ok(v.every((x) => x.tasks.every((k) => k.right !== "—")), "every right answer readable");
+  m.tests.forEach((t) => t.items.forEach((it) => { if (it.data && it.data.svg) assert.ok(Buffer.byteLength(it.data.svg) <= 4096); }));
+  assert.deepStrictEqual(plain(C.mockTests("l", "2099-01-10", "1")), { tests: [] });
+  assert.deepStrictEqual(plain(C.mockTests("h", "2099-01-10", "empty")), { tests: [] });
+});
