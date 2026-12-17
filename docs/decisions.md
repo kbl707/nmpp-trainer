@@ -711,3 +711,25 @@ table of subjects, with a much simpler and calmer line to the tests at its end.
 - Briefs `PROGRESS-1-overview` (page and database), `PROGRESS-2-outlook` (the
   builder stores the coming days). Later, each on its own: points of the
   practice tests, real time by „Pradėti / Baigti“.
+
+
+## #19 — Full practice tests inside the trainer, written by us · 2026-12-17 · decided by operator
+
+The operator wants H to take the practice tests without leaving the system and
+the parents to see every answer. The official tests are not copied: they are
+other people's work, and this repo, the site and `task_sets` are public.
+
+- Our own test per subject in the shape of the official description of
+  2026-11-05: maths 20 tasks, 30 points (ten of 1, ten of 2); Lithuanian 25
+  points (reading two texts 15, composing 5, language 5); 60 minutes each. New
+  tasks and texts on the same topics.
+- A test mode in the trainer: one task a screen, free movement between tasks,
+  no hint, no second try and no right or wrong until the end; then the points
+  and the solutions.
+- The parents see the points, the topics and every answer on their page; nobody
+  types marks in.
+- First tests on 2026-12-22 (maths) and 12-23 (Lithuanian), in place of the
+  official 2025 ones, which are kept for February as the real measure; their
+  result comes from a photo.
+- Every test passes the three-maker check and the operator sees it before it
+  goes live. Briefs `TEST-1-test-mode`, `TEST-2-parents-result`.
