@@ -1560,7 +1560,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   panel once the family code is in.
   - At the top: the title „Tėvams · H“ (or „L“, and „· gruodžio 4 d.“ when the
     day is not today), then two buttons „H“ and „L“, the shown child marked
-    (`aria-pressed`), then „Uždaryti“. Under them, when today's plan was not
+    (`aria-pressed`), then „Uždaryti“, all on one line; under 520 px a long
+    title (with the date) wraps inside its own space and never runs under the
+    buttons. Under them, when today's plan was not
     refreshed today (`PlanCore.notRefreshedToday`, brief `DAY-2-page`), one
     calm line „Planas šiandien dar neatnaujintas, rodoma vakar sudaryta
     diena.“; the child's screens show nothing of it. The other child's button loads that

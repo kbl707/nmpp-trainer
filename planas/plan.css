@@ -847,7 +847,9 @@ body.p-wide { --col: 1000px; }
   .row-acts { margin-left: 40px; }
   /* the panel's head row (title, H, L, „Uždaryti“) on one line */
   .p-head { flex-wrap: nowrap; gap: 6px; }
-  .p-head h2 { flex: 1 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; }
+  /* the title wraps inside its own space (a dated one is long); the buttons keep theirs */
+  .p-head h2 { flex: 1 1 0; min-width: 0; font-size: 18px; white-space: normal; overflow-wrap: break-word; }
+  .p-head .p-switch, .p-head #parents-close { flex: 0 0 auto; }
   .p-switch { gap: 6px; }
   .p-switch .btn { min-width: 44px; padding: 6px 10px; }
   #parents-close { padding: 6px 10px; }
