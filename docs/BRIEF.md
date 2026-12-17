@@ -189,8 +189,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   topics), the next five days and H's quiet line to the March tests. Live
   2026-12-17 (PR 29; school-sync PR 24): `PROGRESS-1-overview`,
   `PROGRESS-2-outlook`. Every new trainer set carries a `topic` (a slug of
-  `plan_topics`) on each scored item. Being built: the list of this
-  week's undone school work (`PROGRESS-3-week-left`).
+  `plan_topics`) on each scored item. The list of this
+  week's undone school work is live too (PR 30, `PROGRESS-3-week-left`).
 
 ## Open items
 | Item | Owner | Due | Where |
