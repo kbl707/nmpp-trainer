@@ -46,8 +46,8 @@ b. `plan_topics (learner, subject, slug, label, sort, primary key (learner,
      „Trupmenos ir dešimtainiai“, `diagramos` „Diagramos ir lentelės“
    - h lietuviu: `tekstas` „Teksto supratimas“, `kalba` „Kalba: laikai ir
      linksniai“, `kurimas` „Teksto kūrimas“
-   - l matematika: `daugyba` „Daugyba iš 2, 3, 4“, `atimtis` „Atimtis
-     išardant dešimtį“, `sekos` „Skaičių sekos ir atimtis“, `palyginti` „Kiek
+   - l matematika: `daugyba` „Daugyba iš 2, 3, 4, 5“, `atimtis` „Atimtis
+     išardant dešimtį“, `sekos` „Skaičių sekos“, `palyginti` „Kiek
      daugiau, kiek mažiau“, `eile` „Veiksmai iš eilės“
    - l lietuviu: `tekstas` „Teksto supratimas“, `zodis` „Praleistas žodis“,
      `skiemenys` „Žodžių dėliojimas iš skiemenų“, `rasymas` „Rašymas“

@@ -186,8 +186,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   tried with the real models, needs an OpenAI key from the operator).
   The next update is `PROGRESS-0-parents-and-test`
 - #18 The parents' overview, one row per subject (time, school work left,
-  topics), the next five days and H's quiet line to the March tests. Being
-  built: `PROGRESS-1-overview`, `PROGRESS-2-outlook`.
+  topics), the next five days and H's quiet line to the March tests. Live
+  2026-12-17 (PR 29; school-sync PR 24): `PROGRESS-1-overview`,
+  `PROGRESS-2-outlook`. Every new trainer set carries a `topic` (a slug of
+  `plan_topics`) on each scored item.
 
 ## Open items
 | Item | Owner | Due | Where |
