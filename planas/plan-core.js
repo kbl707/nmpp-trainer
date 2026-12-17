@@ -1509,6 +1509,9 @@
     h: { matematika: 150, lietuviu: 150, anglu: 60, kiti: 90 },
     l: { matematika: 90, lietuviu: 120, anglu: 45, kiti: 45 },
   };
+  // Lighter weeks (decision #17, second amendment: the school holidays):
+  // Monday of the week -> share of the normal goals.
+  var LIGHT_WEEKS = { "2026-12-21": 0.3, "2026-12-28": 0.4 };
   var OV_SUBJECTS = [
     { code: "matematika", label: "Matematika" },
     { code: "lietuviu", label: "Lietuvių" },
@@ -1550,9 +1553,27 @@
 
   function capital(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
+  // The Monday of the overview's week: its own (`week.from`), else the
+  // Monday of the shown day; null with neither.
+  function overviewWeek(ov, dayIso) {
+    var from = ov && ov.week && ov.week.from;
+    if (from) return String(from).slice(0, 10);
+    return dayIso ? mondayOf(dayIso) : null;
+  }
+
+  // A learner's goals for a week (its Monday): each subject x the week's
+  // share in LIGHT_WEEKS, rounded to 5 minutes; any other week the normal ones.
+  function weekGoals(who, monIso) {
+    var base = WEEK_GOALS[who === "l" ? "l" : "h"];
+    var share = monIso && Object.prototype.hasOwnProperty.call(LIGHT_WEEKS, monIso) ? LIGHT_WEEKS[monIso] : null;
+    var out = {};
+    Object.keys(base).forEach(function (k) { out[k] = share == null ? base[k] : Math.round(base[k] * share / 5) * 5; });
+    return out;
+  }
+
   // The week card: {title, done, goal, pct, line}.
   function weekCard(ov, who, dayIso, todayIso) {
-    var goals = WEEK_GOALS[who === "l" ? "l" : "h"];
+    var goals = weekGoals(who, overviewWeek(ov, dayIso));
     var subj = (ov && ov.week && ov.week.subjects) || {};
     var done = 0, goal = 0;
     OV_SUBJECTS.forEach(function (s) { done += num(subj[s.code]); goal += goals[s.code]; });
@@ -1586,9 +1607,10 @@
   var CHIP_SIGN = { good: "✔", mid: "◐", bad: "✖", few: "?" };
   var CHIP_WORD = { good: "moka", mid: "mokosi", bad: "dar nemoka", few: "per mažai užduočių" };
 
-  // The table's rows: one per subject, in the fixed order.
-  function subjectRows(ov, who) {
-    var goals = WEEK_GOALS[who === "l" ? "l" : "h"];
+  // The table's rows: one per subject, in the fixed order. The goals are the
+  // week's (weekGoals): the overview's own week, else that of `dayIso`.
+  function subjectRows(ov, who, dayIso) {
+    var goals = weekGoals(who, overviewWeek(ov, dayIso));
     var week = (ov && ov.week && ov.week.subjects) || {};
     var school = (ov && ov.school) || {};
     var topics = (ov && Array.isArray(ov.topics)) ? ov.topics : [];
@@ -1954,7 +1976,7 @@
     mediaSetOutcome: mediaSetOutcome, mediaSwitch: mediaSwitch, mockMediaSet: mockMediaSet,
     VOICE_MARK: VOICE_MARK, VOICE_SIGN: VOICE_SIGN, PARENT_LISTEN: PARENT_LISTEN, endOf: endOf, parentListen: parentListen,
     mockDay: mockDay, mockTrainerDone: mockTrainerDone,
-    tabOf: tabOf, TAB_HASH: TAB_HASH, WEEK_GOALS: WEEK_GOALS, OV_SUBJECTS: OV_SUBJECTS, TEST_DATES: TEST_DATES,
+    tabOf: tabOf, TAB_HASH: TAB_HASH, WEEK_GOALS: WEEK_GOALS, LIGHT_WEEKS: LIGHT_WEEKS, weekGoals: weekGoals, overviewWeek: overviewWeek, OV_SUBJECTS: OV_SUBJECTS, TEST_DATES: TEST_DATES,
     OV_NOTE: OV_NOTE, OV_NO_OUTLOOK: OV_NO_OUTLOOK, OV_MISSING: OV_MISSING, OV_FAILED: OV_FAILED, OV_OLD: OV_OLD,
     hoursText: hoursText, barPct: barPct, weekCard: weekCard, topicState: topicState, subjectRows: subjectRows,
     dayShort: dayShort, lessonNumbers: lessonNumbers, dayLines: dayLines, outlookDays: outlookDays,

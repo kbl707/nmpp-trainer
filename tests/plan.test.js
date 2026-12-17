@@ -2243,6 +2243,47 @@ test("subjectRows: four rows in order, time, work left, chips per state", () => 
   assert.strictEqual(none[3].pct, 0);
 });
 
+test("weekGoals: the holiday weeks are a share of the normal goals, rounded to 5 minutes; any other week unchanged", () => {
+  const g = (who, mon) => plain(C.weekGoals(who, mon));
+  const sum = (o) => Object.values(o).reduce((t, v) => t + v, 0);
+  assert.deepStrictEqual(plain(C.LIGHT_WEEKS), { "2026-12-21": 0.3, "2026-12-28": 0.4 });
+  assert.deepStrictEqual(g("h", "2026-12-21"), { matematika: 45, lietuviu: 45, anglu: 20, kiti: 25 });
+  assert.strictEqual(sum(g("h", "2026-12-21")), 135);
+  assert.deepStrictEqual(g("h", "2026-12-28"), { matematika: 60, lietuviu: 60, anglu: 25, kiti: 35 });
+  assert.strictEqual(sum(g("h", "2026-12-28")), 180);
+  assert.deepStrictEqual(g("l", "2026-12-21"), { matematika: 25, lietuviu: 35, anglu: 15, kiti: 15 });
+  assert.strictEqual(sum(g("l", "2026-12-21")), 90);
+  assert.deepStrictEqual(g("l", "2026-12-28"), { matematika: 35, lietuviu: 50, anglu: 20, kiti: 20 });
+  assert.strictEqual(sum(g("l", "2026-12-28")), 125);
+  // a normal week, or none: the normal goals, which stay as they are
+  assert.deepStrictEqual(g("h", "2026-12-14"), plain(C.WEEK_GOALS.h));
+  assert.deepStrictEqual(g("l", "2027-01-04"), plain(C.WEEK_GOALS.l));
+  assert.deepStrictEqual(g("l", null), plain(C.WEEK_GOALS.l));
+  assert.strictEqual(sum(g("h", "2027-01-04")), 450);
+  assert.strictEqual(sum(g("l", "2027-01-04")), 300);
+  assert.strictEqual(C.WEEK_GOALS.h.matematika, 150);
+});
+
+test("the week card and the table follow the week: the overview's own (week.from), else the shown day's Monday", () => {
+  const ov = { today: {}, week: { from: "2026-12-21", subjects: { matematika: 30 } } };
+  assert.strictEqual(C.overviewWeek(ov, "2026-12-30"), "2026-12-21", "the overview's own week wins");
+  assert.strictEqual(C.overviewWeek({ week: {} }, "2026-12-30"), "2026-12-28");
+  assert.strictEqual(C.overviewWeek(null, null), null);
+  const h = plain(C.weekCard(ov, "h", "2026-12-22", "2026-12-22"));
+  assert.strictEqual(h.goal, 135);
+  assert.strictEqual(h.title, "Ši savaitė: 30 min iš 2 val. 15 min");
+  assert.strictEqual(h.pct, 22);
+  assert.strictEqual(plain(C.weekCard({ today: {}, week: {} }, "l", "2026-12-31", "2026-12-31")).goal, 125);
+  assert.strictEqual(plain(C.weekCard({ today: {}, week: {} }, "h", "2027-01-04", "2027-01-04")).goal, 450);
+  const rows = plain(C.subjectRows(ov, "h", "2026-12-22"));
+  assert.deepStrictEqual(rows.map((r) => r.timeText), ["30 / 45 min", "0 / 45 min", "0 / 20 min", "0 / 25 min"]);
+  assert.strictEqual(rows[0].pct, 67);
+  const l = plain(C.subjectRows({ week: {} }, "l", "2026-12-29"));
+  assert.deepStrictEqual(l.map((r) => r.goal), [35, 50, 20, 20]);
+  // a normal week: as before
+  assert.deepStrictEqual(plain(C.subjectRows({ week: {} }, "h", "2026-12-17")).map((r) => r.goal), [150, 150, 60, 90]);
+});
+
 test("lessonNumbers: numbers and ranges merged, two or more in a row a range, gaps with commas", () => {
   assert.strictEqual(C.lessonNumbers(["81", "82", "83"]), "81–83");
   assert.strictEqual(C.lessonNumbers(["81", "82", "83–84"]), "81–84");

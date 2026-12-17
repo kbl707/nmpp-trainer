@@ -1502,7 +1502,7 @@
     thead.appendChild(hr);
     table.appendChild(thead);
     var tbody = el("tbody");
-    C.subjectRows(ov, P.who).forEach(function (row) {
+    C.subjectRows(ov, P.who, P.day).forEach(function (row) {
       var tr = el("tr", "ov-row");
       var has = row.topics.length > 0;
       var open = has && !!S.ovOpen[row.code];

@@ -1560,7 +1560,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   panel once the family code is in.
   - At the top: the title „Tėvams · H“ (or „L“, and „· gruodžio 4 d.“ when the
     day is not today), then two buttons „H“ and „L“, the shown child marked
-    (`aria-pressed`), then „Uždaryti“. Under them, when today's plan was not
+    (`aria-pressed`), then „Uždaryti“, all on one line; under 520 px a long
+    title (with the date) wraps inside its own space and never runs under the
+    buttons. Under them, when today's plan was not
     refreshed today (`PlanCore.notRefreshedToday`, brief `DAY-2-page`), one
     calm line „Planas šiandien dar neatnaujintas, rodoma vakar sudaryta
     diena.“; the child's screens show nothing of it. The other child's button loads that
@@ -1678,7 +1680,14 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        with no minutes; on another day its date, „Gruodžio 4 d.:“, instead of
        „Šiandien“). Week goals are one constant, `PlanCore.WEEK_GOALS`
        (minutes; maths, Lithuanian, English, the rest: H 150, 150, 60, 90; L
-       90, 120, 45, 45). A bar never passes 100 % (`barPct`); the numbers may.
+       90, 120, 45, 45). Lighter weeks (decision #17, second amendment):
+       `PlanCore.LIGHT_WEEKS` (Monday of the week → share: 2026-12-21 0.3,
+       2026-12-28 0.4); `PlanCore.weekGoals` gives a learner's goals for the
+       week of the shown day, each subject × share rounded to 5 minutes (H
+       45, 45, 20, 25 and 60, 60, 25, 35), any other week the normal ones;
+       the week is the overview's own (`week.from`), else the Monday of the
+       shown day (`overviewWeek`); the week card and the table both use it.
+       A bar never passes 100 % (`barPct`); the numbers may.
     2. the table (`PlanCore.subjectRows`): Matematika, Lietuvių, Anglų, Kiti
        dalykai; „Laikas šią savaitę“ (bar and „60 / 150 min“), „Liko darbų“
        („2 iš 13“), „Temos“ (a chip per state with its count, or „dar
