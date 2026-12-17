@@ -2136,3 +2136,211 @@ test("mock=yesterday: the day and the pool done, the plan built the evening befo
     assert.strictEqual(C.endLine(C.nextOld(dd.lessons, tsd), 0, false), "Daugiau užduočių šiandien nėra. Gali ilsėtis!");
   }
 });
+
+// ---- the parents' overview (brief PROGRESS-1-overview) ----
+
+test("tabOf: the two tabs of the parents' view and their hashes", () => {
+  assert.strictEqual(C.tabOf("#apzvalga"), "overview");
+  assert.strictEqual(C.tabOf("#patvirtinti"), "approve");
+  for (const h of ["", "#", "#setup", "#Apzvalga", null, undefined]) assert.strictEqual(C.tabOf(h), null, String(h));
+  // the switch between the children keeps the tab
+  assert.strictEqual(C.switchUrl("?who=h&mock=1", "#apzvalga", "l"), "?who=l&mock=1#apzvalga");
+});
+
+test("week goals: one constant, H 150/150/60/90 and L 90/120/45/45", () => {
+  assert.deepStrictEqual(plain(C.WEEK_GOALS), {
+    h: { matematika: 150, lietuviu: 150, anglu: 60, kiti: 90 },
+    l: { matematika: 90, lietuviu: 120, anglu: 45, kiti: 45 },
+  });
+});
+
+test("hoursText: hours and minutes", () => {
+  assert.strictEqual(C.hoursText(175), "2 val. 55 min");
+  assert.strictEqual(C.hoursText(450), "7 val. 30 min");
+  assert.strictEqual(C.hoursText(55), "55 min");
+  assert.strictEqual(C.hoursText(120), "2 val.");
+  assert.strictEqual(C.hoursText(0), "0 min");
+  assert.strictEqual(C.hoursText(null), "0 min");
+  assert.strictEqual(C.hoursText(-5), "0 min");
+});
+
+test("barPct: never past 100, 0 without a goal", () => {
+  assert.strictEqual(C.barPct(60, 150), 40);
+  assert.strictEqual(C.barPct(105, 90), 100);
+  assert.strictEqual(C.barPct(5, 0), 0);
+  assert.strictEqual(C.barPct(0, 90), 0);
+  assert.strictEqual(C.barPct("x", 90), 0);
+});
+
+test("weekCard: the title, the bar and the day's line", () => {
+  const ov = { today: { done: 55, total: 95, left: 4 },
+    week: { subjects: { matematika: 60, lietuviu: 75, anglu: 0, kiti: 40 } } };
+  const w = plain(C.weekCard(ov, "h", "2026-12-17", "2026-12-17"));
+  assert.strictEqual(w.title, "Ši savaitė: 2 val. 55 min iš 7 val. 30 min");
+  assert.strictEqual(w.done, 175);
+  assert.strictEqual(w.goal, 450);
+  assert.strictEqual(w.pct, 39);
+  assert.strictEqual(w.line, "Šiandien 55 iš 95 min. Liko darbų: 4");
+  assert.strictEqual(C.weekCard({ today: { done: 95, total: 95, left: 0 }, week: ov.week }, "h", "2026-12-17", "2026-12-17").line, "Šiandien viskas padaryta.");
+  assert.strictEqual(C.weekCard({ today: { done: 0, total: 0, left: 0 }, week: ov.week }, "h", "2026-12-17", "2026-12-17").line, "Šiandien užduočių nėra.");
+  // another day: its date stands instead of „Šiandien“
+  assert.strictEqual(C.weekCard(ov, "h", "2026-12-04", "2026-12-17").line, "Gruodžio 4 d.: 55 iš 95 min. Liko darbų: 4");
+  assert.strictEqual(C.weekCard({ today: { total: 0 }, week: {} }, "l", "2026-12-04", "2026-12-17").line, "Gruodžio 4 d.: užduočių nėra.");
+  // L's goal; the bar stops at 100 while the numbers go on
+  const big = C.weekCard({ today: {}, week: { subjects: { matematika: 400 } } }, "l", "2026-12-17", "2026-12-17");
+  assert.strictEqual(big.goal, 300);
+  assert.strictEqual(big.pct, 100);
+  assert.strictEqual(big.title, "Ši savaitė: 6 val. 40 min iš 5 val.");
+  assert.strictEqual(C.weekCard(null, "h", "2026-12-17", "2026-12-17").title, "Ši savaitė: 0 min iš 7 val. 30 min");
+});
+
+test("topicState: can, learning, cannot yet, too few — sign and word always", () => {
+  const s = (n, right, days) => plain(C.topicState({ n, right, days }));
+  assert.deepStrictEqual(s(50, 49, 3), { key: "good", sign: "✔", word: "Moka", pct: 98, text: "✔ Moka · 98 %" });
+  assert.strictEqual(s(20, 17, 2).key, "good"); // exactly 85 %, 2 days
+  assert.strictEqual(s(20, 17, 1).key, "mid"); // ≥ 85 % on one day only
+  assert.strictEqual(s(20, 20, 1).text, "◐ Mokosi · 100 %");
+  assert.strictEqual(s(10, 7, 3).text, "◐ Mokosi · 70 %");
+  assert.strictEqual(s(10, 6, 3).key, "mid"); // exactly 60 %
+  assert.strictEqual(s(23, 10, 3).text, "✖ Dar nemoka · 43 %");
+  assert.strictEqual(s(10, 5, 4).key, "bad");
+  assert.deepStrictEqual(s(9, 9, 5), { key: "few", sign: "?", word: "Per mažai užduočių", pct: null, text: "? Per mažai užduočių" });
+  assert.strictEqual(s(0, 0, 0).key, "few");
+  assert.strictEqual(plain(C.topicState(null)).key, "few");
+  // 85 % is rounded: 84.6 % is 85 %
+  assert.strictEqual(s(13, 11, 2).key, "good");
+});
+
+test("subjectRows: four rows in order, time, work left, chips per state", () => {
+  const ov = {
+    week: { subjects: { matematika: 60, lietuviu: 105, anglu: 0 } },
+    school: { matematika: { done: 11, total: 13 }, lietuviu: { done: 3, total: 3 }, kiti: { done: 9, total: 4 } },
+    topics: [
+      { subject: "matematika", slug: "a", label: "A", n: 30, right: 29, days: 3 },
+      { subject: "matematika", slug: "b", label: "B", n: 30, right: 20, days: 3 },
+      { subject: "matematika", slug: "c", label: "C", n: 3, right: 3, days: 1 },
+      { subject: "matematika", slug: "d", label: "D", n: 30, right: 21, days: 3 },
+      { subject: "lietuviu", slug: "e", label: "E", n: 10, right: 1, days: 2 },
+    ],
+  };
+  const rows = plain(C.subjectRows(ov, "l"));
+  assert.deepStrictEqual(rows.map((r) => r.label), ["Matematika", "Lietuvių", "Anglų", "Kiti dalykai"]);
+  assert.strictEqual(rows[0].timeText, "60 / 90 min");
+  assert.strictEqual(rows[1].timeText, "105 / 120 min");
+  assert.strictEqual(rows[0].leftText, "2 iš 13");
+  assert.strictEqual(rows[1].leftText, "0 iš 3");
+  assert.strictEqual(rows[2].leftText, "0 iš 0");
+  assert.strictEqual(rows[3].leftText, "0 iš 4"); // done never above total
+  assert.deepStrictEqual(rows[0].chips.map((c) => c.label), ["✔ 1", "◐ 2", "? 1"]);
+  assert.strictEqual(rows[0].chips[1].aria, "2 mokosi");
+  assert.deepStrictEqual(rows[1].chips.map((c) => c.key), ["bad"]);
+  assert.deepStrictEqual(rows[2].chips, []); // „dar nematuojame“
+  assert.deepStrictEqual(rows[0].topics.map((t) => t.label), ["A", "B", "C", "D"]);
+  assert.strictEqual(rows[0].topics[0].state.text, "✔ Moka · 97 %");
+  // nothing at all: zeros, no chips
+  const none = plain(C.subjectRows({}, "h"));
+  assert.strictEqual(none[0].timeText, "0 / 150 min");
+  assert.strictEqual(none[3].pct, 0);
+});
+
+test("lessonNumbers: three or more in a row as a range, else commas", () => {
+  assert.strictEqual(C.lessonNumbers(["81", "82", "83"]), "81–83");
+  assert.strictEqual(C.lessonNumbers(["13", "14"]), "13, 14");
+  assert.strictEqual(C.lessonNumbers(["91", "84", "85", "92", "93"]), "84, 85, 91–93");
+  assert.strictEqual(C.lessonNumbers(["7", "7", null, "", "7a"]), "7, 7a");
+  assert.strictEqual(C.lessonNumbers([]), "");
+});
+
+test("dayLines: a line per subject, tests and trainers by name", () => {
+  const st = (subject, lesson_no, kind) => ({ subject, lesson_no, kind: kind || "lesson", minutes: 10 });
+  assert.deepStrictEqual(plain(C.dayLines([
+    st("lietuviu", "81"), st("gamta", "13"), st("lietuviu", "83"), st("matematika", null, "trainer"),
+    st("lietuviu", "82"), st("gamta", "14"), st("daile", null),
+  ])), ["Lietuvių 81–83", "Gamta 13, 14", "Treniruotė", "Dailė"]);
+  assert.deepStrictEqual(plain(C.dayLines([
+    st("matematika", "5", "test"), st("matematika", null, "trainer"), st("lietuviu", null, "trainer"), st("matematika", "6"),
+  ])), ["Matematikos kontrolinis", "Treniruotės", "Matematika 6"]);
+  assert.deepStrictEqual(plain(C.dayLines([st("visuomene", "12"), st("anglu", null)])), ["Visuomeninis 12", "Anglų"]);
+  assert.deepStrictEqual(plain(C.dayLines(null)), []);
+});
+
+test("outlookDays: the next five days after the viewed day, minutes and our own tasks", () => {
+  const d = (day, minutes, missing, stops) => ({ day, kind: "school", minutes, missing, stops: stops || [] });
+  const out = plain(C.outlookDays({ updated_at: "x", days: [
+    d("2026-12-17", 80, 10), d("2026-12-24", 0, 0), d("2026-12-18", 50, 40, [{ subject: "gamta", lesson_no: "13", kind: "lesson" }]),
+    d("2026-12-21", 85, 9), d("2026-12-22", 60, 10), d("2026-12-23", 90, 0), d("2026-12-28", 90, 0), d("bad", 1, 1),
+  ] }, "2026-12-17", 5));
+  assert.deepStrictEqual(out.map((x) => x.label), ["Penkt. 18", "Pirm. 21", "Antr. 22", "Treč. 23", "Ketv. 24"]);
+  assert.strictEqual(out[0].minutesText, "50 min");
+  assert.strictEqual(out[0].missingLine, "+ 40 min mūsų užduočių");
+  assert.deepStrictEqual(out[0].lines, ["Gamta 13"]);
+  assert.strictEqual(out[1].missingLine, null); // under 10
+  assert.strictEqual(out[2].missingLine, "+ 10 min mūsų užduočių");
+  assert.strictEqual(C.outlookDays(null, "2026-12-17"), null);
+  assert.strictEqual(C.outlookDays({ days: "x" }, "2026-12-17"), null);
+  assert.deepStrictEqual(plain(C.outlookDays({ days: [{ day: "2026-12-19", kind: "free", minutes: 0, missing: 0, stops: [] }] }, "2026-12-17"))[0].lines, ["Laisva diena"]);
+});
+
+test("testsView: dots by their real dates, the next step, hidden after the last test", () => {
+  const v = plain(C.testsView("2026-12-17"));
+  assert.strictEqual(v.next, "Kitas žingsnis: pirmas bandomasis testas, gruodžio 22–23 d.");
+  // 74 days from 2026-12-17 to 2027-03-01: the dots at 5, 41, 55, 67 days
+  assert.deepStrictEqual(v.dots.map((d) => d.left), [6.8, 55.4, 74.3, 90.5]);
+  assert.ok(v.dots.every((d) => !d.past));
+  assert.deepStrictEqual(v.ends, [{ date: "Kovo 1", what: "skaitymas" }, { date: "Kovo 3", what: "matematika" }]);
+  // on the second day of the first test it is still the next step
+  assert.strictEqual(C.testsView("2026-12-23").next, "Kitas žingsnis: pirmas bandomasis testas, gruodžio 22–23 d.");
+  const after = plain(C.testsView("2026-12-24"));
+  assert.strictEqual(after.next, "Kitas žingsnis: antras bandomasis testas, sausio 27 d.");
+  assert.deepStrictEqual(after.dots.map((d) => d.past), [true, false, false, false]);
+  assert.strictEqual(after.dots[0].left, 0); // a past dot stays at the start of the line
+  assert.strictEqual(C.testsView("2027-02-23").next, "Kitas žingsnis: skaitymo testas, kovo 1 d.");
+  assert.strictEqual(C.testsView("2027-03-02").next, "Kitas žingsnis: matematikos testas, kovo 3 d.");
+  assert.ok(C.testsView("2027-03-03"));
+  assert.strictEqual(C.testsView("2027-03-04"), null);
+  // the dates come from one constant
+  assert.deepStrictEqual(plain(C.TEST_DATES), {
+    practice: [["2026-12-22", "2026-12-23"], ["2027-01-27"], ["2027-02-10"], ["2027-02-22"]],
+    reading: "2027-03-01", maths: "2027-03-03",
+  });
+  const own = { practice: [["2026-12-20"]], reading: "2026-12-30", maths: "2026-12-31" };
+  assert.deepStrictEqual(plain(C.testsView("2026-12-10", own)).dots.map((d) => d.left), [50]);
+});
+
+test("overviewOutcome and overviewView: what a read comes to and what the tab shows", () => {
+  const ok = { today: {}, week: {} };
+  assert.strictEqual(C.overviewOutcome(ok, null), "ok");
+  assert.strictEqual(C.overviewOutcome({ error: "auth" }, null), "auth");
+  assert.strictEqual(C.overviewOutcome(null, Object.assign(new Error("http"), { status: 404 })), "missing");
+  assert.strictEqual(C.overviewOutcome(null, Object.assign(new Error("http"), { status: 500 })), "failed");
+  assert.strictEqual(C.overviewOutcome(null, new Error("timeout")), "failed");
+  assert.strictEqual(C.overviewOutcome({ error: "x" }, null), "failed");
+  assert.strictEqual(C.overviewOutcome({ today: {} }, null), "failed");
+  assert.strictEqual(C.overviewOutcome(null, null), "failed");
+
+  assert.deepStrictEqual(plain(C.overviewView("ok", ok)), { show: ok, line: null, notice: false, retry: false });
+  assert.deepStrictEqual(plain(C.overviewView("missing", ok)), { show: null, line: "Apžvalga dar neparuošta.", notice: false, retry: false });
+  assert.deepStrictEqual(plain(C.overviewView("failed", ok)), { show: ok, line: null, notice: true, retry: true });
+  assert.deepStrictEqual(plain(C.overviewView("failed", null)), { show: null, line: "Apžvalgos įkelti nepavyko.", notice: false, retry: true });
+  assert.deepStrictEqual(plain(C.overviewView(null, null)), { show: null, line: "Kraunama…", notice: false, retry: false });
+});
+
+test("mockOverview: both children, made-up numbers; mock=empty has no outlook and no answers", () => {
+  for (const who of ["h", "l"]) {
+    const o = plain(C.mockOverview(who, "2026-12-17", "1"));
+    assert.strictEqual(C.overviewOutcome(o, null), "ok");
+    assert.strictEqual(o.learner, who);
+    assert.ok(o.topics.length >= 9);
+    assert.ok(o.topics.some((t) => t.n >= 10));
+    const days = C.outlookDays(o.outlook, "2026-12-17", 5);
+    assert.strictEqual(days.length, 5);
+    assert.ok(days.every((d) => d.day > "2026-12-17"));
+    const e = plain(C.mockOverview(who, "2026-12-17", "empty"));
+    assert.strictEqual(e.outlook, null);
+    assert.ok(e.topics.every((t) => t.n === 0));
+    assert.strictEqual(C.weekCard(e, who, "2026-12-17", "2026-12-17").line, "Šiandien užduočių nėra.");
+  }
+  // the seeded labels
+  assert.deepStrictEqual(plain(C.mockOverview("l", "2026-12-17", "1")).topics.slice(0, 3).map((t) => t.label),
+    ["Daugyba iš 2, 3, 4, 5", "Atimtis išardant dešimtį", "Skaičių sekos"]);
+});

@@ -91,9 +91,16 @@ Notes:
   "answer": { /* type-specific; omitted for open_schema */ },
   "hint": "optional string shown on demand",
   "steps": ["optional: 1 to 5 short texts, the solution"],
-  "again": { "prompt": "…", "data": {}, "answer": {}, "steps": ["optional"] }
+  "again": { "prompt": "…", "data": {}, "answer": {}, "steps": ["optional"] },
+  "topic": "optional: a slug of plan_topics, e.g. \"lygtys\""
 }
 ```
+
+`topic` (optional, decision #18, brief `PROGRESS-1-overview`) names the topic
+the item practises: a `slug` of that learner's rows in `plan_topics` (§14.2).
+Only the parents' overview reads it (`plan_overview`, §14.4): a scored answer
+of the item counts for its topic. The trainer ignores it; a slug that is not in
+`plan_topics` is left out of the overview.
 
 `steps` and `again` are for the five anti-guessing types only (`quick_math`,
 `number_input`, `choice`, `compare`, `match`; §7.3). `again` is a similar task
@@ -1029,7 +1036,7 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   on the device).
 - The address is how a parent reaches what the child's view no longer shows:
   the other child (`?who=l`), another day (`&date=…`), sounds off
-  (`&sound=0`) and the parents' panel (`#patvirtinti`).
+  (`&sound=0`) and the parents' view (`#apzvalga` or `#patvirtinti`).
 - `&mock=1` renders a made-up day at its start from `PlanCore.mockDay` without
   calling the server (every kind of task: a lesson with links, one without,
   a trainer, an Eduka task, a hand-in with a long note and a due date, then
@@ -1068,11 +1075,16 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   `auto_done`, as the trigger `plan_trainer_done` would after the set was
   saved (`PlanCore.mockTrainerDone`), so coming back to the tab shows the stop
   done without a database (brief `UNIFY-1-trainer-link`).
-- `#patvirtinti` opens the parents' view; leaving that hash, or its
-  „Uždaryti“ button, closes it and brings the child's page back as it was.
+- `#apzvalga` and `#patvirtinti` open the parents' view on its tab
+  „Apžvalga“ or „Patvirtinimas“ (`PlanCore.tabOf`; brief
+  `PROGRESS-1-overview`); the tabs are links to the two hashes, so Back
+  goes between them. Leaving both hashes, or its „Uždaryti“ button, closes it
+  and brings the child's page back as it was.
   Its „H“ / „L“ buttons go to the same address with only `who` changed
-  (`PlanCore.switchUrl`: `date`, every other parameter and `#patvirtinti`
-  stay); the page loads again.
+  (`PlanCore.switchUrl`: `date`, every other parameter and the hash stay, so
+  the tab stays); the page loads again. With `mock=…` the overview is
+  `PlanCore.mockOverview` (made-up numbers for either child; `mock=empty`: no
+  coming days and no answers).
 - `#setup` shows the form that sets the two codes in place of the plan (14.3).
   Nothing on the site links to it. With `mock=1` it calls nothing: the setup
   code „klaida“ plays a wrong code, „užrakinta“ a lock-out, „uždaryta“ a closed
@@ -1086,8 +1098,9 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
 
 ### 14.2 Data
 
-Nine tables, all with RLS on, **no policies and no grants**: nothing in them
-is readable or writable with the anon key (§6 does not apply to them).
+Eleven tables, all with RLS on, **no policies and no grants** to `anon` or
+`authenticated`: nothing in them is readable or writable with the anon key (§6
+does not apply to them).
 
 | Table | Holds |
 |---|---|
@@ -1095,10 +1108,12 @@ is readable or writable with the anon key (§6 does not apply to them).
 | `plan_devices` | sha256 of each device token, a label, last seen, `revoked` |
 | `plan_attempts` | one row per code check: `kind` (`setup`/`family`/`parent`), `ok` (true, false, or null = refused while locked); rows older than 7 days are deleted by the next check |
 | `plan_lessons` | a card of one learner's day: `subject`, `kind` (`lesson`/`test`/`homework`/`trainer`/`extra`), `ext_key` (the reader's key, unique per learner), `lesson_no`, `title`, `note`, `hand_in`, `sort`, `source`, `lane` (`today`/`later`/`parent`, default `today`), `minutes` (0–240 or null), `updated_at` |
-| `plan_steps` | a step of a lesson: `step_key`, `kind`, `label`, `confirm` (`auto`/`child`/`parent`), `points` (0–50), `state` (`open`/`ticked`/`approved`/`auto_done`), `ticked_at`, `approved_at`, `returned_at` (set when a reader or a parent sent the step back), `parent_returned_at` (set when a parent gave it back, `plan_return`), `bonus_day` (the day whose ten it holds, below) |
+| `plan_steps` | a step of a lesson: `step_key`, `kind`, `label`, `confirm` (`auto`/`child`/`parent`), `points` (0–50), `state` (`open`/`ticked`/`approved`/`auto_done`), `ticked_at`, `approved_at`, `done_at` (when the step was first done, below), `returned_at` (set when a reader or a parent sent the step back), `parent_returned_at` (set when a parent gave it back, `plan_return`), `bonus_day` (the day whose ten it holds, below) |
 | `plan_links` | a material link of a lesson: `label`, `url` (https only), `kind` (`video`/`pdf`/`doc`/`post`/`other`) |
 | `plan_points` | the ledger for version two: one row per approved step |
 | `plan_days` | `(learner, day, passed_at)`: the days whose own work was finished |
+| `plan_topics` | `(learner, subject, slug, label, sort)`, primary key `(learner, slug)`; `subject` one of `matematika`, `lietuviu`, `anglu`, `kiti`: the topics of the parents' overview, seeded by `2026-12-17-plan-11-overview.sql` (brief `PROGRESS-1-overview`); the service role reads and writes it |
+| `plan_outlook` | `(learner primary key, days jsonb, updated_at)`: the coming days as the builder works them out, `days` = `[{day, kind, minutes, missing, stops:[{subject, lesson_no, kind, minutes}]}]` (written by school-sync, brief `PROGRESS-2-outlook`); the service role reads and writes it |
 | `plan_media` | a lesson with voice (decision #15): `learner`, `ext_key` (the lesson's `plan_lessons.ext_key`), `kind` (`narration`/`intro`, default `narration`), `title`, `path` (the object in the bucket `plan-media`), `url` (a signed address), `url_expires`, `narration` (what the child hears), `reason` (why it was made), `source_hash`, `off` (switched off by a parent, „Išjungti“, brief `VOICE-4-switch-off`), `made_at`, `heard_at`; unique on `(learner, ext_key, kind)` |
 
 **Lessons with voice** (decision #15, brief `VOICE-1-listen-button`): a
@@ -1111,6 +1126,14 @@ lesson on. A recording is not a step and gives no stars; `plan_day`, the
 steps, the stars and the path of the day do not know about it.
 
 `hand_in` is null or `{"where": text, "due": "YYYY-MM-DD", "state": "open" | "done"}`.
+
+**`done_at`** (brief `PROGRESS-1-overview`): kept by the trigger
+`plan_step_done_at` (before insert or update): a step that is `open` has none;
+an update from `open` to another state sets `now()`; an insert of a step
+already done leaves it null (done before the plan knew it, so no week counts
+it); any other change keeps it. Steps done before the trigger got
+`coalesce(ticked_at, approved_at)`, and a trainer step still without one the
+first `submitted_at` of a finished result of its set.
 
 **Lanes** (the contract with the builder): `today` — the day's own work;
 `later` — postponed work, offered after the day's own; `parent` — only for the
@@ -1246,7 +1269,7 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`, then
 `2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
 `2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`, then
-`2026-12-15-plan-10-old-bonus.sql`.
+`2026-12-15-plan-10-old-bonus.sql`, then `2026-12-17-plan-11-overview.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1261,6 +1284,9 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 | `plan_media_day(p_token, p_learner, p_day) → jsonb` | yes | Lessons with voice (brief `VOICE-1-listen-button`, replaced by brief `VOICE-4-switch-off`). `{"error":"auth"}` for a bad or revoked token. Else `{"media":[{id, lesson_id, kind, title, url, narration, reason, heard_at, off}]}`: one entry per `plan_media` row of the learner, switched off or not, whose `url_expires` is still ahead and whose `ext_key` is the `ext_key` of a `plan_lessons` row of the learner with `day = p_day` (any lane); `lesson_id` is that row's id; `off` is `true` or `false`. An empty list when there is none. |
 | `plan_media_set(p_token, p_media, p_off) → jsonb` | yes | „Išjungti“ / „Įjungti“ in the parents' view (brief `VOICE-4-switch-off`): the device token only, no parent code (it moves no stars). Sets the recording's `off` to `p_off`; `heard_at` is not touched. `{"ok":true,"off":…}`, `{"error":"none"}` for an unknown id or a null `p_off`, or `{"error":"auth"}`. |
 | `plan_media_heard(p_token, p_media) → jsonb` | yes | The recording was played to its end: `heard_at = now()` only while it is null. `{"ok":true,"heard_at":…}`, `{"error":"none"}` for an unknown id, or `{"error":"auth"}`. |
+| `plan_overview(p_token, p_learner, p_day, p_offset int default 0) → jsonb` | yes | The parents' overview (brief `PROGRESS-1-overview`). `{"error":"auth"}` for a bad or revoked token, else `plan_overview_build`'s answer. |
+| `plan_overview_build(p_learner, p_day, p_offset) → jsonb` | **no** (service role) | `p_offset`: the device's minutes east of UTC, held to ±840; it turns `done_at` and `submitted_at` into the device's date. `{learner, day, today{done, total, left}, week{from, to, subjects{matematika, lietuviu, anglu, kiti}}, school{<subject>:{done, total}}, topics[{subject, slug, label, n, right, days}], outlook{updated_at, days} \| null}`. A step's minutes: its lesson's `minutes` shared out over its steps by weight (`read`, `video` 5; `hand_in` 30 in a `test`, else 20; any other 10), rounded once at the end of each sum, null minutes 0. `today`: the lane-`today` lessons of `p_day`: their minutes (`total`), the minutes of their steps not `open` (`done`), how many have an open step (`left`). `week`: minutes of steps whose `done_at` falls Monday–Sunday of `p_day`, every lane. `school`: lessons with source `classroom` or `eduka`; done = no open step; still to do = an open step and `day` ≥ the newest day with a `later` lesson (or `p_day` when none has); an open row of an older day is a leftover and counts nowhere; `total` = done + still to do. `topics`: every row of `plan_topics` in `sort` order, with the scored answers (`correct` a boolean) of finished results (`interrupted = false`) of the 30 days up to `p_day` whose item has that `topic` (§5); `right` = correct at `attempts` 1 (missing = 1); a set done twice counts its first finished result; the similar task (`again`) is not counted; `days` = distinct dates. Subjects other than the three leading ones are `kiti`. |
+| `plan_step_done_at()` (trigger `plan_step_done_at` on `plan_steps`, before insert or update) | no | Keeps `done_at` (14.2). |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
 | `plan_trainer_done()` (trigger `plan_trainer_done` on `results`, after insert, for each row) | no | A finished trainer set marks its plan stop done at once (brief `UNIFY-1-trainer-link`). Acts only on a row with `interrupted = false`. Reads the learner from `task_sets` by the row's `task_set_id` (never the row's own `learner`, which the client writes), then that learner's card in `plan_lessons` with `kind = 'trainer'` and `ext_key = 'trainer:' \|\| <set id>`, and on it the steps of kind `trainer` that are `open` or `ticked`: those become `auto_done` (`ticked_at` and every other column stay; `approved` and `auto_done` steps are not touched), and when any changed the card's day is synced (`plan_day_sync`), so the day's ten come with it. No card or no such step: nothing happens. It never fails the insert: everything runs in a block that catches any error and raises only a warning, and the row is returned unchanged. Execute is revoked from `public`, `anon` and `authenticated`. |
 | `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
@@ -1629,6 +1655,60 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   - „Taškai“: today, this week, and the points waiting for a check.
   - „Patvirtinta šiandien“: the day's steps approved today (on the device's
     clock), each with „Atšaukti“ (`plan_reopen`, the same code field; „Atšaukta.“).
+  - **Two tabs** (decision #18, brief `PROGRESS-1-overview`): under the title
+    and the switch, „Apžvalga“ (`#apzvalga`) and „Patvirtinimas“
+    (`#patvirtinti`: everything above, as it was), links to the two hashes,
+    the shown one marked (`aria-current`). The switch between the children,
+    „Uždaryti“, the family-code gate, the notices and Back work on both; the
+    switch keeps the tab. Leaving „Patvirtinimas“ empties the parent-code
+    field and stops the parents' player. While „Apžvalga“ is shown the page's
+    column widens (no sideways scroll from 375 to 1280 px).
+  - **„Apžvalga“** is read (`plan_overview`, with the device's minutes east
+    of UTC) when its tab opens and with every read of the day (on load and
+    when the page comes back to the front). A failed read shows the last one
+    under the notice „Nėra ryšio. Rodoma anksčiau įkelta apžvalga.“ with
+    „Bandyti dar kartą“, or, with none, „Apžvalgos įkelti nepavyko.“ and that
+    button; a database without the function (the REST layer answers 404)
+    shows „Apžvalga dar neparuošta.“ and everything else works
+    (`PlanCore.overviewOutcome`, `overviewView`). From top to bottom:
+    1. the week card (`PlanCore.weekCard`): „Ši savaitė: 2 val. 55 min iš 7
+       val. 30 min“, one bar, and „Šiandien 55 iš 95 min. Liko darbų: 4“
+       („Šiandien viskas padaryta.“ with none left, „Šiandien užduočių nėra.“
+       with no minutes; on another day its date, „Gruodžio 4 d.:“, instead of
+       „Šiandien“). Week goals are one constant, `PlanCore.WEEK_GOALS`
+       (minutes; maths, Lithuanian, English, the rest: H 150, 150, 60, 90; L
+       90, 120, 45, 45). A bar never passes 100 % (`barPct`); the numbers may.
+    2. the table (`PlanCore.subjectRows`): Matematika, Lietuvių, Anglų, Kiti
+       dalykai; „Laikas šią savaitę“ (bar and „60 / 150 min“), „Liko darbų“
+       („2 iš 13“), „Temos“ (a chip per state with its count, or „dar
+       nematuojame“). A row with topics opens them below it by a real button
+       (`aria-expanded`, keyboard; a press anywhere on the row does the same);
+       Matematika is open at the start. Under 600 px each row is a small block.
+    3. a topic: its label and a chip (`PlanCore.topicState`): „✔ Moka · 98 %“
+       (at least 85 % right at the first try, at least 10 tasks, on at least
+       2 days), „◐ Mokosi · 70 %“ (at least 60 %, or 85 % on one day only),
+       „✖ Dar nemoka · 43 %“, „? Per mažai užduočių“ (fewer than 10). Sign
+       and word always; text contrast at least 4.5:1.
+    4. „Artimiausios dienos“ (`PlanCore.outlookDays`, `dayLines`,
+       `lessonNumbers`): the next five days of `outlook` after the viewed day,
+       „Ketv. 17“, a line per subject with its lesson numbers („Lietuvių
+       81–83“: three or more in a row as a range; „Gamta 13, 14“), a test as
+       „Matematikos kontrolinis“, all trainers as one „Treniruotė“ /
+       „Treniruotės“, the minutes, and „+ 40 min mūsų užduočių“ when
+       `missing` is at least 10. Five columns from 720 px, one below. Without
+       an outlook: „Artimiausių dienų planas atsiras po kito atnaujinimo.“
+    5. H only, „Iki testų“ (`PlanCore.testsView`, dates in
+       `PlanCore.TEST_DATES`: practice tests 2026-12-22/23, 2027-01-27,
+       2027-02-10, 2027-02-22; tests 2027-03-01 and 2027-03-03): one thin
+       grey line from today to 1 March, a small dot per practice test placed
+       by its date (filled once past), „Šiandien“ on the left, „Kovo 1
+       skaitymas / Kovo 3 matematika“ on the right, and one sentence „Kitas
+       žingsnis: pirmas bandomasis testas, gruodžio 22–23 d.“ (then the next
+       one, then the tests). No countdown, no strong colour; hidden after
+       the last test.
+    6. a small note: „Laikas apytikslis, skaičiuojamas pagal užduotis.
+       „Moka“: bent 85 % teisingai iš pirmo karto per 30 dienų, bent 10
+       užduočių, bent dvi dienos.“
 - **`#setup`**: „Kodų nustatymas“ in place of the plan: the one-time setup
   code, the new family code twice and the new parent code twice, all password
   fields, then „Nustatyti kodus“. Every field is emptied on every press. A
