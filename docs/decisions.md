@@ -685,3 +685,23 @@ three makers.** The update went live without the explanations with voice.
   start only when this check works; the nightly task keeps its old
   instructions until then. Trainer tasks are checked by a second Claude until
   then.
+
+
+## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
+
+From three drawings with real data (kept out of this repo) the family chose the
+table of subjects, with a much simpler and calmer line to the tests at its end.
+
+- Per child: minutes of the week against a goal, a row per subject (Lithuanian,
+  maths, English, the rest) with time, school work left and topics; the next
+  five days; for H a quiet line to the tests of March.
+- A topic is "can" at 85 % right at the first try over 30 days, with at least
+  10 tasks on at least two days; "learning" from 60 %; below that "cannot
+  yet"; under 10 tasks it says so. Tasks carry a `topic` from now on.
+- Minutes stay the plan's estimates. Week goals per subject (H 150, 150, 60,
+  90; L 90, 120, 45, 45) and the dates of the practice tests are the advisor's
+  proposals and may change.
+- It lives in the parents' view; nothing on the children's screens leads to it.
+- Briefs `PROGRESS-1-overview` (page and database), `PROGRESS-2-outlook` (the
+  builder stores the coming days). Later, each on its own: points of the
+  practice tests, real time by „Pradėti / Baigti“.

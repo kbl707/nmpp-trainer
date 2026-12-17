@@ -1,6 +1,6 @@
 # nmpp-trainer — brief
 
-As of: 2026-12-16. Rewritten in place; history lives in git.
+As of: 2026-12-17. Rewritten in place; history lives in git.
 Entry point for any chat. Read this first, then the last 7 days of
 `docs/ops-log.md`.
 
@@ -185,6 +185,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   `CHECK-1-three-makers`, installed 2026-12-16 as school-sync PR 23; not yet
   tried with the real models, needs an OpenAI key from the operator).
   The next update is `PROGRESS-0-parents-and-test`
+- #18 The parents' overview, one row per subject (time, school work left,
+  topics), the next five days and H's quiet line to the March tests. Being
+  built: `PROGRESS-1-overview`, `PROGRESS-2-outlook`.
 
 ## Open items
 | Item | Owner | Due | Where |
