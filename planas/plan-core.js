@@ -1627,26 +1627,41 @@
   // "Ketv. 17"
   function dayShort(iso) { var t = parts(iso); return DAY_SHORT[t.getUTCDay()] + " " + t.getUTCDate(); }
 
-  // Lesson numbers joined: three or more in a row as a range („81–83“),
-  // others with commas („13, 14“); a number that is not a whole number as given.
+  // Lesson numbers joined: numbers and ranges („58–59“, also „58-59“) are read
+  // as numbers and merged, two or more in a row as a range („81“, „82“,
+  // „83–84“ → „81–84“), so only gaps give commas („13, 15“). Anything else
+  // stays as given, in its place by its first number when it has one (else
+  // at the end).
   function lessonNumbers(list) {
-    var nums = [], other = [];
+    var spans = [], odd = [];
     (list || []).forEach(function (v) {
       var s = String(v == null ? "" : v).trim();
       if (!s) return;
-      if (/^\d+$/.test(s)) { if (nums.indexOf(+s) < 0) nums.push(+s); }
-      else if (other.indexOf(s) < 0) other.push(s);
+      var m = /^(\d+)(?:\s*[-–—]\s*(\d+))?$/.exec(s);
+      if (m) {
+        var a = +m[1], b = m[2] == null ? a : +m[2];
+        spans.push(a <= b ? [a, b] : [b, a]);
+        return;
+      }
+      if (odd.some(function (o) { return o.text === s; })) return;
+      var f = /\d+/.exec(s);
+      odd.push({ key: f ? +f[0] : Infinity, text: s, at: odd.length });
     });
-    nums.sort(function (a, b) { return a - b; });
-    var out = [], i = 0;
-    while (i < nums.length) {
-      var j = i;
-      while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
-      if (j - i >= 2) out.push(nums[i] + "–" + nums[j]);
-      else for (var k = i; k <= j; k++) out.push(String(nums[k]));
-      i = j + 1;
-    }
-    return out.concat(other).join(", ");
+    spans.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
+    var runs = [];
+    spans.forEach(function (sp) {
+      var last = runs[runs.length - 1];
+      if (last && sp[0] <= last[1] + 1) last[1] = Math.max(last[1], sp[1]);
+      else runs.push([sp[0], sp[1]]);
+    });
+    var items = runs.map(function (r, i) {
+      return { key: r[0], text: r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1], at: -1, n: i };
+    }).concat(odd);
+    items.sort(function (x, y) {
+      if (x.key !== y.key) return x.key < y.key ? -1 : 1;
+      return x.at - y.at; // a number before a text with the same first number
+    });
+    return items.map(function (x) { return x.text; }).join(", ");
   }
 
   // One day's lines: a line per subject in the order the stops come, a test as
@@ -1684,7 +1699,7 @@
       .map(function (d) {
         var miss = Math.round(num(d.missing)), mins = Math.round(num(d.minutes));
         var lines = dayLines(d.stops);
-        if (!lines.length && d.kind === "free") lines = ["Laisva diena"];
+        if (!lines.length && d.kind === "rest") lines = ["Laisva diena"];
         return {
           day: d.day, label: dayShort(d.day), lines: lines, minutes: mins, minutesText: mins + " min",
           missing: miss, missingLine: miss >= 10 ? "+ " + miss + " min mūsų užduočių" : null,
@@ -1774,12 +1789,19 @@
     seeds.forEach(function (s) {
       topics.push({ subject: s[0], slug: s[1], label: s[2], n: empty ? 0 : s[3], right: empty ? 0 : s[4], days: empty ? 0 : s[5] });
     });
-    var days = [];
-    for (var i = 1; days.length < 7 && i < 14; i++) {
+    // the outlook's day kinds: study (Monday to Friday), saturday, rest
+    var days = [], k = 0;
+    for (var i = 1; days.length < 8 && i < 14; i++) {
       var d = shiftDate(day, i);
       var wd = parts(d).getUTCDay();
-      if (wd === 0 || wd === 6) continue;
-      var k = days.length;
+      var goal = l ? 60 : 90;
+      if (wd === 0) { days.push({ day: d, kind: "rest", minutes: 0, missing: 0, stops: [] }); continue; }
+      if (wd === 6) {
+        days.push({ day: d, kind: "saturday", minutes: 30, missing: 0, stops: [
+          { subject: "lietuviu", lesson_no: "58-59", kind: "lesson", minutes: 20 },
+          { subject: "matematika", lesson_no: null, kind: "trainer", minutes: 10 }] });
+        continue;
+      }
       var stops = [
         { subject: "matematika", lesson_no: String(40 + k), kind: k === 2 ? "test" : "lesson", minutes: 25 },
         { subject: "lietuviu", lesson_no: String(60 + 2 * k), kind: "lesson", minutes: 20 },
@@ -1787,13 +1809,13 @@
         { subject: "matematika", lesson_no: null, kind: "trainer", minutes: 10 },
       ];
       if (k % 2) stops.push({ subject: "matematika", lesson_no: null, kind: "trainer", minutes: 10 });
-      if (k === 0) stops.push({ subject: "lietuviu", lesson_no: "62", kind: "lesson", minutes: 10 });
+      if (k === 0) stops.push({ subject: "lietuviu", lesson_no: "62–63", kind: "lesson", minutes: 10 });
       if (k === 1 || k === 3) stops.push({ subject: "gamta", lesson_no: String(10 + k), kind: "lesson", minutes: 15 },
-        { subject: "gamta", lesson_no: String(11 + k), kind: "lesson", minutes: 15 });
+        { subject: "gamta", lesson_no: String(12 + k), kind: "lesson", minutes: 15 });
       if (k === 4) stops.push({ subject: "anglu", lesson_no: null, kind: "lesson", minutes: 15 });
-      var mins = stops.reduce(function (a, s) { return a + s.minutes; }, 0);
-      var goal = l ? 60 : 90;
-      days.push({ day: d, kind: "school", minutes: mins, missing: Math.max(0, goal - mins), stops: stops });
+      var mins = stops.reduce(function (a, st) { return a + st.minutes; }, 0);
+      days.push({ day: d, kind: "study", minutes: mins, missing: Math.max(0, goal - mins), stops: stops });
+      k++;
     }
     var mon = mondayOf(day);
     return {

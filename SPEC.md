@@ -1683,19 +1683,30 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        („2 iš 13“), „Temos“ (a chip per state with its count, or „dar
        nematuojame“). A row with topics opens them below it by a real button
        (`aria-expanded`, keyboard; a press anywhere on the row does the same);
-       Matematika is open at the start. Under 600 px each row is a small block.
+       Matematika is open at the start. On a phone (under 600 px) it stays the
+       same four-column table with one head row, compact (14 px, smaller
+       cells, a bar of about 80 px; „Liko darbų“ and the chips wrap inside
+       their cells), and the overview drops the outer frame's border and side
+       padding; nothing scrolls sideways at 360 and 375 px, and the panel's
+       head row (title, „H“, „L“, „Uždaryti“) stays on one line.
     3. a topic: its label and a chip (`PlanCore.topicState`): „✔ Moka · 98 %“
        (at least 85 % right at the first try, at least 10 tasks, on at least
        2 days), „◐ Mokosi · 70 %“ (at least 60 %, or 85 % on one day only),
        „✖ Dar nemoka · 43 %“, „? Per mažai užduočių“ (fewer than 10). Sign
-       and word always; text contrast at least 4.5:1.
+       and word always; text contrast at least 4.5:1. The chip stays on the
+       right; a long label wraps on the left.
     4. „Artimiausios dienos“ (`PlanCore.outlookDays`, `dayLines`,
        `lessonNumbers`): the next five days of `outlook` after the viewed day,
-       „Ketv. 17“, a line per subject with its lesson numbers („Lietuvių
-       81–83“: three or more in a row as a range; „Gamta 13, 14“), a test as
+       „Ketv. 17“, a line per subject with its lesson numbers (numbers and
+       ranges such as „58–59“ or „58-59“ are read as numbers and merged: „81“,
+       „82“, „83–84“ is „Lietuvių 81–84“, two in a row are a range too, only
+       gaps give commas, „Gamta 13, 15“; anything else stays as given, placed
+       by its first number), a test as
        „Matematikos kontrolinis“, all trainers as one „Treniruotė“ /
        „Treniruotės“, the minutes, and „+ 40 min mūsų užduočių“ when
-       `missing` is at least 10. Five columns from 720 px, one below. Without
+       `missing` is at least 10. A day's `kind` is `study`, `saturday` or
+       `rest`; a `rest` day without lines says „Laisva diena“. Five columns
+       from 720 px, one below. Without
        an outlook: „Artimiausių dienų planas atsiras po kito atnaujinimo.“
     5. H only, „Iki testų“ (`PlanCore.testsView`, dates in
        `PlanCore.TEST_DATES`: practice tests 2026-12-22/23, 2027-01-27,

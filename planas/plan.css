@@ -752,7 +752,6 @@ body.p-wide { --col: 1000px; }
 .ov-time { min-width: 130px; }
 .ov-time .ov-num { display: block; margin-top: 4px; font-size: 14px; color: var(--muted); }
 .ov-left .ov-num { white-space: nowrap; }
-.ov-lab { display: none; }
 .ov-chips { line-height: 2; }
 .ov-none { color: var(--muted); font-size: 14px; }
 
@@ -774,9 +773,10 @@ body.p-wide { --col: 1000px; }
 .ov-chip.few { background: #eceff4; color: #4a5160; }
 
 .ov-topics td { background: #f5f7fa; padding: 4px 12px 10px; }
-.ov-tlist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 6px 0; }
+.ov-tlist li { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 6px 0; }
 .ov-tlist li + li { border-top: 1px solid var(--faint); }
-.ov-tname { min-width: 0; }
+.ov-tname { flex: 1 1 auto; min-width: 0; }
+.ov-tlist .ov-chip { flex: none; }
 
 .ov-days { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .ov-day { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
@@ -800,18 +800,25 @@ body.p-wide { --col: 1000px; }
 .ov-next { margin-top: 12px; font-size: 16px; }
 .ov-note { margin-top: 4px; font-size: 14px; color: var(--muted); }
 
-/* a narrow screen: each subject a small block instead of a wide row */
+/* a phone: the same four-column table, compact; the overview drops the
+   outer frame's border and side padding to win width */
 @media (max-width: 600px) {
-  .ov-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .ov-table, .ov-table tbody { display: block; }
-  .ov-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 10px 4px; border-top: 1px solid var(--line); }
-  .ov-row:first-child { border-top: 0; }
-  .ov-table .ov-row td { display: block; border: 0; padding: 0; }
-  .ov-subj { grid-column: 1 / -1; }
-  .ov-chips { grid-column: 1 / -1; }
-  .ov-lab { display: block; font-size: 13px; color: var(--muted); font-weight: 700; }
-  .ov-topics { display: block; }
-  .ov-topics td { display: block; border-top: 0; border-radius: 8px; }
+  body.p-wide .wrap { padding-left: 8px; padding-right: 8px; }
+  body.p-wide .parents { border: 0; padding-left: 0; padding-right: 0; }
+  .ov-card { padding: 12px 10px; }
+  .ov-tcard { padding: 4px 2px; }
+  .ov-table { font-size: 14px; }
+  .ov-table th { font-size: 13px; padding: 4px 3px; vertical-align: bottom; }
+  .ov-table td { padding: 8px 3px; }
+  .ov-toggle { padding: 4px 2px; margin-left: -2px; }
+  .ov-time { min-width: 0; width: 86px; }
+  .ov-time .ov-bar { width: 80px; }
+  .ov-time .ov-num { font-size: 13px; white-space: nowrap; }
+  .ov-left .ov-num { white-space: normal; }
+  .ov-chip { font-size: 13px; padding: 1px 7px; margin-right: 2px; }
+  .ov-chips { line-height: 1.8; }
+  .ov-topics td { padding: 2px 8px 8px; }
+  .ov-tlist .ov-chip { margin-right: 0; }
 }
 
 /* ---- small screens and short ones ---- */
@@ -829,6 +836,12 @@ body.p-wide { --col: 1000px; }
   body.who-l .dlab b { font-size: 20px; }
   /* under the row's text, in line with it (past the checkbox) */
   .row-acts { margin-left: 40px; }
+  /* the panel's head row (title, H, L, „Uždaryti“) on one line */
+  .p-head { flex-wrap: nowrap; gap: 6px; }
+  .p-head h2 { flex: 1 1 auto; min-width: 0; font-size: 18px; white-space: nowrap; }
+  .p-switch { gap: 6px; }
+  .p-switch .btn { min-width: 44px; padding: 6px 10px; }
+  #parents-close { padding: 6px 10px; }
 }
 
 /* 1280 × 800 and other short screens: a little less air */

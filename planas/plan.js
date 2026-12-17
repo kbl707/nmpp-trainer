@@ -1533,18 +1533,15 @@
       tr.appendChild(td1);
 
       var td2 = el("td", "ov-time");
-      td2.appendChild(el("span", "ov-lab", "Laikas šią savaitę"));
       td2.appendChild(bar(row.pct, row.label + ": " + row.done + " iš " + row.goal + " min"));
       td2.appendChild(el("span", "ov-num", row.timeText));
       tr.appendChild(td2);
 
       var td3 = el("td", "ov-left");
-      td3.appendChild(el("span", "ov-lab", "Liko darbų"));
       td3.appendChild(el("span", "ov-num", row.leftText));
       tr.appendChild(td3);
 
       var td4 = el("td", "ov-chips");
-      td4.appendChild(el("span", "ov-lab", "Temos"));
       if (!row.chips.length) td4.appendChild(el("span", "ov-none", "dar nematuojame"));
       row.chips.forEach(function (c) {
         var s = el("span", "ov-chip " + c.key);

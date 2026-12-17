@@ -2243,12 +2243,24 @@ test("subjectRows: four rows in order, time, work left, chips per state", () => 
   assert.strictEqual(none[3].pct, 0);
 });
 
-test("lessonNumbers: three or more in a row as a range, else commas", () => {
+test("lessonNumbers: numbers and ranges merged, two or more in a row a range, gaps with commas", () => {
   assert.strictEqual(C.lessonNumbers(["81", "82", "83"]), "81–83");
-  assert.strictEqual(C.lessonNumbers(["13", "14"]), "13, 14");
-  assert.strictEqual(C.lessonNumbers(["91", "84", "85", "92", "93"]), "84, 85, 91–93");
-  assert.strictEqual(C.lessonNumbers(["7", "7", null, "", "7a"]), "7, 7a");
+  assert.strictEqual(C.lessonNumbers(["81", "82", "83–84"]), "81–84");
+  assert.strictEqual(C.lessonNumbers(["84", "85"]), "84–85");
+  assert.strictEqual(C.lessonNumbers(["13", "14"]), "13–14");
+  assert.strictEqual(C.lessonNumbers(["13", "15"]), "13, 15");
+  assert.strictEqual(C.lessonNumbers(["91", "84", "85", "92", "93"]), "84–85, 91–93");
+  // a range with a hyphen, an en dash or spaces; overlapping and backwards ones
+  assert.strictEqual(C.lessonNumbers(["58-59", "60"]), "58–60");
+  assert.strictEqual(C.lessonNumbers(["58 – 59", "57"]), "57–59");
+  assert.strictEqual(C.lessonNumbers(["10-12", "11", "14–13"]), "10–14");
+  assert.strictEqual(C.lessonNumbers(["7", "7"]), "7");
+  // anything else as given, in its place by its first number, else at the end
+  assert.strictEqual(C.lessonNumbers(["7a", "5", "9", "x", "6–7"]), "5–7, 7a, 9, x");
+  assert.strictEqual(C.lessonNumbers(["10 dalis", "3", "12"]), "3, 10 dalis, 12");
+  assert.strictEqual(C.lessonNumbers(["x", "x", null, ""]), "x");
   assert.strictEqual(C.lessonNumbers([]), "");
+  assert.strictEqual(C.lessonNumbers(null), "");
 });
 
 test("dayLines: a line per subject, tests and trainers by name", () => {
@@ -2256,7 +2268,7 @@ test("dayLines: a line per subject, tests and trainers by name", () => {
   assert.deepStrictEqual(plain(C.dayLines([
     st("lietuviu", "81"), st("gamta", "13"), st("lietuviu", "83"), st("matematika", null, "trainer"),
     st("lietuviu", "82"), st("gamta", "14"), st("daile", null),
-  ])), ["Lietuvių 81–83", "Gamta 13, 14", "Treniruotė", "Dailė"]);
+  ])), ["Lietuvių 81–83", "Gamta 13–14", "Treniruotė", "Dailė"]);
   assert.deepStrictEqual(plain(C.dayLines([
     st("matematika", "5", "test"), st("matematika", null, "trainer"), st("lietuviu", null, "trainer"), st("matematika", "6"),
   ])), ["Matematikos kontrolinis", "Treniruotės", "Matematika 6"]);
@@ -2265,7 +2277,7 @@ test("dayLines: a line per subject, tests and trainers by name", () => {
 });
 
 test("outlookDays: the next five days after the viewed day, minutes and our own tasks", () => {
-  const d = (day, minutes, missing, stops) => ({ day, kind: "school", minutes, missing, stops: stops || [] });
+  const d = (day, minutes, missing, stops) => ({ day, kind: "study", minutes, missing, stops: stops || [] });
   const out = plain(C.outlookDays({ updated_at: "x", days: [
     d("2026-12-17", 80, 10), d("2026-12-24", 0, 0), d("2026-12-18", 50, 40, [{ subject: "gamta", lesson_no: "13", kind: "lesson" }]),
     d("2026-12-21", 85, 9), d("2026-12-22", 60, 10), d("2026-12-23", 90, 0), d("2026-12-28", 90, 0), d("bad", 1, 1),
@@ -2278,7 +2290,15 @@ test("outlookDays: the next five days after the viewed day, minutes and our own 
   assert.strictEqual(out[2].missingLine, "+ 10 min mūsų užduočių");
   assert.strictEqual(C.outlookDays(null, "2026-12-17"), null);
   assert.strictEqual(C.outlookDays({ days: "x" }, "2026-12-17"), null);
-  assert.deepStrictEqual(plain(C.outlookDays({ days: [{ day: "2026-12-19", kind: "free", minutes: 0, missing: 0, stops: [] }] }, "2026-12-17"))[0].lines, ["Laisva diena"]);
+  // the day kinds: study, saturday, rest; a rest day without lines is „Laisva diena“
+  const kinds = plain(C.outlookDays({ days: [
+    { day: "2026-12-19", kind: "saturday", minutes: 30, missing: 0, stops: [{ subject: "lietuviu", lesson_no: "58-59", kind: "lesson" }] },
+    { day: "2026-12-20", kind: "rest", minutes: 0, missing: 0, stops: [] },
+    { day: "2026-12-21", kind: "study", minutes: 0, missing: 0, stops: [] },
+    { day: "2026-12-22", kind: "saturday", minutes: 0, missing: 0, stops: [] },
+    { day: "2026-12-23", kind: "rest", minutes: 10, missing: 0, stops: [{ subject: "muzika", lesson_no: null, kind: "lesson" }] },
+  ] }, "2026-12-17"));
+  assert.deepStrictEqual(kinds.map((x) => x.lines), [["Lietuvių 58–59"], ["Laisva diena"], [], [], ["Muzika"]]);
 });
 
 test("testsView: dots by their real dates, the next step, hidden after the last test", () => {
@@ -2335,6 +2355,11 @@ test("mockOverview: both children, made-up numbers; mock=empty has no outlook an
     const days = C.outlookDays(o.outlook, "2026-12-17", 5);
     assert.strictEqual(days.length, 5);
     assert.ok(days.every((d) => d.day > "2026-12-17"));
+    // the mock's days use the outlook's kinds; its Sunday is a rest day
+    assert.ok(o.outlook.days.every((d) => ["study", "saturday", "rest"].indexOf(d.kind) >= 0));
+    assert.deepStrictEqual(new Set(o.outlook.days.map((d) => d.kind)).size, 3);
+    const rest = days.find((d) => d.day === "2026-12-20");
+    assert.deepStrictEqual(plain(rest.lines), ["Laisva diena"]);
     const e = plain(C.mockOverview(who, "2026-12-17", "empty"));
     assert.strictEqual(e.outlook, null);
     assert.ok(e.topics.every((t) => t.n === 0));
