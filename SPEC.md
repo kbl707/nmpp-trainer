@@ -387,7 +387,13 @@ Single-family app, no auth, but the anon key is public in the page source:
   Enter = the item's primary button.
 - **One task visible at a time**, progress shown as
   `3 / 7` plus a thin progress bar. Minimal decoration overall — the only
-  animation/sound is the brief, optional reward feedback in §7.1.
+  animation is the brief reward feedback in §7.1; the trainer makes no sound
+  of its own (L's read-aloud speech, §13.3, is separate).
+- **Header**: only the `⭐ n` stars badge, on the right. It (and the header)
+  is hidden until the server has given a number, and during a test (§7.5).
+  No switch between the children and no sound button (removed 2026-12-17,
+  brief `TEST-1-test-mode`); the timetables `/h` `/l` and the plan page keep
+  their own switch.
 - First and last items of a set should be easy (the parent/Claude curates this;
   the app just renders in array order — do not shuffle).
 - A visible but calm elapsed-time indicator (no countdown pressure), used to
@@ -433,8 +439,8 @@ an item is checked or scored; it only adds positive feedback on top.
 
 **Per-answer praise.** When an auto-checked or self-marked item is recorded
 correct, show a brief green check + one random short Lithuanian praise word
-(`Puiku!`, `Taip!`, `Šaunu!`, `Tiksliai!`) for ~800ms. No sound unless the
-header sound toggle is on (see **Sound** below).
+(`Puiku!`, `Taip!`, `Šaunu!`, `Tiksliai!`) for ~800ms. No sound (see
+**Sound** below).
 Stars per item: first-try correct → 2 ⭐, correct on any later retry → 1 ⭐
 (how many retries an item allows before giving up depends on its type —
 §7.3 for the five anti-guessing types, §13.4 for L's own types).
@@ -485,15 +491,9 @@ earned):
 | `be_klaidu` | 🎯 Be klaidų | any one set with 100% of its auto-checked items correct |
 | `savaites_ugnis` | 🔥 Savaitės ugnis | streak reaches 5 |
 
-**Sound.** Off by default; a small toggle in the header persists the
-preference to `localStorage`. When on: a softer single tick on each correct
-answer, and on set completion a short chime — two ascending notes
-(C5 → G5), ~400ms. Both are generated with the Web Audio API (no audio
-file, nothing bundled). Browsers only allow audio that starts from a user
-gesture, so one shared `AudioContext` is created/resumed on the child's own
-taps and keypresses (and turning the toggle on plays a confirming tick);
-the completion chime fires after the async save, which is why the context
-must already be running by then.
+**Sound.** None. The header sound toggle, the tick on a correct answer and
+the completion chime were removed on 2026-12-17 (brief `TEST-1-test-mode`);
+an old `nmpp:sound-on:{learner}` value in `localStorage` is ignored.
 
 **Celebrate link.** The end screen has a „🎵 Švęsk su Scoop“ button that
 opens a YouTube Music *search* URL in a new tab. It is a plain outbound
@@ -623,10 +623,9 @@ keys inside the existing `answers[]` jsonb, and so is `again` (above).
 
 ## 7.4 Treasure chest & avatar
 
-**Avatar.** H's emoji is 👽: it prefixes H's label in the header
-switcher (on both pages: `👽 H`, `💍 L`) and replaces the ⭐ above „Šiandien — atlikta!“ on
+**Avatar.** H's emoji is 👽: it replaces the ⭐ above „Šiandien — atlikta!“ on
 his end screen. L's emoji is 💍 (her own pick), used the same way on her
-switcher label and end screen. The `⭐ n` stars badge is the currency
+end screen (the timetables `/h` `/l` show them on their switch). The `⭐ n` stars badge is the currency
 and is unchanged for both.
 
 **Chest.** Both learners get one treasure chest after a completed set
@@ -641,7 +640,7 @@ rewarded set gives nothing.
   image) and three buttons „1“ „2“ „3“ (88×72px, keyboard reachable; focus
   starts on the title so a held Enter can't open one). Tapping one calls
   `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`),
-  the existing `playChime()` plays (still gated by the sound toggle), the title
+  the title
   becomes „Atidaryta!“ and the reward is shown, then „Toliau“ leads to the
   normal end screen with a „🎁 Skrynia: …“ line and the updated total. If the
   RPC fails the child can retry, or „Praleisti“ (the chest stays unopened
@@ -674,6 +673,9 @@ rewarded set gives nothing.
 
 For a set that is a test (§5.9), on both trainer pages; the screens are in
 `test-mode.js`. A set without `test_start` behaves exactly as before.
+During the test (start, tasks, the end question, „Laikas baigėsi“) the whole
+header is hidden, stars too; it comes back with the result and for any normal
+set.
 
 1. **Start**: the title (`prompt`), the text, „20 užduočių · 30 taškų · 60
    minučių“ (counted from the tasks, Lithuanian number forms) and „Pradėti
@@ -905,8 +907,7 @@ is not a security boundary, `scheduled_date` still is.
 sets, one item at a time, localStorage autosave, abandoned-session flush),
 scoped to `learner = 'l'`. Both `/` and `/l/uzduotys/` load the same
 `app.js`; the page sets `window.NMPP_LEARNER = "l"` before it loads
-(default `"h"` if unset, so `/` needs no change beyond the header
-switcher below).
+(default `"h"` if unset).
 
 UI differences from `/` (`body.learner-l` in styles.css):
 - Base font 22px; reading text (prompts, passages, word tiles) 26px.
@@ -917,9 +918,9 @@ UI differences from `/` (`body.learner-l` in styles.css):
   her reading silently, word by word (§13.4).
 - Praise flashes and end-screen stars/streak/badges/confetti: identical
   mechanism to H (§7.1), just scoped to her `progress` row.
-- A header switcher (same pattern as the `/h` ↔ `/l` timetable pages):
-  `H` / `L` links between `/` and `/l/uzduotys/`, current page marked
-  with `aria-current="page"`.
+- The header holds only the stars badge, as on `/` (§7). The switch
+  between `/` and `/l/uzduotys/` was removed on 2026-12-17 (brief
+  `TEST-1-test-mode`).
 
 ### 13.3 Text-to-speech
 
@@ -1069,7 +1070,7 @@ to the read_aloud item, 1× `word_gap` (the sentence from §5's own example).
 - [x] `/l/uzduotys/` renders today's L task set, one item at a time.
 - [x] `syllable_build`, `read_aloud`, `word_gap` implemented per §13.4.
 - [x] 🔊 buttons use `lt-LT` TTS, rate 0.8, hidden with no LT voice.
-- [x] Header switcher on `/` and `/l/uzduotys/`.
+- [x] Header switcher on `/` and `/l/uzduotys/` (removed 2026-12-17, brief `TEST-1-test-mode`: the header shows only the stars).
 - [x] Seed set applied for today; verified end-to-end.
 - [x] Lighthouse accessibility ≥ 95 on `/l/uzduotys/` (100/100, and `/` unaffected — also 100/100).
 

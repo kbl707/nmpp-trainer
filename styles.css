@@ -38,13 +38,17 @@ body {
   flex-direction: column;
 }
 
+/* Only the stars badge, on the right; hidden until the stars are known and
+   during a test (SPEC.md §7.5). */
 #app-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-bottom: 12px;
   font-size: 15px;
 }
+
+#app-header[hidden] { display: none; }
 
 #stars-badge {
   font-weight: 700;
@@ -52,20 +56,6 @@ body {
   background: var(--ok-bg);
   border-radius: 999px;
   padding: 4px 12px;
-}
-
-#sound-toggle {
-  font-family: inherit;
-  font-size: 17px;
-  line-height: 1;
-  padding: 6px 10px;
-  min-height: 36px;
-  min-width: 36px;
-  border-radius: 8px;
-  border: 2px solid var(--grid-line);
-  background: var(--paper);
-  color: var(--ink);
-  cursor: pointer;
 }
 
 #praise-toast {
@@ -803,28 +793,6 @@ a.btn {
   }
 }
 
-/* ---- Header learner switcher (SPEC.md §13.2, matches /h ↔ /l pages) ---- */
-
-#app-header .switch {
-  display: flex;
-  border: 1.5px solid var(--ink);
-  border-radius: 20px;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-#app-header .switch a {
-  padding: 5px 14px;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-#app-header .switch a[aria-current="page"] {
-  background: var(--ink);
-  color: var(--paper);
-}
-
 /* ---- 🔊 speak buttons (SPEC.md §13.3) ---------------------------------- */
 
 .speak-btn {
@@ -1029,7 +997,6 @@ body.learner-l .match-item,
 body.learner-l .syllable-tile,
 body.learner-l .pair-undo,
 body.learner-l .difficulty-btn,
-body.learner-l #sound-toggle,
 body.learner-l .speak-btn {
   min-height: 64px;
 }

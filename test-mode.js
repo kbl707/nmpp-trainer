@@ -45,7 +45,7 @@
     return item.prompt || "";
   }
 
-  // ctx: { screenEl, appEl, topbarEl, saveProgress(id, data), loadProgress(id),
+  // ctx: { screenEl, appEl, topbarEl, setHeaderInTest(on), saveProgress(id, data), loadProgress(id),
   //        clearProgress(id), buildPassagePanel(passage, opts),
   //        attachItemSvg(target, item), submit(answers, elapsedMs) }
   function create(ctx) {
@@ -162,6 +162,7 @@
         current: 0,
       };
       ctx.topbarEl.hidden = true;
+      ctx.setHeaderInTest(true);
       var saved = ctx.loadProgress(taskSet.id);
       if (saved && saved.test) {
         st.responses = saved.responses && typeof saved.responses === "object" ? saved.responses : {};
@@ -343,6 +344,7 @@
       persist();
       st = null;
       wide(false);
+      ctx.setHeaderInTest(false);
       ctx.submit(G.scoreTest(done.tasks, done.responses, done.ms), done.elapsedMs);
     }
 
