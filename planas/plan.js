@@ -1574,6 +1574,37 @@
     tc.appendChild(table);
     box.appendChild(tc);
 
+    // 2b. what is left of this week (none: the older function, no card)
+    var wl = C.weekLeft(ov, today);
+    if (wl) {
+      var lc = el("div", "ov-card ov-wl");
+      lc.appendChild(el("h3", null, wl.title));
+      if (wl.line) lc.appendChild(el("p", "ov-small", wl.line));
+      var rows = wl.lessons.map(function (x) { return { text: x.text, mins: x.minutesText, cls: null }; })
+        .concat(wl.handIns.map(function (x) { return { text: x.text, mins: x.minutesText, cls: x.late ? "late" : null }; }));
+      if (rows.length) {
+        var ul2 = el("ul", "ov-wlist");
+        rows.forEach(function (r) {
+          var li = el("li", r.cls);
+          li.appendChild(el("span", "ov-wtext", r.text));
+          li.appendChild(el("span", "ov-wmins", r.mins));
+          ul2.appendChild(li);
+        });
+        lc.appendChild(ul2);
+      }
+      if (wl.later.length) {
+        lc.appendChild(el("h4", "ov-wlater", wl.laterTitle));
+        var ul3 = el("ul", "ov-wlist quiet");
+        wl.later.forEach(function (x) {
+          var li = el("li");
+          li.appendChild(el("span", "ov-wtext", x.text));
+          ul3.appendChild(li);
+        });
+        lc.appendChild(ul3);
+      }
+      box.appendChild(lc);
+    }
+
     // 3. the coming days
     var dc = el("div", "ov-card");
     dc.appendChild(el("h3", null, "Artimiausios dienos"));

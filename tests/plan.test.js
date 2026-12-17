@@ -2369,3 +2369,83 @@ test("mockOverview: both children, made-up numbers; mock=empty has no outlook an
   assert.deepStrictEqual(plain(C.mockOverview("l", "2026-12-17", "1")).topics.slice(0, 3).map((t) => t.label),
     ["Daugyba iš 2, 3, 4, 5", "Atimtis išardant dešimtį", "Skaičių sekos"]);
 });
+
+// ---- what is left of this week (brief PROGRESS-3-week-left) ----
+
+test("weekLeft: no key, no card; an empty list, the done line", () => {
+  assert.strictEqual(C.weekLeft(null, "2026-12-17"), null);
+  assert.strictEqual(C.weekLeft({ today: {}, week: {} }, "2026-12-17"), null);
+  assert.strictEqual(C.weekLeft({ week_left: "x" }, "2026-12-17"), null);
+  const e = plain(C.weekLeft({ week_left: [] }, "2026-12-17"));
+  assert.strictEqual(e.title, "Liko iš šios savaitės");
+  assert.strictEqual(e.line, "Šios savaitės mokyklos darbai padaryti.");
+  assert.deepStrictEqual([e.lessons, e.handIns, e.later], [[], [], []]);
+});
+
+test("weekLeft: lessons one line per subject, hand-ins with their dates, later ones apart", () => {
+  const L = (subject, lesson_no, minutes) => ({ subject, lesson_no, title: "Pamoka", kind: "lesson", minutes, due: null, later: false });
+  const H = (subject, title, minutes, due, later) => ({ subject, lesson_no: null, title, kind: "hand_in", minutes, due, later: !!later });
+  const v = plain(C.weekLeft({ week_left: [
+    L("gamta", "12", 15), L("lietuviu", "48", 30), L("matematika", null, 15), L("lietuviu", "49-51", 60),
+    L("matematika", "52", 20), H("matematika", "Lapas", 20, "2026-12-18"), H("lietuviu", "Laiškas", 30, "2026-12-15"),
+    H("anglu", "Kortelės", 10, null), L("anglu", null, 15), H("pasaulis", "Projektas", 30, "2027-01-08", true), null,
+  ] }, "2026-12-17"));
+  // 15+30+15+60+20+20+30+10+15 = 215; the later one is not counted
+  assert.strictEqual(v.total, 215);
+  assert.strictEqual(v.title, "Liko iš šios savaitės: 3 val. 35 min");
+  assert.strictEqual(v.line, null);
+  assert.deepStrictEqual(v.lessons.map((x) => [x.text, x.minutesText]), [
+    ["Matematika 52", "35 min"], ["Lietuvių 48–51", "90 min"], ["Anglų", "15 min"], ["Gamta 12", "15 min"],
+  ]);
+  assert.deepStrictEqual(v.handIns.map((x) => [x.text, x.minutesText, x.late]), [
+    ["Matematika: Lapas, iki gruodžio 18 d.", "20 min", false],
+    ["Lietuvių: Laiškas, vėluoja, buvo iki gruodžio 15 d.", "30 min", true],
+    ["Anglų: Kortelės", "10 min", false],
+  ]);
+  assert.deepStrictEqual(v.later, [{ text: "Pasaulio pažinimas: Projektas, iki sausio 8 d." }]);
+  assert.strictEqual(v.laterTitle, "Galima ir vėliau");
+});
+
+test("weekLeft: only later ones left is the done line with the later list; due today is not late", () => {
+  const v = plain(C.weekLeft({ week_left: [
+    { subject: "anglu", lesson_no: null, title: "Projektas", kind: "hand_in", minutes: 30, due: "2027-01-08", later: true },
+  ] }, "2026-12-17"));
+  assert.strictEqual(v.title, "Liko iš šios savaitės");
+  assert.strictEqual(v.line, "Šios savaitės mokyklos darbai padaryti.");
+  assert.strictEqual(v.later.length, 1);
+  const t = plain(C.weekLeft({ week_left: [
+    { subject: "matematika", title: "Lapas", kind: "hand_in", minutes: null, due: "2026-12-17", later: false },
+    { subject: "matematika", title: "Senas", kind: "hand_in", minutes: 5, due: "bad", later: false },
+  ] }, "2026-12-17"));
+  assert.deepStrictEqual(t.handIns.map((x) => [x.text, x.minutesText, x.late]), [
+    ["Matematika: Lapas, iki gruodžio 17 d.", "0 min", false], ["Matematika: Senas", "5 min", false]]);
+  assert.strictEqual(t.title, "Liko iš šios savaitės: 5 min");
+});
+
+test("mockOverview: week_left made up, mock=empty an empty list", () => {
+  const h = plain(C.mockOverview("h", "2026-12-17"));
+  assert.ok(Array.isArray(h.week_left) && h.week_left.length > 0);
+  assert.ok(h.week_left.some((x) => x.later) && h.week_left.some((x) => x.kind === "hand_in" && !x.later));
+  const l = plain(C.mockOverview("l", "2026-12-17"));
+  assert.ok(l.week_left.length > 0);
+  assert.deepStrictEqual(plain(C.mockOverview("h", "2026-12-17", "empty")).week_left, []);
+  assert.strictEqual(plain(C.weekLeft(C.mockOverview("h", "2026-12-17"), "2026-12-17")).lessons[1].text, "Lietuvių 48–51");
+});
+
+test("wlTitle: week label, „Tema:“ and one trailing full stop dropped; nothing left keeps the title", () => {
+  assert.strictEqual(C.wlTitle("15 savaitė (gruodžio 14-20 d) Tema: Mano kambarys."), "Mano kambarys");
+  assert.strictEqual(C.wlTitle("15 savaitė ( gruodžio 14-20d.) Lapas su uždaviniais"), "Lapas su uždaviniais");
+  assert.strictEqual(C.wlTitle("15savaitė (gruodžio 14-20 d.) Tema: Žiemos žodžiai"), "Žiemos žodžiai");
+  assert.strictEqual(C.wlTitle("Tema: Kas yra vanduo?"), "Kas yra vanduo?");
+  assert.strictEqual(C.wlTitle("Piešinys!"), "Piešinys!");
+  assert.strictEqual(C.wlTitle("Laiškas.."), "Laiškas.");
+  assert.strictEqual(C.wlTitle("15 savaitė (gruodžio 14-20 d)"), "15 savaitė (gruodžio 14-20 d)");
+  assert.strictEqual(C.wlTitle("Tema:"), "Tema:");
+  assert.strictEqual(C.wlTitle(null), "");
+  const v = plain(C.weekLeft({ week_left: [
+    { subject: "lietuviu", title: "15 savaitė (gruodžio 14-20 d) Tema: Laiškas draugui.", kind: "hand_in", minutes: 20, due: "2026-12-18", later: false },
+    { subject: "anglu", title: "16savaitė (gruodžio 21-27 d.) Tema: Kortelės.", kind: "hand_in", minutes: 10, due: "2027-01-08", later: true },
+  ] }, "2026-12-17"));
+  assert.strictEqual(v.handIns[0].text, "Lietuvių: Laiškas draugui, iki gruodžio 18 d.");
+  assert.deepStrictEqual(v.later, [{ text: "Anglų: Kortelės, iki sausio 8 d." }]);
+});
