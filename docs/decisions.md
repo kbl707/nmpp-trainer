@@ -686,6 +686,12 @@ three makers.** The update went live without the explanations with voice.
   instructions until then. Trainer tasks are checked by a second Claude until
   then.
 
+**Amendment 2026-12-17 (operator, second) — half the study in the Christmas
+holidays.** From 2026-12-21 to 2027-01-03, the school's holidays, H has 45 and L
+30 minutes a study day; maths and Lithuanian take turns when both do not fit; 24,
+25 and 26 December and 1 January stay free. Briefs `DAY-3-light-days` (the
+builder) and `DAY-4-light-weeks-page` (the week goals on the parents' page).
+
 
 ## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
 
