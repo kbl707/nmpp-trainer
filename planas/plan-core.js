@@ -1715,7 +1715,17 @@
   var WL_RANK = { matematika: 0, lietuviu: 1, anglu: 2 };
 
   function wlName(code) { return OUTLOOK_NAMES[code] || subjectLabel(code) || "Kita"; }
-  function wlTitle(t) { return String(t == null ? "" : t).trim(); }
+  // A hand-in's title as shown: without a leading week label („15 savaitė
+  // (gruodžio 14-20 d)“, „15savaitė (…)“), then without a leading „Tema:“,
+  // and without one trailing full stop („?“ and „!“ stay). Nothing left: the
+  // title as it was.
+  function wlTitle(t) {
+    var raw = String(t == null ? "" : t).trim();
+    var s = raw.replace(/^\d+\s*savaitė\s*(\([^)]*\))?\s*[:.,\-–—]?\s*/i, "");
+    s = s.replace(/^tema\s*:\s*/i, "");
+    s = s.replace(/\.\s*$/, "").trim();
+    return s || raw;
+  }
 
   // The card „Liko iš šios savaitės“ from the answer's week_left: {title,
   // total, lessons [{text, minutesText}] (one line per subject), handIns
@@ -1751,7 +1761,7 @@
     });
     var later = items.filter(function (x) { return x.later === true; }).map(function (x) {
       var due = parseDate(x.due) ? x.due : null;
-      return { text: wlTitle(x.title) + (due ? ", iki " + shortDate(due) : "") };
+      return { text: wlName(String(x.subject == null ? "" : x.subject)) + ": " + wlTitle(x.title) + (due ? ", iki " + shortDate(due) : "") };
     });
     var empty = !now.length;
     return {
@@ -1889,7 +1899,7 @@
       { subject: "lietuviu", lesson_no: "49-51", title: "Pamoka", kind: "lesson", minutes: 25, due: null, later: false },
       { subject: "anglu", lesson_no: null, title: "Pamoka", kind: "lesson", minutes: 15, due: null, later: false },
       { subject: "gamta", lesson_no: "12", title: "Pamoka", kind: "lesson", minutes: 15, due: null, later: false },
-      { subject: "matematika", lesson_no: null, title: "Uždavinių lapas", kind: "hand_in", minutes: 20, due: shiftDate(mon, 4), later: false },
+      { subject: "matematika", lesson_no: null, title: "15 savaitė (gruodžio 14-20 d) Tema: Uždavinių lapas.", kind: "hand_in", minutes: 20, due: shiftDate(mon, 4), later: false },
       { subject: "lietuviu", lesson_no: null, title: "Laiškas draugui apie savo mėgstamiausią metų laiką ir tai, ką tada veiki", kind: "hand_in", minutes: 30, due: mon, later: false },
       { subject: "anglu", lesson_no: null, title: "Žodžių kortelės", kind: "hand_in", minutes: 10, due: null, later: false },
       { subject: "pasaulis", lesson_no: null, title: "Projektas apie savo miestą", kind: "hand_in", minutes: 30, due: shiftDate(mon, 24), later: true },
@@ -1949,6 +1959,6 @@
     hoursText: hoursText, barPct: barPct, weekCard: weekCard, topicState: topicState, subjectRows: subjectRows,
     dayShort: dayShort, lessonNumbers: lessonNumbers, dayLines: dayLines, outlookDays: outlookDays,
     testsView: testsView, overviewOutcome: overviewOutcome, overviewView: overviewView, mockOverview: mockOverview,
-    weekLeft: weekLeft, WL_TITLE: WL_TITLE, WL_DONE: WL_DONE, WL_LATER: WL_LATER,
+    weekLeft: weekLeft, wlTitle: wlTitle, WL_TITLE: WL_TITLE, WL_DONE: WL_DONE, WL_LATER: WL_LATER,
   };
 })(typeof window !== "undefined" ? window : this);

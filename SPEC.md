@@ -1707,8 +1707,12 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        false, „Matematika: <title>, iki gruodžio 18 d.“ (no date: no „iki“;
        a `due` before today: „vėluoja, buvo iki …“), its minutes on the
        right, a long title wrapping on the left; then, quieter, under „Galima
-       ir vėliau“, the hand-ins with `later` true, „<title>, iki sausio 8
-       d.“, no minutes, not in the total. With no element of `later` false:
+       ir vėliau“, the hand-ins with `later` true, „Anglų: <title>, iki
+       sausio 8 d.“, no minutes, not in the total. A hand-in's title is
+       cleaned in both lists (`PlanCore.wlTitle`): a leading week label („15
+       savaitė (gruodžio 14-20 d)“, „15savaitė (…)“), then a leading
+       „Tema:“, and one trailing full stop are dropped („?“ and „!“ stay);
+       nothing left: the title as it was. With no element of `later` false:
        the title „Liko iš šios savaitės“ and „Šios savaitės mokyklos darbai
        padaryti.“ (and the later ones, if any). An answer without
        `week_left` (the older function): no card. `?mock=` has made-up

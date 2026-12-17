@@ -2402,7 +2402,7 @@ test("weekLeft: lessons one line per subject, hand-ins with their dates, later o
     ["Lietuvių: Laiškas, vėluoja, buvo iki gruodžio 15 d.", "30 min", true],
     ["Anglų: Kortelės", "10 min", false],
   ]);
-  assert.deepStrictEqual(v.later, [{ text: "Projektas, iki sausio 8 d." }]);
+  assert.deepStrictEqual(v.later, [{ text: "Pasaulio pažinimas: Projektas, iki sausio 8 d." }]);
   assert.strictEqual(v.laterTitle, "Galima ir vėliau");
 });
 
@@ -2430,4 +2430,22 @@ test("mockOverview: week_left made up, mock=empty an empty list", () => {
   assert.ok(l.week_left.length > 0);
   assert.deepStrictEqual(plain(C.mockOverview("h", "2026-12-17", "empty")).week_left, []);
   assert.strictEqual(plain(C.weekLeft(C.mockOverview("h", "2026-12-17"), "2026-12-17")).lessons[1].text, "Lietuvių 48–51");
+});
+
+test("wlTitle: week label, „Tema:“ and one trailing full stop dropped; nothing left keeps the title", () => {
+  assert.strictEqual(C.wlTitle("15 savaitė (gruodžio 14-20 d) Tema: Mano kambarys."), "Mano kambarys");
+  assert.strictEqual(C.wlTitle("15 savaitė ( gruodžio 14-20d.) Lapas su uždaviniais"), "Lapas su uždaviniais");
+  assert.strictEqual(C.wlTitle("15savaitė (gruodžio 14-20 d.) Tema: Žiemos žodžiai"), "Žiemos žodžiai");
+  assert.strictEqual(C.wlTitle("Tema: Kas yra vanduo?"), "Kas yra vanduo?");
+  assert.strictEqual(C.wlTitle("Piešinys!"), "Piešinys!");
+  assert.strictEqual(C.wlTitle("Laiškas.."), "Laiškas.");
+  assert.strictEqual(C.wlTitle("15 savaitė (gruodžio 14-20 d)"), "15 savaitė (gruodžio 14-20 d)");
+  assert.strictEqual(C.wlTitle("Tema:"), "Tema:");
+  assert.strictEqual(C.wlTitle(null), "");
+  const v = plain(C.weekLeft({ week_left: [
+    { subject: "lietuviu", title: "15 savaitė (gruodžio 14-20 d) Tema: Laiškas draugui.", kind: "hand_in", minutes: 20, due: "2026-12-18", later: false },
+    { subject: "anglu", title: "16savaitė (gruodžio 21-27 d.) Tema: Kortelės.", kind: "hand_in", minutes: 10, due: "2027-01-08", later: true },
+  ] }, "2026-12-17"));
+  assert.strictEqual(v.handIns[0].text, "Lietuvių: Laiškas draugui, iki gruodžio 18 d.");
+  assert.deepStrictEqual(v.later, [{ text: "Anglų: Kortelės, iki sausio 8 d." }]);
 });
