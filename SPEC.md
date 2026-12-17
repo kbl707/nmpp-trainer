@@ -1269,7 +1269,8 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-06-plan-4-uploads.sql`, then `2026-12-09-plan-5-give-back.sql`, then
 `2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
 `2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`, then
-`2026-12-15-plan-10-old-bonus.sql`, then `2026-12-17-plan-11-overview.sql`.
+`2026-12-15-plan-10-old-bonus.sql`, then `2026-12-17-plan-11-overview.sql`,
+then `2026-12-17-plan-12-week-left.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1285,7 +1286,7 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 | `plan_media_set(p_token, p_media, p_off) → jsonb` | yes | „Išjungti“ / „Įjungti“ in the parents' view (brief `VOICE-4-switch-off`): the device token only, no parent code (it moves no stars). Sets the recording's `off` to `p_off`; `heard_at` is not touched. `{"ok":true,"off":…}`, `{"error":"none"}` for an unknown id or a null `p_off`, or `{"error":"auth"}`. |
 | `plan_media_heard(p_token, p_media) → jsonb` | yes | The recording was played to its end: `heard_at = now()` only while it is null. `{"ok":true,"heard_at":…}`, `{"error":"none"}` for an unknown id, or `{"error":"auth"}`. |
 | `plan_overview(p_token, p_learner, p_day, p_offset int default 0) → jsonb` | yes | The parents' overview (brief `PROGRESS-1-overview`). `{"error":"auth"}` for a bad or revoked token, else `plan_overview_build`'s answer. |
-| `plan_overview_build(p_learner, p_day, p_offset) → jsonb` | **no** (service role) | `p_offset`: the device's minutes east of UTC, held to ±840; it turns `done_at` and `submitted_at` into the device's date. `{learner, day, today{done, total, left}, week{from, to, subjects{matematika, lietuviu, anglu, kiti}}, school{<subject>:{done, total}}, topics[{subject, slug, label, n, right, days}], outlook{updated_at, days} \| null}`. A step's minutes: its lesson's `minutes` shared out over its steps by weight (`read`, `video` 5; `hand_in` 30 in a `test`, else 20; any other 10), rounded once at the end of each sum, null minutes 0. `today`: the lane-`today` lessons of `p_day`: their minutes (`total`), the minutes of their steps not `open` (`done`), how many have an open step (`left`). `week`: minutes of steps whose `done_at` falls Monday–Sunday of `p_day`, every lane. `school`: lessons with source `classroom` or `eduka`; done = no open step; still to do = an open step and `day` ≥ the newest day with a `later` lesson (or `p_day` when none has); an open row of an older day is a leftover and counts nowhere; `total` = done + still to do. `topics`: every row of `plan_topics` in `sort` order, with the scored answers (`correct` a boolean) of finished results (`interrupted = false`) of the 30 days up to `p_day` whose item has that `topic` (§5); `right` = correct at `attempts` 1 (missing = 1); a set done twice counts its first finished result; the similar task (`again`) is not counted; `days` = distinct dates. Subjects other than the three leading ones are `kiti`. |
+| `plan_overview_build(p_learner, p_day, p_offset) → jsonb` | **no** (service role) | `p_offset`: the device's minutes east of UTC, held to ±840; it turns `done_at` and `submitted_at` into the device's date. `{learner, day, today{done, total, left}, week{from, to, subjects{matematika, lietuviu, anglu, kiti}}, school{<subject>:{done, total}}, topics[{subject, slug, label, n, right, days}], outlook{updated_at, days} \| null, week_left[{subject, lesson_no, title, kind, minutes, due, later}]}`. A step's minutes: its lesson's `minutes` shared out over its steps by weight (`read`, `video` 5; `hand_in` 30 in a `test`, else 20; any other 10), rounded once at the end of each sum, null minutes 0. `today`: the lane-`today` lessons of `p_day`: their minutes (`total`), the minutes of their steps not `open` (`done`), how many have an open step (`left`). `week`: minutes of steps whose `done_at` falls Monday–Sunday of `p_day`, every lane. `school`: lessons with source `classroom` or `eduka`; done = no open step; still to do = an open step and `day` ≥ the newest day with a `later` lesson (or `p_day` when none has); an open row of an older day is a leftover and counts nowhere; `total` = done + still to do. `topics`: every row of `plan_topics` in `sort` order, with the scored answers (`correct` a boolean) of finished results (`interrupted = false`) of the 30 days up to `p_day` whose item has that `topic` (§5); `right` = correct at `attempts` 1 (missing = 1); a set done twice counts its first finished result; the similar task (`again`) is not counted; `days` = distinct dates. Subjects other than the three leading ones are `kiti`. `week_left` (brief `PROGRESS-3-week-left`, `2026-12-17-plan-12-week-left.sql`): one element per lesson with source `classroom` or `eduka`, `day` ≥ the cut (as in `school`), at least one open step, that belongs to the week of `p_day` (Monday–Sunday): `post:<id>` → `school_classroom_posts` `week_start`, else the Monday of `posted_on` (`kind` `lesson`); `eduka:<id>` → `school_topics` (source `eduka`) `first_seen` (`lesson`); `assign:<id>` → `school_classroom`: a `due_on` in the week, or no `due_on` / a later one with `coalesce(posted_on, first_seen)` in the week, never a `due_on` before the week (`hand_in`); always the same learner, at most one source row per card. `subject` is the lesson's own code (not folded into `kiti`); `minutes` the rounded sum of its open steps' minutes (a half-done lesson shows what is left); `due` a hand-in's `due_on`, else null; `later` = `due` after the week's Sunday. Order: `later` last; maths, Lithuanian, English, the others by code; the lesson number's first digits as a number; the title. |
 | `plan_step_done_at()` (trigger `plan_step_done_at` on `plan_steps`, before insert or update) | no | Keeps `done_at` (14.2). |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
 | `plan_trainer_done()` (trigger `plan_trainer_done` on `results`, after insert, for each row) | no | A finished trainer set marks its plan stop done at once (brief `UNIFY-1-trainer-link`). Acts only on a row with `interrupted = false`. Reads the learner from `task_sets` by the row's `task_set_id` (never the row's own `learner`, which the client writes), then that learner's card in `plan_lessons` with `kind = 'trainer'` and `ext_key = 'trainer:' \|\| <set id>`, and on it the steps of kind `trainer` that are `open` or `ticked`: those become `auto_done` (`ticked_at` and every other column stay; `approved` and `auto_done` steps are not touched), and when any changed the card's day is synced (`plan_day_sync`), so the day's ten come with it. No card or no such step: nothing happens. It never fails the insert: everything runs in a block that catches any error and raises only a warning, and the row is returned unchanged. Execute is revoked from `public`, `anon` and `authenticated`. |
@@ -1695,7 +1696,28 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        „✖ Dar nemoka · 43 %“, „? Per mažai užduočių“ (fewer than 10). Sign
        and word always; text contrast at least 4.5:1. The chip stays on the
        right; a long label wraps on the left.
-    4. „Artimiausios dienos“ (`PlanCore.outlookDays`, `dayLines`,
+    4. „Liko iš šios savaitės“ (`PlanCore.weekLeft`, brief
+       `PROGRESS-3-week-left`), from `week_left`: the title „Liko iš šios
+       savaitės: 3 val. 20 min“ (`hoursText` of the minutes of the elements
+       with `later` false); a line per subject for the lessons, the name and
+       its lesson numbers joined by `lessonNumbers` („Lietuvių 48–51“, only
+       the name without a number), its minutes on the right („90 min“), the
+       cards of one subject always one line, in the order maths, Lithuanian,
+       English, the others by code; then a line per hand-in with `later`
+       false, „Matematika: <title>, iki gruodžio 18 d.“ (no date: no „iki“;
+       a `due` before today: „vėluoja, buvo iki …“), its minutes on the
+       right, a long title wrapping on the left; then, quieter, under „Galima
+       ir vėliau“, the hand-ins with `later` true, „Anglų: <title>, iki
+       sausio 8 d.“, no minutes, not in the total. A hand-in's title is
+       cleaned in both lists (`PlanCore.wlTitle`): a leading week label („15
+       savaitė (gruodžio 14-20 d)“, „15savaitė (…)“), then a leading
+       „Tema:“, and one trailing full stop are dropped („?“ and „!“ stay);
+       nothing left: the title as it was. With no element of `later` false:
+       the title „Liko iš šios savaitės“ and „Šios savaitės mokyklos darbai
+       padaryti.“ (and the later ones, if any). An answer without
+       `week_left` (the older function): no card. `?mock=` has made-up
+       elements, `mock=empty` an empty list.
+    5. „Artimiausios dienos“ (`PlanCore.outlookDays`, `dayLines`,
        `lessonNumbers`): the next five days of `outlook` after the viewed day,
        „Ketv. 17“, a line per subject with its lesson numbers (numbers and
        ranges such as „58–59“ or „58-59“ are read as numbers and merged: „81“,
@@ -1708,7 +1730,7 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        `rest`; a `rest` day without lines says „Laisva diena“. Five columns
        from 720 px, one below. Without
        an outlook: „Artimiausių dienų planas atsiras po kito atnaujinimo.“
-    5. H only, „Iki testų“ (`PlanCore.testsView`, dates in
+    6. H only, „Iki testų“ (`PlanCore.testsView`, dates in
        `PlanCore.TEST_DATES`: practice tests 2026-12-22/23, 2027-01-27,
        2027-02-10, 2027-02-22; tests 2027-03-01 and 2027-03-03): one thin
        grey line from today to 1 March, a small dot per practice test placed
@@ -1717,7 +1739,7 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        žingsnis: pirmas bandomasis testas, gruodžio 22–23 d.“ (then the next
        one, then the tests). No countdown, no strong colour; hidden after
        the last test.
-    6. a small note: „Laikas apytikslis, skaičiuojamas pagal užduotis.
+    7. a small note: „Laikas apytikslis, skaičiuojamas pagal užduotis.
        „Moka“: bent 85 % teisingai iš pirmo karto per 30 dienų, bent 10
        užduočių, bent dvi dienos.“
 - **`#setup`**: „Kodų nustatymas“ in place of the plan: the one-time setup

@@ -778,6 +778,15 @@ body.p-wide { --col: 1000px; }
 .ov-tname { flex: 1 1 auto; min-width: 0; }
 .ov-tlist .ov-chip { flex: none; }
 
+/* what is left of this week: text on the left (wraps), minutes on the right */
+.ov-wlist li { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 6px 0; font-size: 16px; }
+.ov-wlist li + li { border-top: 1px solid var(--faint); }
+.ov-wtext { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ov-wmins { flex: none; color: var(--muted); white-space: nowrap; }
+.ov-wlist li.late .ov-wtext { color: var(--wait); }
+.ov-wlater { margin: 12px 0 2px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.ov-wlist.quiet li { font-size: 15px; color: var(--muted); }
+
 .ov-days { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .ov-day { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
 .ov-day b { font-size: 16px; }
