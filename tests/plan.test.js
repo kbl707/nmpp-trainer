@@ -2640,3 +2640,13 @@ test("mockTests: two made-up tests for H, newest first; L and mock=empty none", 
   assert.deepStrictEqual(plain(C.mockTests("l", "2099-01-10", "1")), { tests: [] });
   assert.deepStrictEqual(plain(C.mockTests("h", "2099-01-10", "empty")), { tests: [] });
 });
+
+test("testTasks: data.text that only repeats the prompt is dropped; a different one is kept", () => {
+  const items = [
+    { id: "a", type: "number_input", prompt: "Kiek yra  7 · 8?", data: { text: " Kiek yra 7 · 8? " }, answer: { value: 56 } },
+    { id: "b", type: "number_input", prompt: "Kiek liko?", data: { text: "Buvo 10 obuolių, 3 suvalgė." }, answer: { value: 7 } },
+  ];
+  const t = plain(C.testTasks({ items, answers: [] }));
+  assert.strictEqual(t[0].text, "");
+  assert.strictEqual(t[1].text, "Buvo 10 obuolių, 3 suvalgė.");
+});

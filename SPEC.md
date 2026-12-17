@@ -1762,7 +1762,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        „Užduotys“, every scored task in order (`PlanCore.testTasks`): its
        number, the prompt's beginning (`promptShort`), ✓, ✗ or
        „neatsakyta“, „1 iš 2 tšk.“, the seconds. A press on a task (a
-       button too) shows the whole prompt, the picture through `svg.js` as
+       button too) shows the whole prompt (and `data.text` under it unless
+       it only repeats the prompt, spaces collapsed), the picture through `svg.js` as
        the trainer draws it (`../svg.js` is loaded by the page), „Atsakė“
        and „Teisingai“ as text (`PlanCore.answerText`: a number, the chosen
        option, „2340 < 2430“, „6 · 4 – 24; …“) and the steps under

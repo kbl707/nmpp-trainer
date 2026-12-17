@@ -2035,6 +2035,14 @@
     return s.slice();
   }
 
+  // data.text beside the prompt: "" when it only repeats the prompt (the same
+  // words, spaces collapsed), else the text.
+  function squash(v) { return str(v).replace(/\s+/g, " ").trim(); }
+  function extraText(prompt, text) {
+    if (typeof text !== "string" || !squash(text)) return "";
+    return squash(text) === squash(prompt) ? "" : text;
+  }
+
   // One task of a test, in order: {no, id, type, prompt, text, short, mark
   // (right | wrong | empty), sign, markText, got, max, pointsText, seconds,
   // given, right, steps, svg, svgAlt, topic}.
@@ -2058,7 +2066,7 @@
       var given = empty ? "" : answerText(it, a.answer);
       out.push({
         no: out.length + 1, id: str(it.id), type: str(it.type),
-        prompt: str(it.prompt), text: typeof d.text === "string" ? d.text : "",
+        prompt: str(it.prompt), text: extraText(it.prompt, d.text),
         short: promptShort(it.prompt),
         mark: mark,
         sign: mark === "right" ? "✓" : mark === "wrong" ? "✗" : "",
@@ -2173,7 +2181,7 @@
       ["choice", "Kuri trupmena didžiausia?", 1, "trupmenos", { index: 2 }, null, { options: ["1/4", "1/3", "1/2"] }],
       ["number_input", "Kiek minučių yra 2 valandose ir 15 minučių?", 2, "laikas", { value: 135 }, { value: 125 }],
       ["number_input", "Lentelėje parodyta, kiek knygų perskaitė klasė: pirmadienį 12, antradienį 9. Kiek iš viso?", 1, "diagramos", { value: 21 }, { value: 21 }],
-      ["number_input", "Apskaičiuok: 3 600 : 9", 2, "rastu", { value: 400 }, { value: 400 }],
+      ["number_input", "Apskaičiuok: 3 600 : 9", 2, "rastu", { value: 400 }, { value: 400 }, { text: "Apskaičiuok:  3 600 : 9 " }],
     ];
     var L = [
       ["choice", "Kur vyko pasakojimo veiksmas?", 1, "tekstas", { index: 0 }, { index: 0 }, { options: ["Prie ežero", "Mieste", "Kalnuose"] }],
