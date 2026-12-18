@@ -140,7 +140,7 @@ A `check` job runs before every deploy and on every pull request (PRs never
 deploy). Run the same checks locally; no npm install needed, Node 20+:
 
 ```
-for f in app.js games.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
+for f in app.js games.js test-mode.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
 python3 -m py_compile scripts/stamp-version.py
 node --test tests/*.test.js
 ```
@@ -197,7 +197,7 @@ either school subject.
 ### Rewards (SPEC.md §7.1)
 
 Light gamification on top of the existing scoring, all opt-out-proof by
-design (no sound by default, motion respects `prefers-reduced-motion`,
+design (no sound, motion respects `prefers-reduced-motion`,
 wrong answers never show a star count). Lifetime state lives in a
 single-row `progress` table, writable only through the
 `record_progress(set_id uuid)` RPC — it recomputes everything (clamped stars,
@@ -216,7 +216,7 @@ day earns 2× stars). The three rewards are rolled by `record_progress` at
 completion — seeded by the result id and stored in `results.chest_reward` — so
 a refresh can't re-roll; `open_chest(set_id, pick)` records the pick and
 applies the reward, and `anon` has no INSERT grant on the reward columns.
-Both switcher labels are emoji + letter: 👽 H and 💍 L (H's end-screen emoji is 👽, L's 💍, her own pick).
+H's end-screen emoji is 👽, L's 💍 (her own pick). The trainer's header shows only the `⭐ {n}` badge: no switch between the children and no sound button (the timetables keep their switch).
 
 ### Tap-to-advance reading (SPEC.md §13.4)
 

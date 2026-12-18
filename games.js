@@ -1,7 +1,10 @@
 // Pure logic for the eye/letter training item types (SPEC.md §5.4–§5.8):
 // path geometry, the red-moment scheduler and the scorers; and the rules of
 // the retry flow after a mistake (§7.3: steps, the similar task, where a set
-// resumes). No DOM, no session state — so it can be unit-tested on its own.
+// resumes); right or wrong for the scored types (shared by the normal items
+// and the test mode), and the test mode's rules (§5.9, §7.5: counting,
+// scoring, time left, the row). No DOM, no session state — so it can be
+// unit-tested on its own.
 // app.js holds the renderers.
 //
 //   NMPPGames.buildPath(name)            -> sampled path {pts, cum, total, d, closed, W, H}
@@ -422,6 +425,256 @@
     return { answer: answer, correct: !!correct, attempts: attempts, seconds: seconds };
   }
 
+  // ---- right or wrong (shared by the normal items and the test mode) ------
+  // The answer shapes the renderers record: {value} for quick_math and
+  // number_input (a typed text that Number() cannot read stays text, and is
+  // never right), {index} for choice, {sign} for compare, {pairs} for match.
+  function checkAnswer(item, answer) {
+    if (!isPlainObject(item) || !isPlainObject(item.answer) || !isPlainObject(answer)) return false;
+    var want = item.answer;
+    switch (item.type) {
+      case "quick_math":
+      case "number_input":
+        return typeof answer.value === "number" && !isNaN(answer.value) && answer.value === want.value;
+      case "choice":
+        return answer.index === want.index;
+      case "compare":
+        return answer.sign === want.sign;
+      case "match": {
+        var wanted = Array.isArray(want.pairs) ? want.pairs : [];
+        var got = Array.isArray(answer.pairs) ? answer.pairs : [];
+        var key = function (p) { return Array.isArray(p) ? p[0] + ":" + p[1] : ""; };
+        var wantSet = {};
+        var gotSet = {};
+        var nWant = 0;
+        var nGot = 0;
+        wanted.forEach(function (p) { if (!wantSet[key(p)]) { wantSet[key(p)] = true; nWant++; } });
+        got.forEach(function (p) { if (!gotSet[key(p)]) { gotSet[key(p)] = true; nGot++; } });
+        if (nWant !== nGot) return false;
+        for (var k in wantSet) if (!gotSet[k]) return false;
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  // A typed number as the renderers record it: empty -> null, else {value}
+  // with what Number() makes of it (text it cannot read stays text).
+  function numberAnswer(raw) {
+    var t = String(raw === undefined || raw === null ? "" : raw).trim();
+    if (t === "") return null;
+    var v = Number(t);
+    return { value: isNaN(v) ? t : v };
+  }
+
+  // ---- test mode (SPEC.md §5.9, §7.5) -----------------------------------
+  // A set is a test when its first item is `test_start`. One task a screen,
+  // free movement, no right or wrong until the end; then points.
+
+  var TEST_TYPES = ["number_input", "choice", "compare", "match"];
+  var TEST_MINUTES = 60;
+
+  function isTest(items) {
+    return Array.isArray(items) && items.length > 0 && isPlainObject(items[0]) && items[0].type === "test_start";
+  }
+
+  // The start item: title, the few lines, minutes (a whole number 1..600,
+  // anything else 60).
+  function testStart(items) {
+    var it = isTest(items) ? items[0] : {};
+    var d = isPlainObject(it.data) ? it.data : {};
+    var m = d.minutes;
+    return {
+      title: typeof it.prompt === "string" ? it.prompt : "",
+      text: typeof d.text === "string" ? d.text : "",
+      minutes: isInt(m) && m >= 1 && m <= 600 ? m : TEST_MINUTES,
+    };
+  }
+
+  function itemPoints(item) {
+    return isPlainObject(item) && item.points === 2 ? 2 : 1;
+  }
+
+  // The test's tasks in order. `passage` items are no screen of their own;
+  // any other type, or a task whose data/answer does not fit its type, is
+  // left out (its id in `leftOut`, the caller warns).
+  function testTasks(items) {
+    var tasks = [];
+    var leftOut = [];
+    if (!isTest(items)) return { tasks: tasks, leftOut: leftOut };
+    for (var i = 1; i < items.length; i++) {
+      var it = items[i];
+      if (isPlainObject(it) && it.type === "passage") continue;
+      if (isPlainObject(it) && TEST_TYPES.indexOf(it.type) !== -1 && taskShapeOk(it.type, it.data, it.answer)) {
+        tasks.push(it);
+      } else {
+        leftOut.push(isPlainObject(it) && it.id !== undefined ? String(it.id) : "#" + i);
+      }
+    }
+    return { tasks: tasks, leftOut: leftOut };
+  }
+
+  // The passage an item refers to, anywhere in the set.
+  function findPassageIn(items, ref) {
+    if (!Array.isArray(items) || ref === undefined || ref === null) return null;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (isPlainObject(it) && it.type === "passage" && it.id === ref && isPlainObject(it.data)) return it;
+    }
+    return null;
+  }
+
+  // Lithuanian noun after a number: 1, 21, 31… -> one; 2–9, 22–29… -> few;
+  // 0, 10–20, 30… -> many.
+  function ltForm(n, one, few, many) {
+    var t = Math.abs(n) % 100;
+    var u = Math.abs(n) % 10;
+    if (t >= 11 && t <= 19) return many;
+    if (u === 1) return one;
+    if (u === 0) return many;
+    return few;
+  }
+
+  function nUzduotys(n) { return n + " " + ltForm(n, "užduotis", "užduotys", "užduočių"); }
+  function nTaskai(n) { return n + " " + ltForm(n, "taškas", "taškai", "taškų"); }
+
+  function maxPoints(tasks) {
+    return tasks.reduce(function (s, t) { return s + itemPoints(t); }, 0);
+  }
+
+  // „20 užduočių · 30 taškų · 60 minučių“
+  function testSummary(tasks, minutes) {
+    return nUzduotys(tasks.length) + " · " + nTaskai(maxPoints(tasks)) + " · " +
+      minutes + " " + ltForm(minutes, "minutė", "minutės", "minučių");
+  }
+
+  // „3 užduotis · 2 taškai“ (task number three, worth two points)
+  function taskLabel(n, points) {
+    return n + " užduotis · " + nTaskai(points);
+  }
+
+  // Before the end: how many tasks have no answer.
+  function emptyLine(nEmpty) {
+    if (nEmpty <= 0) return "Atsakei į visas užduotis.";
+    return "Dar " + nUzduotys(nEmpty) + " be atsakymo";
+  }
+
+  // „21 iš 30 taškų“ (genitive after „iš“: 1, 21 -> taško)
+  function pointsLine(got, max) {
+    return got + " iš " + max + " " + ltForm(max, "taško", "taškų", "taškų");
+  }
+
+  // Time left in whole minutes, rounded up: „Liko 43 min“; the last five
+  // minutes are marked; `over` at zero.
+  function timeLeft(minutes, elapsedMs) {
+    var left = minutes * 60000 - Math.max(0, elapsedMs || 0);
+    var m = Math.max(0, Math.ceil(left / 60000));
+    return { minutes: m, last5: left <= 5 * 60000, over: left <= 0, text: "Liko " + m + " min" };
+  }
+
+  // Only time with the page open counts: one clock tick adds the real time
+  // since the last one, but never more than a minute (a sleeping device).
+  function addElapsed(ms, deltaMs) {
+    var d = typeof deltaMs === "number" && isFinite(deltaMs) ? deltaMs : 0;
+    return (ms || 0) + Math.min(60000, Math.max(0, d));
+  }
+
+  // Is there an answer to score? A match counts only with every pair made.
+  function isAnswered(item, answer) {
+    if (!isPlainObject(item) || !isPlainObject(answer)) return false;
+    switch (item.type) {
+      case "quick_math":
+      case "number_input":
+        return isTextOrNumber(answer.value);
+      case "choice":
+        return isInt(answer.index) && Array.isArray(item.data && item.data.options) &&
+          answer.index >= 0 && answer.index < item.data.options.length;
+      case "compare":
+        return answer.sign === "<" || answer.sign === ">" || answer.sign === "=";
+      case "match":
+        return Array.isArray(answer.pairs) && isPlainObject(item.data) && Array.isArray(item.data.left) &&
+          answer.pairs.length === item.data.left.length;
+      default:
+        return false;
+    }
+  }
+
+  // The saved answers: one per task, in the items' order. Empty -> answer
+  // null, correct false, skipped. Points = the task's points when right.
+  function scoreTest(tasks, responses, msById) {
+    responses = isPlainObject(responses) ? responses : {};
+    msById = isPlainObject(msById) ? msById : {};
+    return tasks.map(function (t) {
+      var r = responses[t.id];
+      var answered = isAnswered(t, r);
+      var correct = answered && checkAnswer(t, r);
+      var max = itemPoints(t);
+      var points = correct ? max : 0;
+      var entry = {
+        item_id: t.id,
+        answer: answered ? r : null,
+        correct: correct,
+        seconds: Math.round((Number(msById[t.id]) || 0) / 1000),
+        attempts: 1,
+        points: points,
+        max_points: max,
+        stars: points,
+      };
+      if (!answered) entry.skipped = true;
+      return entry;
+    });
+  }
+
+  // The row of numbers above the task.
+  function testRow(tasks, responses, current) {
+    responses = isPlainObject(responses) ? responses : {};
+    return tasks.map(function (t, i) {
+      return { n: i + 1, current: i === current, answered: isAnswered(t, responses[t.id]) };
+    });
+  }
+
+  function countEmpty(tasks, responses) {
+    return testRow(tasks, responses, -1).filter(function (r) { return !r.answered; }).length;
+  }
+
+  // Sum of the saved answers' points.
+  function testPoints(answers) {
+    var got = 0;
+    var max = 0;
+    (Array.isArray(answers) ? answers : []).forEach(function (a) {
+      if (!isPlainObject(a)) return;
+      got += Number(a.points) || 0;
+      max += Number(a.max_points) || 0;
+    });
+    return { got: got, max: max };
+  }
+
+  // An answer as plain text for the solutions („Tavo atsakymas“), or null.
+  function answerText(item, answer) {
+    if (!isPlainObject(item) || !isPlainObject(answer)) return null;
+    var d = isPlainObject(item.data) ? item.data : {};
+    switch (item.type) {
+      case "quick_math":
+      case "number_input":
+        return isTextOrNumber(answer.value) ? String(answer.value) : null;
+      case "choice":
+        return Array.isArray(d.options) && isInt(answer.index) && d.options[answer.index] !== undefined
+          ? String(d.options[answer.index]) : null;
+      case "compare":
+        return typeof answer.sign === "string" ? d.left + " " + answer.sign + " " + d.right : null;
+      case "match": {
+        if (!Array.isArray(answer.pairs) || !Array.isArray(d.left) || !Array.isArray(d.right)) return null;
+        var parts = answer.pairs
+          .filter(function (p) { return Array.isArray(p) && d.left[p[0]] !== undefined && d.right[p[1]] !== undefined; })
+          .map(function (p) { return d.left[p[0]] + " — " + d.right[p[1]]; });
+        return parts.length ? parts.join(", ") : null;
+      }
+      default:
+        return null;
+    }
+  }
+
   global.NMPPGames = {
     isScoredType: isScoredType,
     validSteps: validSteps,
@@ -433,6 +686,26 @@
     retryLine: retryLine,
     resumePoint: resumePoint,
     againRecord: againRecord,
+    checkAnswer: checkAnswer,
+    numberAnswer: numberAnswer,
+    isTest: isTest,
+    testStart: testStart,
+    itemPoints: itemPoints,
+    testTasks: testTasks,
+    findPassageIn: findPassageIn,
+    ltForm: ltForm,
+    testSummary: testSummary,
+    taskLabel: taskLabel,
+    emptyLine: emptyLine,
+    pointsLine: pointsLine,
+    timeLeft: timeLeft,
+    addElapsed: addElapsed,
+    isAnswered: isAnswered,
+    scoreTest: scoreTest,
+    testRow: testRow,
+    countEmpty: countEmpty,
+    testPoints: testPoints,
+    answerText: answerText,
     flushAbandoned: flushAbandoned,
     flushPending: flushPending,
     remainingSets: remainingSets,

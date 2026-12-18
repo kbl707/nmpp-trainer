@@ -293,3 +293,206 @@ test("a whole item: the similar task adds no answer, no stars, no count", () => 
   assert.strictEqual(answers.reduce((s, a) => s + (a.stars || 0), 0), 0); // stars
   assert.deepStrictEqual(plain(G.resumePoint([item], answers, 0)), { index: 1, stage: "item" });
 });
+
+// ---- right or wrong, shared by the normal items and the test mode ---------
+
+test("checkAnswer: the same rules as the normal items", () => {
+  const num = { type: "number_input", data: {}, answer: { value: 21 } };
+  assert.strictEqual(G.checkAnswer(num, { value: 21 }), true);
+  assert.strictEqual(G.checkAnswer(num, { value: 20 }), false);
+  assert.strictEqual(G.checkAnswer(num, { value: "21" }), false); // text is never right
+  assert.strictEqual(G.checkAnswer({ ...num, type: "quick_math" }, { value: 21 }), true);
+  const ch = { type: "choice", data: { options: ["a", "b"] }, answer: { index: 1 } };
+  assert.strictEqual(G.checkAnswer(ch, { index: 1 }), true);
+  assert.strictEqual(G.checkAnswer(ch, { index: 0 }), false);
+  const cmp = { type: "compare", data: { left: 1, right: 2 }, answer: { sign: "<" } };
+  assert.strictEqual(G.checkAnswer(cmp, { sign: "<" }), true);
+  assert.strictEqual(G.checkAnswer(cmp, { sign: ">" }), false);
+  const m = { type: "match", data: { left: ["a", "b"], right: ["1", "2"] }, answer: { pairs: [[0, 1], [1, 0]] } };
+  assert.strictEqual(G.checkAnswer(m, { pairs: [[1, 0], [0, 1]] }), true); // order of making pairs does not matter
+  assert.strictEqual(G.checkAnswer(m, { pairs: [[0, 0], [1, 1]] }), false);
+  assert.strictEqual(G.checkAnswer(m, { pairs: [[0, 1]] }), false);
+  // junk never throws
+  assert.strictEqual(G.checkAnswer(null, { value: 1 }), false);
+  assert.strictEqual(G.checkAnswer(num, null), false);
+  assert.strictEqual(G.checkAnswer({ type: "number_input" }, { value: 1 }), false);
+  assert.strictEqual(G.checkAnswer({ type: "open_schema", answer: { value: 1 } }, { value: 1 }), false);
+});
+
+test("numberAnswer: what Number() takes, as the normal field records it", () => {
+  assert.strictEqual(G.numberAnswer(""), null);
+  assert.strictEqual(G.numberAnswer("  "), null);
+  assert.strictEqual(G.numberAnswer(null), null);
+  assert.deepStrictEqual(plain(G.numberAnswer(" 42 ")), { value: 42 });
+  assert.deepStrictEqual(plain(G.numberAnswer("3.5")), { value: 3.5 });
+  assert.deepStrictEqual(plain(G.numberAnswer("1e3")), { value: 1000 });
+  assert.deepStrictEqual(plain(G.numberAnswer("abc")), { value: "abc" });
+});
+
+// ---- the test mode (SPEC.md §5.9, §7.5) -----------------------------------
+
+const START = { id: "t0", type: "test_start", prompt: "Bandomasis testas", data: { minutes: 60, text: "Sėkmės." } };
+const TEST_ITEMS = [
+  START,
+  { id: "p1", type: "passage", data: { title: "Tekstas", text: "A.\n\nB." } },
+  { id: "q1", type: "number_input", prompt: "2 + 3 = ?", data: {}, answer: { value: 5 }, points: 1 },
+  { id: "q2", type: "choice", prompt: "Kuris?", passage_ref: "p1", data: { options: ["a", "b", "c"] }, answer: { index: 2 }, points: 2 },
+  { id: "q3", type: "compare", data: { left: 10, right: 9 }, answer: { sign: ">" } },
+  { id: "q4", type: "match", prompt: "Sujunk", data: { left: ["x", "y"], right: ["1", "2"] }, answer: { pairs: [[0, 0], [1, 1]] }, points: 2 },
+  { id: "q5", type: "quick_math", data: { expr: "1 + 1" }, answer: { value: 2 } }, // not a test type
+  { id: "q6", type: "open_schema", data: { text: "x" } },
+  { id: "q7", type: "choice", data: { options: ["a"] }, answer: { index: 0 } }, // broken shape
+  { id: "q8", type: "number_input", data: {}, answer: { value: 7 }, points: 3 }, // 3 -> 1
+];
+
+test("isTest / testStart: the first item decides; minutes default to 60", () => {
+  assert.strictEqual(G.isTest(TEST_ITEMS), true);
+  assert.strictEqual(G.isTest(TEST_ITEMS.slice(1)), false);
+  assert.strictEqual(G.isTest([]), false);
+  assert.strictEqual(G.isTest(null), false);
+  assert.strictEqual(G.isTest([{ id: "a", type: "choice" }, START]), false); // only the first item
+  assert.deepStrictEqual(plain(G.testStart(TEST_ITEMS)), { title: "Bandomasis testas", text: "Sėkmės.", minutes: 60 });
+  assert.strictEqual(G.testStart([{ type: "test_start", data: { minutes: 45 } }]).minutes, 45);
+  for (const bad of [0, -5, 2.5, "60", null, 601]) {
+    assert.strictEqual(G.testStart([{ type: "test_start", data: { minutes: bad } }]).minutes, 60, String(bad));
+  }
+  assert.deepStrictEqual(plain(G.testStart([{ type: "test_start" }])), { title: "", text: "", minutes: 60 });
+});
+
+test("testTasks: the four types in order; passages no screen; the rest left out", () => {
+  const { tasks, leftOut } = G.testTasks(TEST_ITEMS);
+  assert.deepStrictEqual(plain(tasks.map((t) => t.id)), ["q1", "q2", "q3", "q4", "q8"]);
+  assert.deepStrictEqual(plain(leftOut), ["q5", "q6", "q7"]);
+  assert.deepStrictEqual(plain(G.testTasks([{ id: "a", type: "choice" }])), { tasks: [], leftOut: [] }); // not a test
+});
+
+test("itemPoints: 1 or 2, anything else 1", () => {
+  assert.strictEqual(G.itemPoints({ points: 2 }), 2);
+  assert.strictEqual(G.itemPoints({ points: 1 }), 1);
+  for (const p of [undefined, 0, 3, "2", 1.5, null]) assert.strictEqual(G.itemPoints({ points: p }), 1);
+});
+
+test("findPassageIn: anywhere in the set, before or after", () => {
+  assert.strictEqual(G.findPassageIn(TEST_ITEMS, "p1").id, "p1");
+  const later = [START, { id: "q", type: "choice", passage_ref: "p9" }, { id: "p9", type: "passage", data: { text: "t" } }];
+  assert.strictEqual(G.findPassageIn(later, "p9").id, "p9");
+  assert.strictEqual(G.findPassageIn(TEST_ITEMS, "nope"), null);
+  assert.strictEqual(G.findPassageIn(TEST_ITEMS, undefined), null);
+  assert.strictEqual(G.findPassageIn(TEST_ITEMS, "q1"), null); // not a passage
+});
+
+test("Lithuanian number forms", () => {
+  const f = (n) => G.ltForm(n, "užduotis", "užduotys", "užduočių");
+  assert.deepStrictEqual([1, 2, 9, 10, 11, 15, 19, 20, 21, 22, 30, 101, 111].map(f), [
+    "užduotis", "užduotys", "užduotys", "užduočių", "užduočių", "užduočių", "užduočių", "užduočių",
+    "užduotis", "užduotys", "užduočių", "užduotis", "užduočių",
+  ]);
+});
+
+test("the test's lines", () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ points: i < 10 ? 2 : 1 }));
+  assert.strictEqual(G.testSummary(twenty, 60), "20 užduočių · 30 taškų · 60 minučių");
+  assert.strictEqual(G.testSummary([{ points: 2 }], 1), "1 užduotis · 2 taškai · 1 minutė");
+  assert.strictEqual(G.testSummary(twenty.slice(0, 3), 45), "3 užduotys · 6 taškai · 45 minutės");
+  assert.strictEqual(G.testSummary(twenty.slice(10, 11), 21), "1 užduotis · 1 taškas · 21 minutė");
+  assert.strictEqual(G.taskLabel(3, 2), "3 užduotis · 2 taškai");
+  assert.strictEqual(G.taskLabel(12, 1), "12 užduotis · 1 taškas");
+  assert.strictEqual(G.emptyLine(3), "Dar 3 užduotys be atsakymo");
+  assert.strictEqual(G.emptyLine(1), "Dar 1 užduotis be atsakymo");
+  assert.strictEqual(G.emptyLine(12), "Dar 12 užduočių be atsakymo");
+  assert.strictEqual(G.emptyLine(0), "Atsakei į visas užduotis.");
+  assert.strictEqual(G.pointsLine(21, 30), "21 iš 30 taškų");
+  assert.strictEqual(G.pointsLine(0, 25), "0 iš 25 taškų");
+  assert.strictEqual(G.pointsLine(1, 21), "1 iš 21 taško");
+});
+
+test("timeLeft: whole minutes rounded up, the last five marked, over at zero", () => {
+  const T = (ms) => plain(G.timeLeft(60, ms));
+  assert.deepStrictEqual(T(0), { minutes: 60, last5: false, over: false, text: "Liko 60 min" });
+  assert.strictEqual(T(17 * 60000).text, "Liko 43 min");
+  assert.strictEqual(T(17 * 60000 + 1).text, "Liko 43 min");
+  assert.strictEqual(T(54 * 60000 + 59000).last5, false); // 5:01 left
+  assert.deepStrictEqual(T(55 * 60000), { minutes: 5, last5: true, over: false, text: "Liko 5 min" });
+  assert.strictEqual(T(59 * 60000 + 30000).text, "Liko 1 min");
+  assert.deepStrictEqual(T(60 * 60000), { minutes: 0, last5: true, over: true, text: "Liko 0 min" });
+  assert.strictEqual(T(99 * 60000).minutes, 0);
+  assert.strictEqual(T(-5).text, "Liko 60 min");
+});
+
+test("addElapsed: real time between ticks, never more than a minute at once", () => {
+  assert.strictEqual(G.addElapsed(1000, 1000), 2000);
+  assert.strictEqual(G.addElapsed(0, 3600000), 60000); // a sleeping device
+  assert.strictEqual(G.addElapsed(500, -2000), 500); // a clock set back
+  assert.strictEqual(G.addElapsed(undefined, NaN), 0);
+});
+
+test("isAnswered: empty fields, a match only with every pair", () => {
+  const { tasks } = G.testTasks(TEST_ITEMS);
+  const [num, ch, cmp, m] = tasks;
+  assert.strictEqual(G.isAnswered(num, null), false);
+  assert.strictEqual(G.isAnswered(num, { value: 0 }), true);
+  assert.strictEqual(G.isAnswered(num, { value: "abc" }), true); // typed, wrong
+  assert.strictEqual(G.isAnswered(num, { value: "" }), false);
+  assert.strictEqual(G.isAnswered(ch, { index: 0 }), true);
+  assert.strictEqual(G.isAnswered(ch, { index: 5 }), false);
+  assert.strictEqual(G.isAnswered(cmp, { sign: "=" }), true);
+  assert.strictEqual(G.isAnswered(cmp, {}), false);
+  assert.strictEqual(G.isAnswered(m, { pairs: [[0, 1]] }), false);
+  assert.strictEqual(G.isAnswered(m, { pairs: [[0, 1], [1, 0]] }), true);
+});
+
+test("scoreTest: one answer per task in order, points only when right", () => {
+  const { tasks } = G.testTasks(TEST_ITEMS);
+  const responses = {
+    q1: { value: 5 }, // right, 1 point
+    q2: { index: 0 }, // wrong, worth 2
+    q3: null, // empty
+    q4: { pairs: [[1, 1], [0, 0]] }, // right, 2 points
+    // q8 never touched
+  };
+  const ms = { q1: 12400, q2: 61000, q3: 2000 };
+  const out = plain(G.scoreTest(tasks, responses, ms));
+  assert.deepStrictEqual(out, [
+    { item_id: "q1", answer: { value: 5 }, correct: true, seconds: 12, attempts: 1, points: 1, max_points: 1, stars: 1 },
+    { item_id: "q2", answer: { index: 0 }, correct: false, seconds: 61, attempts: 1, points: 0, max_points: 2, stars: 0 },
+    { item_id: "q3", answer: null, correct: false, seconds: 2, attempts: 1, points: 0, max_points: 1, stars: 0, skipped: true },
+    { item_id: "q4", answer: { pairs: [[1, 1], [0, 0]] }, correct: true, seconds: 0, attempts: 1, points: 2, max_points: 2, stars: 2 },
+    { item_id: "q8", answer: null, correct: false, seconds: 0, attempts: 1, points: 0, max_points: 1, stars: 0, skipped: true },
+  ]);
+  // a half-made match is saved as empty
+  const half = plain(G.scoreTest([tasks[3]], { q4: { pairs: [[0, 0]] } }, {}));
+  assert.strictEqual(half[0].answer, null);
+  assert.strictEqual(half[0].skipped, true);
+  // the counts the save path reads
+  assert.strictEqual(out.filter((a) => a.correct === true).length, 2); // correct_count
+  assert.strictEqual(out.filter((a) => a.correct !== null).length, 5); // total_autochecked
+  assert.deepStrictEqual(plain(G.testPoints(out)), { got: 3, max: 7 });
+  assert.deepStrictEqual(plain(G.testPoints(null)), { got: 0, max: 0 });
+});
+
+test("testRow and countEmpty: current, answered, empty", () => {
+  const { tasks } = G.testTasks(TEST_ITEMS);
+  const row = plain(G.testRow(tasks, { q1: { value: 1 }, q4: { pairs: [[0, 0]] } }, 1));
+  assert.deepStrictEqual(row, [
+    { n: 1, current: false, answered: true },
+    { n: 2, current: true, answered: false },
+    { n: 3, current: false, answered: false },
+    { n: 4, current: false, answered: false },
+    { n: 5, current: false, answered: false },
+  ]);
+  assert.strictEqual(G.countEmpty(tasks, { q1: { value: 1 }, q3: { sign: "<" } }), 3);
+  assert.strictEqual(G.countEmpty(tasks, undefined), 5);
+});
+
+test("answerText: the answers as plain text for the solutions", () => {
+  const { tasks } = G.testTasks(TEST_ITEMS);
+  const [num, ch, cmp, m] = tasks;
+  assert.strictEqual(G.answerText(num, { value: 5 }), "5");
+  assert.strictEqual(G.answerText(num, { value: "abc" }), "abc");
+  assert.strictEqual(G.answerText(ch, ch.answer), "c");
+  assert.strictEqual(G.answerText(ch, { index: 9 }), null);
+  assert.strictEqual(G.answerText(cmp, cmp.answer), "10 > 9");
+  assert.strictEqual(G.answerText(m, m.answer), "x — 1, y — 2");
+  assert.strictEqual(G.answerText(m, { pairs: [[0, 9]] }), null);
+  assert.strictEqual(G.answerText(num, null), null);
+});

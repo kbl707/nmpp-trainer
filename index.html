@@ -12,13 +12,8 @@
 </head>
 <body>
   <div id="app" aria-live="polite">
-    <div id="app-header">
-      <div class="switch">
-        <a href="./" aria-current="page"><span aria-hidden="true">👽 </span>H</a>
-        <a href="l/uzduotys/"><span aria-hidden="true">💍 </span>L</a>
-      </div>
+    <div id="app-header" hidden>
       <span id="stars-badge" hidden>⭐ 0</span>
-      <button type="button" id="sound-toggle" aria-pressed="false" aria-label="Garsas išjungtas">🔇</button>
     </div>
     <div id="praise-toast" aria-live="polite" hidden></div>
     <div id="topbar" hidden>
@@ -38,6 +33,7 @@
   <script src="config.js"></script>
   <script src="svg.js"></script>
   <script src="games.js"></script>
+  <script src="test-mode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

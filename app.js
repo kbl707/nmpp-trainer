@@ -23,8 +23,8 @@
   const progressFillEl = document.getElementById("progress-fill");
   const progressLabelEl = document.getElementById("progress-label");
   const timerEl = document.getElementById("timer");
+  const headerEl = document.getElementById("app-header");
   const starsBadgeEl = document.getElementById("stars-badge");
-  const soundToggleEl = document.getElementById("sound-toggle");
   const praiseToastEl = document.getElementById("praise-toast");
 
   (function showVersion() {
@@ -51,7 +51,6 @@
     gamta: "Gamtos mokslai",
   };
   const PRAISE_WORDS = ["Puiku!", "Taip!", "Šaunu!", "Tiksliai!"];
-  const SOUND_KEY = `nmpp:sound-on:${LEARNER}`;
   const BADGES = {
     pirma_savaite: { emoji: "🌟", label: "Pirma savaitė" },
     daugybos_meistras: { emoji: "🧮", label: "Daugybos meistras" },
@@ -61,7 +60,9 @@
 
   let timerHandle = null;
   let praiseToastTimer = null;
-  let soundOn = false;
+  // The header holds only the stars badge: shown once a number is known, and
+  // hidden during a test (SPEC.md §7.5) so nothing but the test is on screen.
+  let headerInTest = false;
 
   function todayStr() {
     const d = new Date();
@@ -175,9 +176,21 @@
 
   // ---- rewards (SPEC.md §7.1) --------------------------------------------
 
+  function syncHeader() {
+    headerEl.hidden = headerInTest || starsBadgeEl.hidden;
+  }
+
+  function setHeaderInTest(on) {
+    headerInTest = !!on;
+    syncHeader();
+  }
+
+  // Never shows "undefined": without a number the badge stays as it is.
   function updateStarsBadge(total) {
+    if (typeof total !== "number" || !isFinite(total)) return;
     starsBadgeEl.textContent = `⭐ ${total}`;
     starsBadgeEl.hidden = false;
+    syncHeader();
   }
 
   function showPraiseToast(stars) {
@@ -194,83 +207,6 @@
       praiseToastEl.hidden = true;
     }, 800);
   }
-
-  function loadSoundPref() {
-    try {
-      soundOn = localStorage.getItem(SOUND_KEY) === "1";
-    } catch (e) {
-      soundOn = false;
-    }
-    reflectSoundToggle();
-  }
-
-  function reflectSoundToggle() {
-    soundToggleEl.textContent = soundOn ? "🔈" : "🔇";
-    soundToggleEl.setAttribute("aria-pressed", String(soundOn));
-    soundToggleEl.setAttribute("aria-label", soundOn ? "Garsas įjungtas" : "Garsas išjungtas");
-  }
-
-  // One shared AudioContext. Browsers only let it run if it is created or
-  // resumed inside a user gesture, so every tap/keypress calls ensureAudio()
-  // — later sounds (which fire after network awaits) then just play.
-  let audioCtx = null;
-
-  function ensureAudio() {
-    if (!soundOn) return null;
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return null;
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  ["pointerdown", "keydown", "touchend"].forEach((ev) =>
-    document.addEventListener(ev, () => ensureAudio(), { passive: true })
-  );
-
-  function tone(ctx, freq, start, dur, peak) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(peak, start + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + dur + 0.02);
-  }
-
-  // Softer single tick for each correct answer.
-  function playTick() {
-    const ctx = ensureAudio();
-    if (!ctx) return;
-    tone(ctx, 1046.5, ctx.currentTime + 0.005, 0.07, 0.05);
-  }
-
-  // Set completion: two ascending notes (C5 → G5), ~400ms in total.
-  function playChime() {
-    const ctx = ensureAudio();
-    if (!ctx) return;
-    const t = ctx.currentTime + 0.02;
-    tone(ctx, 523.25, t, 0.24, 0.16);
-    tone(ctx, 783.99, t + 0.16, 0.24, 0.16);
-  }
-
-  soundToggleEl.addEventListener("click", () => {
-    soundOn = !soundOn;
-    try {
-      localStorage.setItem(SOUND_KEY, soundOn ? "1" : "0");
-    } catch (e) {}
-    reflectSoundToggle();
-    // Created inside this click, so it is allowed to run; the tick confirms
-    // to the child that sound is now on.
-    if (soundOn) playTick();
-  });
 
   function renderConfetti(container) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -392,7 +328,7 @@
       const moves = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        const m = k && /^(nmpp:(?:progress|sound-on|chest)):([^:]+)(.*)$/.exec(k);
+        const m = k && /^(nmpp:(?:progress|chest)):([^:]+)(.*)$/.exec(k);
         if (m && m[2] !== LEARNER && m[2].charAt(0) === LEARNER && m[2].length > 1) {
           moves.push([k, `${m[1]}:${LEARNER}${m[3]}`]);
         }
@@ -530,7 +466,7 @@
   let session = null; // { taskSet, index, answers, sessionStartMs, itemStartMs, attempts }
 
   function updateTopbar() {
-    if (!session) {
+    if (!session || session.test) {
       topbarEl.hidden = true;
       return;
     }
@@ -605,7 +541,6 @@
     session.answers.push(entry);
     persistSession();
     if (stars > 0) showPraiseToast(stars);
-    if (correct === true) playTick();
   }
 
   // One "Toliau" press per attempt. Correct → record and advance at once.
@@ -680,7 +615,6 @@
       if (correct) {
         recordAgain(answer, true);
         showPraiseToast(0);
-        playTick();
         nextItem();
         return "correct";
       }
@@ -923,9 +857,11 @@
       .join("");
   }
 
-  function buildPassagePanel(passage) {
+  // `opts.open`: start open on any screen (the test mode); otherwise open
+  // except on a phone.
+  function buildPassagePanel(passage, opts) {
     const isMobile = window.matchMedia("(max-width: 559px)").matches;
-    let expanded = !isMobile;
+    let expanded = opts && opts.open ? true : !isMobile;
     const panel = el(`
       <section class="passage-panel" role="region" aria-label="Tekstas">
         <div class="passage-panel-header">
@@ -1017,10 +953,10 @@
           return;
         }
         if (selected === null) return;
-        const result = submitScoredAttempt(item, retryMsg, () => ({
-          answer: { index: selected },
-          correct: !!(item.answer && selected === item.answer.index),
-        }));
+        const result = submitScoredAttempt(item, retryMsg, () => {
+          const answer = { index: selected };
+          return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
+        });
         if (result === "exhausted") {
           revealed = true;
           hideHintOnReveal(container);
@@ -1094,10 +1030,10 @@
           return;
         }
         if (locked || selected === null) return;
-        const result = submitScoredAttempt(item, retryMsg, () => ({
-          answer: { sign: selected },
-          correct: !!(item.answer && selected === item.answer.sign),
-        }));
+        const result = submitScoredAttempt(item, retryMsg, () => {
+          const answer = { sign: selected };
+          return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
+        });
         if (result === "exhausted") {
           revealed = true;
           hideHintOnReveal(container);
@@ -1213,13 +1149,8 @@
         }
         if (pairs.length !== left.length) return;
         const result = submitScoredAttempt(item, retryMsg, () => {
-          const wanted = (item.answer && item.answer.pairs) || [];
-          const wantedSet = new Set(wanted.map((p) => p[0] + ":" + p[1]));
-          const gotSet = new Set(pairs.map((p) => p[0] + ":" + p[1]));
-          return {
-            answer: { pairs },
-            correct: wantedSet.size === gotSet.size && [...wantedSet].every((p) => gotSet.has(p)),
-          };
+          const answer = { pairs };
+          return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
         });
         if (result === "exhausted") {
           revealed = true;
@@ -2204,11 +2135,10 @@
         retryMsg.hidden = false;
         return;
       }
-      const val = Number(raw);
-      const result = submitScoredAttempt(item, retryMsg, () => ({
-        answer: { value: Number.isNaN(val) ? raw : val },
-        correct: !Number.isNaN(val) && val === item.answer.value,
-      }));
+      const result = submitScoredAttempt(item, retryMsg, () => {
+        const answer = window.NMPPGames.numberAnswer(raw);
+        return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
+      });
       if (result === "exhausted") {
         revealed = true;
         hideHintOnReveal(container);
@@ -2356,7 +2286,6 @@
         rewardEl.textContent = chestRewardText(chest);
         rewardEl.hidden = false;
         skipBtn.hidden = true;
-        playChime();
         if (typeof chest.total_stars === "number") updateStarsBadge(chest.total_stars);
         if (chest.reward_type === "double" || chest.reward_stars >= 3) renderConfetti(root);
         const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2376,7 +2305,39 @@
 
   // ---- session lifecycle ------------------------------------------------
 
+  // The test mode (SPEC.md §7.5) draws its own screens (test-mode.js) and
+  // hands the finished answers back to the same save path as any set.
+  // (A stale cached page without test-mode.js still runs normal sets.)
+  const testMode = window.NMPPTestMode && window.NMPPTestMode.create({
+    screenEl,
+    appEl: document.getElementById("app"),
+    topbarEl,
+    setHeaderInTest,
+    saveProgress,
+    loadProgress,
+    buildPassagePanel,
+    attachItemSvg,
+    submit(answers, elapsedMs) {
+      if (!session || !session.test) return;
+      session.answers = answers;
+      session.index = session.taskSet.items.length;
+      session.sessionStartMs = Date.now() - elapsedMs;
+      submitSession();
+    },
+  });
+
   function beginSession(taskSet) {
+    setHeaderInTest(false);
+    if (window.NMPPGames.isTest(taskSet.items)) {
+      stopTimer();
+      if (!testMode) {
+        screenEl.innerHTML = `<p class="empty">Perkrauk puslapį.</p>`;
+        return;
+      }
+      session = { taskSet, index: 0, answers: [], sessionStartMs: Date.now(), itemStartMs: Date.now(), attempt: 0, test: true };
+      testMode.start(taskSet);
+      return;
+    }
     const saved = loadProgress(taskSet.id);
     if (saved) {
       session = {
@@ -2537,15 +2498,18 @@
     const shownStars = reward && typeof reward.set_stars === "number" ? reward.set_stars : setStars;
     const isReplay = !!(reward && reward.replay);
     const totalStars = chest && typeof chest.total_stars === "number" ? chest.total_stars : reward && reward.total_stars;
+    // A test (§7.5) shows its points instead of the count, and every task below.
+    const isTest = window.NMPPGames.isTest(session.taskSet.items);
+    const testPts = window.NMPPGames.testPoints(session.answers);
 
     screenEl.innerHTML = `
       <div class="end-screen">
         <div class="star" aria-hidden="true">${AVATAR}</div>
         <p class="end-title">${leftSets.length > 0 ? `${escapeHtml(SUBJECT_LABELS[session.taskSet.subject] || session.taskSet.subject)} — atlikta!` : "Šiandien — atlikta!"}</p>
-        <p class="end-score">Teisingai: ${correct_count} iš ${total_autochecked}</p>
+        <p class="end-score">${isTest ? escapeHtml(window.NMPPGames.pointsLine(testPts.got, testPts.max)) : `Teisingai: ${correct_count} iš ${total_autochecked}`}</p>
         <p class="end-stars">${isReplay ? "⭐ Šio rinkinio žvaigždutės jau įskaitytos" : `⭐ +${shownStars}${reward && reward.doubled ? " · Dviguba diena ×2" : ""}`}</p>
         ${chest ? `<p class="end-chest">🎁 Skrynia: ${escapeHtml(chestRewardText(chest))}</p>` : ""}
-        ${reward ? `<p class="end-total">Iš viso: ⭐ ${totalStars}</p>` : ""}
+        ${typeof totalStars === "number" ? `<p class="end-total">Iš viso: ⭐ ${totalStars}</p>` : ""}
         ${reward && reward.streak >= 1 ? `<p class="end-streak">🔥 ${reward.streak} dienos iš eilės</p>` : ""}
       </div>
     `;
@@ -2567,8 +2531,6 @@
       endScreen.insertBefore(next, starsLine ? starsLine.nextSibling : null);
     }
     if (shownStars > 0 && !isReplay) renderConfetti(endScreen);
-    // The chest already chimed when it opened.
-    if (!chest) playChime();
 
     if (reward) {
       updateStarsBadge(totalStars);
@@ -2585,6 +2547,8 @@
         endScreen.appendChild(badgesWrap);
       }
     }
+
+    if (isTest && testMode) endScreen.appendChild(testMode.resultSection(session.taskSet.items, session.answers));
 
     const weekCard = buildWeekCard(weekly);
     if (weekCard) endScreen.appendChild(weekCard);
@@ -2651,7 +2615,6 @@
   }
 
   async function init() {
-    loadSoundPref();
     loadStarsBadge();
     const today = todayStr();
     const wanted = requestedDate();
@@ -2661,7 +2624,7 @@
     const catchUp = day < today;
     if (catchUp) {
       const banner = el(`<p id="catchup-banner" role="note">Praleista diena: ${day}</p>`);
-      document.getElementById("app-header").after(banner);
+      headerEl.after(banner);
     }
     let taskSets = [];
     try {
@@ -2689,6 +2652,7 @@
         itemStartMs: Date.now(),
         attempt: 0,
         submitting: true,
+        test: window.NMPPGames.isTest(taskSet.items),
       };
       renderSaveFailed(row, session.answers.reduce((sum, a) => sum + (a.stars || 0), 0));
       return;

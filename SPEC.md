@@ -325,6 +325,30 @@ shapes, `<path>`, `<text>`, `<g>`, `<defs>`/`<use href="#…">`, gradients.
 **All five** are available on both learners' pages (every other item type works
 the same way on either); an unknown `type` still falls back to `open_schema`.
 
+## 5.9 `test_start` — a practice test, and `points`
+
+A set whose **first** item is `test_start` is a practice test (decision #19,
+brief `TEST-1-test-mode`). No column and no migration: the first item decides.
+
+```jsonc
+{ "id": "…", "type": "test_start", "prompt": "Bandomasis testas: matematika",
+  "data": { "minutes": 60, "text": "A few lines before the start (\n\n = new paragraph)." } }
+```
+
+- `data.minutes`: a whole number 1–600; anything else is 60.
+- Every scored item of a test carries `"points": 1 | 2`; missing or any other
+  value counts as 1.
+- Types a test uses: `number_input`, `choice`, `compare`, `match` (data and
+  answer as in §5). `passage` items are no screen of their own; a task finds
+  its `passage_ref` anywhere in the set, before or after it. Any other type,
+  or a task whose data/answer does not fit its type, is left out with a
+  `console.warn`.
+- `steps` (§5) are shown only in the result; `hint` and `again` are never used.
+- Pure rules in `games.js` (`isTest`, `testStart`, `testTasks`, `itemPoints`,
+  `scoreTest`, `timeLeft`, `testRow`, the Lithuanian lines), tested in
+  `tests/games.test.js`. Right or wrong is `NMPPGames.checkAnswer`, the same
+  function the normal items use.
+
 ## 6. Security / RLS
 
 Single-family app, no auth, but the anon key is public in the page source:
@@ -363,7 +387,13 @@ Single-family app, no auth, but the anon key is public in the page source:
   Enter = the item's primary button.
 - **One task visible at a time**, progress shown as
   `3 / 7` plus a thin progress bar. Minimal decoration overall — the only
-  animation/sound is the brief, optional reward feedback in §7.1.
+  animation is the brief reward feedback in §7.1; the trainer makes no sound
+  of its own (L's read-aloud speech, §13.3, is separate).
+- **Header**: only the `⭐ n` stars badge, on the right. It (and the header)
+  is hidden until the server has given a number, and during a test (§7.5).
+  No switch between the children and no sound button (removed 2026-12-17,
+  brief `TEST-1-test-mode`); the timetables `/h` `/l` and the plan page keep
+  their own switch.
 - First and last items of a set should be easy (the parent/Claude curates this;
   the app just renders in array order — do not shuffle).
 - A visible but calm elapsed-time indicator (no countdown pressure), used to
@@ -409,8 +439,8 @@ an item is checked or scored; it only adds positive feedback on top.
 
 **Per-answer praise.** When an auto-checked or self-marked item is recorded
 correct, show a brief green check + one random short Lithuanian praise word
-(`Puiku!`, `Taip!`, `Šaunu!`, `Tiksliai!`) for ~800ms. No sound unless the
-header sound toggle is on (see **Sound** below).
+(`Puiku!`, `Taip!`, `Šaunu!`, `Tiksliai!`) for ~800ms. No sound (see
+**Sound** below).
 Stars per item: first-try correct → 2 ⭐, correct on any later retry → 1 ⭐
 (how many retries an item allows before giving up depends on its type —
 §7.3 for the five anti-guessing types, §13.4 for L's own types).
@@ -461,15 +491,9 @@ earned):
 | `be_klaidu` | 🎯 Be klaidų | any one set with 100% of its auto-checked items correct |
 | `savaites_ugnis` | 🔥 Savaitės ugnis | streak reaches 5 |
 
-**Sound.** Off by default; a small toggle in the header persists the
-preference to `localStorage`. When on: a softer single tick on each correct
-answer, and on set completion a short chime — two ascending notes
-(C5 → G5), ~400ms. Both are generated with the Web Audio API (no audio
-file, nothing bundled). Browsers only allow audio that starts from a user
-gesture, so one shared `AudioContext` is created/resumed on the child's own
-taps and keypresses (and turning the toggle on plays a confirming tick);
-the completion chime fires after the async save, which is why the context
-must already be running by then.
+**Sound.** None. The header sound toggle, the tick on a correct answer and
+the completion chime were removed on 2026-12-17 (brief `TEST-1-test-mode`);
+an old `nmpp:sound-on:{learner}` value in `localStorage` is ignored.
 
 **Celebrate link.** The end screen has a „🎵 Švęsk su Scoop“ button that
 opens a YouTube Music *search* URL in a new tab. It is a plain outbound
@@ -599,10 +623,9 @@ keys inside the existing `answers[]` jsonb, and so is `again` (above).
 
 ## 7.4 Treasure chest & avatar
 
-**Avatar.** H's emoji is 👽: it prefixes H's label in the header
-switcher (on both pages: `👽 H`, `💍 L`) and replaces the ⭐ above „Šiandien — atlikta!“ on
+**Avatar.** H's emoji is 👽: it replaces the ⭐ above „Šiandien — atlikta!“ on
 his end screen. L's emoji is 💍 (her own pick), used the same way on her
-switcher label and end screen. The `⭐ n` stars badge is the currency
+end screen (the timetables `/h` `/l` show them on their switch). The `⭐ n` stars badge is the currency
 and is unchanged for both.
 
 **Chest.** Both learners get one treasure chest after a completed set
@@ -617,7 +640,7 @@ rewarded set gives nothing.
   image) and three buttons „1“ „2“ „3“ (88×72px, keyboard reachable; focus
   starts on the title so a held Enter can't open one). Tapping one calls
   `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`),
-  the existing `playChime()` plays (still gated by the sound toggle), the title
+  the title
   becomes „Atidaryta!“ and the reward is shown, then „Toliau“ leads to the
   normal end screen with a „🎁 Skrynia: …“ line and the updated total. If the
   RPC fails the child can retry, or „Praleisti“ (the chest stays unopened
@@ -645,6 +668,60 @@ rewarded set gives nothing.
   is shown again (then a short finish screen). Opening clears the marker.
 - **Stats.** `weekly_stats().stars_earned` = answer stars × the day's
   multiplier (`results.stars_multiplier`) + opened-chest stars.
+
+## 7.5 Test mode
+
+For a set that is a test (§5.9), on both trainer pages; the screens are in
+`test-mode.js`. A set without `test_start` behaves exactly as before.
+During the test (start, tasks, the end question, „Laikas baigėsi“) the whole
+header is hidden, stars too; it comes back with the result and for any normal
+set.
+
+1. **Start**: the title (`prompt`), the text, „20 užduočių · 30 taškų · 60
+   minučių“ (counted from the tasks, Lithuanian number forms) and „Pradėti
+   testą“. The time starts there; nothing is saved before it.
+2. **A task a screen**: „3 užduotis · 2 taškai“, the picture (§5.3), the
+   prompt, the answer field. A task with `passage_ref` has its text beside it
+   on a screen at least 900 px wide (the page widens) and above it on a
+   narrower one; the text is open. „Atgal“ and „Toliau“ (Enter). An answer may
+   be left empty and changed until the end; going back shows what was given. A
+   number field takes what `Number()` takes, as a normal item; a choice can be
+   changed; a match pair can be undone (✕). Nothing says right or wrong: no
+   praise, sound, stars, think-lock, retry line or hint.
+3. **The row of numbers** 1…n above the task, a press goes to that task. Empty:
+   dashed border. Answered: solid border, tinted, a dot under the number.
+   Current: thick dark border, bold, a bar under it (`aria-current="step"`).
+   Wraps on a narrow screen; targets 44 px. A match counts as answered only
+   when every pair is made.
+4. **Time left**: „Liko 43 min“, whole minutes rounded up; in the last 5
+   minutes bold, nothing flashes. Only time with the page open counts: the page
+   adds the real time between its one-second ticks (at most a minute at once,
+   for a sleeping device) and saves it with the answers every 5 s, at every
+   answer and when the page is hidden. A reload goes on at the same task with
+   the same time left. At 0 the test ends by itself: „Laikas baigėsi“, then
+   the save.
+5. **End**: „Baigti testą“ after the last task and beside the numbers. It first
+   asks „Ar baigti testą?“ with „Dar 3 užduotys be atsakymo“ (or „Atsakei į
+   visas užduotis.“), „Grįžti“ and „Baigti“.
+6. **Result**: the normal save path (§7: retry, the unsaved row, then
+   `record_progress`), the chest and the stars as for any set. The end screen
+   shows „21 iš 30 taškų“ in place of „Teisingai: …“, then a list of the tasks:
+   „3 užduotis“, ✓ or „dar pasimokysim“, „2 iš 2“. A press opens the task: the
+   prompt, the picture, „Tavo atsakymas: …“ („nėra atsakymo“ when empty),
+   „Teisingas atsakymas: …“ and the steps under „Žiūrėk, kaip sprendžiama:“.
+   The music link and the „Dar liko“ buttons stay.
+
+**Saved.** One `results` row as for any set. `answers` in the items' order,
+one per task: `{item_id, answer, correct, seconds, attempts: 1, points,
+max_points, stars}`. `answer` has the normal shape (§5); an empty one (and a
+match with pairs missing) is `null` with `correct: false` and `skipped: true`.
+`points` = `max_points` when right, else 0; `stars` = `points`; `seconds` = the
+time on the task over all visits; `duration_seconds` = the time with the page
+open. While the test runs the device keeps
+`nmpp:progress:{learner}:{set}` = `{test: true, current, responses, ms,
+elapsedMs, answers, lastElapsedMs, …}`, where `answers` is already the shape
+above, so an unfinished test of an earlier day is flushed as interrupted like
+any set.
 
 ## 8. Pages / routes
 
@@ -830,8 +907,7 @@ is not a security boundary, `scheduled_date` still is.
 sets, one item at a time, localStorage autosave, abandoned-session flush),
 scoped to `learner = 'l'`. Both `/` and `/l/uzduotys/` load the same
 `app.js`; the page sets `window.NMPP_LEARNER = "l"` before it loads
-(default `"h"` if unset, so `/` needs no change beyond the header
-switcher below).
+(default `"h"` if unset).
 
 UI differences from `/` (`body.learner-l` in styles.css):
 - Base font 22px; reading text (prompts, passages, word tiles) 26px.
@@ -842,9 +918,9 @@ UI differences from `/` (`body.learner-l` in styles.css):
   her reading silently, word by word (§13.4).
 - Praise flashes and end-screen stars/streak/badges/confetti: identical
   mechanism to H (§7.1), just scoped to her `progress` row.
-- A header switcher (same pattern as the `/h` ↔ `/l` timetable pages):
-  `H` / `L` links between `/` and `/l/uzduotys/`, current page marked
-  with `aria-current="page"`.
+- The header holds only the stars badge, as on `/` (§7). The switch
+  between `/` and `/l/uzduotys/` was removed on 2026-12-17 (brief
+  `TEST-1-test-mode`).
 
 ### 13.3 Text-to-speech
 
@@ -994,7 +1070,7 @@ to the read_aloud item, 1× `word_gap` (the sentence from §5's own example).
 - [x] `/l/uzduotys/` renders today's L task set, one item at a time.
 - [x] `syllable_build`, `read_aloud`, `word_gap` implemented per §13.4.
 - [x] 🔊 buttons use `lt-LT` TTS, rate 0.8, hidden with no LT voice.
-- [x] Header switcher on `/` and `/l/uzduotys/`.
+- [x] Header switcher on `/` and `/l/uzduotys/` (removed 2026-12-17, brief `TEST-1-test-mode`: the header shows only the stars).
 - [x] Seed set applied for today; verified end-to-end.
 - [x] Lighthouse accessibility ≥ 95 on `/l/uzduotys/` (100/100, and `/` unaffected — also 100/100).
 
