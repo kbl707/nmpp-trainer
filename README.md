@@ -74,7 +74,8 @@ confirmed is no longer listed under „Įkelti į Classroom“. Stickers are PNG
   then `2026-12-06-plan-4-uploads.sql`: confirmed hand-ins leave the upload list;
   later shapes up to `2026-12-17-plan-11-overview.sql`: `plan_overview`, the
   parents' overview, with `plan_steps.done_at`, `plan_topics` and
-  `plan_outlook`).
+  `plan_outlook`; then `2026-12-18-plan-13-tests.sql`: `plan_tests`, the
+  practice tests' results on that overview).
   The plan itself is written by `plan_put_day`, which the anon key cannot call.
 - Setting or changing the codes: put a one-time setup code's hash into
   `plan_access.setup_hash` by SQL, then open `/planas/#setup` (not linked from

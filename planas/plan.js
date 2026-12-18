@@ -80,6 +80,12 @@
     ovState: null,    // the last read's outcome: ok | failed | missing (PlanCore.overviewOutcome)
     ovLoading: false,
     ovOpen: { matematika: true }, // subject code -> its topics unfolded
+    // the practice tests on the overview (plan_tests; kept apart, like the overview)
+    tests: null,      // the last plan_tests answer that came back right
+    testsState: null, // ok | failed | missing (PlanCore.testsOutcome)
+    testsLoading: false,
+    testOpen: {},     // "ts-<i>" -> the test unfolded
+    taskOpen: {},     // "ts-<i>-<j>" -> the task unfolded
     earlierOpen: false, // „Iš ankstesnių dienų“ unfolded; folded each time the panel opens
     busy: false,      // an approval or an undo is on its way
     // lessons with voice (plan_media_day; kept apart from the day, so a failed
@@ -309,6 +315,7 @@
         return { ok: true, heard_at: heard[b.p_media] };
       },
       plan_overview: function () { return C.mockOverview(P.who, P.day, P.mock); },
+      plan_tests: function () { return C.mockTests(P.who, P.day, P.mock); },
       plan_setup: function (b) {
         var code = String(b.p_setup).trim().toLowerCase();
         var family = String(b.p_family).trim();
@@ -1425,6 +1432,7 @@
   // element.style (the page's CSP allows no inline style).
 
   function loadOverview() {
+    loadTests();
     if (S.ovLoading) return;
     var token = mock ? "mock" : getToken();
     if (!token) return;
@@ -1443,6 +1451,27 @@
       p_token: token, p_learner: P.who, p_day: P.day,
       p_offset: -new Date().getTimezoneOffset(), // the device's minutes east of UTC
     }).then(function (res) { done(res, null); }, function (e) { done(null, e || new Error("failed")); });
+  }
+
+  // The practice tests (brief TEST-2-parents-result): read with the overview.
+  // A database without plan_tests (404) shows no card and no error.
+  function loadTests() {
+    if (S.testsLoading) return;
+    var token = mock ? "mock" : getToken();
+    if (!token) return;
+    S.testsLoading = true;
+    var who = P.who;
+    var done = function (res, err) {
+      S.testsLoading = false;
+      if (who !== P.who) return;
+      var out = C.testsOutcome(res, err);
+      if (out === "auth") { toGate(true); return; }
+      if (out === "ok") S.tests = res;
+      S.testsState = out;
+      if (S.panelOpen && S.tab === "overview") renderParents();
+    };
+    call("plan_tests", { p_token: token, p_learner: P.who })
+      .then(function (res) { done(res, null); }, function (e) { done(null, e || new Error("failed")); });
   }
 
   function bar(pct, label) {
@@ -1574,6 +1603,9 @@
     tc.appendChild(table);
     box.appendChild(tc);
 
+    // 2a. the practice tests (only once one is finished)
+    renderTests(box, ov);
+
     // 2b. what is left of this week (none: the older function, no card)
     var wl = C.weekLeft(ov, today);
     if (wl) {
@@ -1664,6 +1696,134 @@
     box.appendChild(el("p", "ov-note", C.OV_NOTE));
   }
 
+  // Re-draw the overview and put the focus back on the button pressed.
+  function toggleAndFocus(map, key, id) {
+    map[key] = !map[key];
+    renderParents();
+    var again = document.getElementById(id);
+    if (again) again.focus();
+  }
+
+  function markNode(task) {
+    var m = el("span", "ts-mark ts-" + task.mark);
+    if (task.sign) {
+      m.appendChild(hidden(el("span", null, task.sign)));
+      m.appendChild(el("span", "sr-only", task.markText));
+    } else {
+      m.textContent = task.markText;
+    }
+    return m;
+  }
+
+  function renderTask(li, task, key) {
+    var b = el("button", "ts-task");
+    b.type = "button";
+    b.id = "b-" + key;
+    var open = !!S.taskOpen[key];
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.setAttribute("aria-controls", key);
+    b.appendChild(el("span", "ts-no", task.no + "."));
+    b.appendChild(el("span", "ts-prompt", task.short || "—"));
+    var meta = el("span", "ts-meta");
+    meta.appendChild(markNode(task));
+    meta.appendChild(el("span", "ts-pts", task.pointsText));
+    if (task.seconds) meta.appendChild(el("span", "ts-sec", task.seconds));
+    b.appendChild(meta);
+    b.addEventListener("click", function () { toggleAndFocus(S.taskOpen, key, b.id); });
+    li.appendChild(b);
+    var d = el("div", "ts-detail");
+    d.id = key;
+    d.hidden = !open;
+    if (open) {
+      if (task.svg && window.NMPPSvg) {
+        var svg = null;
+        try { svg = window.NMPPSvg.build(task.svg, task.svgAlt); } catch (e) { svg = null; }
+        if (svg) { var w = el("div", "ts-svg"); w.appendChild(svg); d.appendChild(w); }
+      }
+      d.appendChild(el("p", "ts-full", task.prompt));
+      if (task.text) d.appendChild(el("p", "ts-full", task.text));
+      var dl = el("dl", "ts-ans");
+      dl.appendChild(el("dt", null, "Atsakė"));
+      dl.appendChild(el("dd", task.mark === "right" ? null : "ts-no-ok", task.given));
+      dl.appendChild(el("dt", null, "Teisingai"));
+      dl.appendChild(el("dd", null, task.right));
+      d.appendChild(dl);
+      if (task.steps.length) {
+        d.appendChild(el("p", "ts-steps-h", "Sprendimas"));
+        var ol = el("ol", "ts-steps");
+        task.steps.forEach(function (s) { ol.appendChild(el("li", null, s)); });
+        d.appendChild(ol);
+      }
+    }
+    li.appendChild(d);
+  }
+
+  function renderTests(box, ov) {
+    var list = S.tests ? C.testsList(S.tests, ov.topics) : null;
+    var card = C.testsCard(S.testsState, list);
+    if (!card) return;
+    var c = el("div", "ov-card ts-card");
+    c.appendChild(el("h3", null, "Bandomieji testai"));
+    if (card.line) {
+      c.appendChild(el("p", "ov-small ts-line", card.line));
+      if (card.retry) {
+        var r = el("button", "btn small", "Bandyti dar kartą");
+        r.type = "button";
+        r.addEventListener("click", function () { S.testsState = null; renderParents(); loadTests(); });
+        c.appendChild(r);
+      }
+    }
+    var ul = el("ul", "ts-list");
+    card.show.forEach(function (t, i) {
+      var key = "ts-" + i;
+      var open = !!S.testOpen[key];
+      var li = el("li", "ts-test");
+      var b = el("button", "ts-row");
+      b.type = "button";
+      b.id = "b-" + key;
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      b.setAttribute("aria-controls", key);
+      b.appendChild(el("span", "ts-date", t.date));
+      b.appendChild(el("span", "ts-subj", t.subject));
+      b.appendChild(el("span", "ts-score", t.score));
+      var br = bar(t.pct, t.score);
+      br.classList.add("ts-bar");
+      b.appendChild(br);
+      b.appendChild(el("span", "ts-min", t.minutesText));
+      b.appendChild(hidden(el("span", "ov-caret", open ? "▴" : "▾")));
+      b.addEventListener("click", function () { toggleAndFocus(S.testOpen, key, b.id); });
+      li.appendChild(b);
+      var body = el("div", "ts-body");
+      body.id = key;
+      body.hidden = !open;
+      if (open) {
+        if (t.topics.length) {
+          body.appendChild(el("h4", "ts-h", "Temos"));
+          var tl = el("ul", "ts-topics");
+          t.topics.forEach(function (tp) {
+            var tli = el("li");
+            tli.appendChild(el("span", "ts-tname", tp.label));
+            tli.appendChild(el("span", "ts-tpts", tp.text));
+            tl.appendChild(tli);
+          });
+          body.appendChild(tl);
+        }
+        body.appendChild(el("h4", "ts-h", "Užduotys"));
+        var ol = el("ul", "ts-tasks");
+        t.tasks.forEach(function (task, j) {
+          var tli = el("li");
+          renderTask(tli, task, key + "-" + j);
+          ol.appendChild(tli);
+        });
+        body.appendChild(ol);
+      }
+      li.appendChild(body);
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    box.appendChild(c);
+  }
+
   function closePanel() {
     S.panelOpen = false;
     clearParentCode();
@@ -1716,6 +1876,8 @@
     S.panelOpen = C.tabOf(location.hash) != null;
     S.ov = null;
     S.ovState = null;
+    S.tests = null;
+    S.testsState = null;
     showState("");
     $("top").hidden = false;
     $("dots").hidden = true;

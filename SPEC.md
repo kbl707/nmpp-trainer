@@ -1270,7 +1270,7 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
 `2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`, then
 `2026-12-15-plan-10-old-bonus.sql`, then `2026-12-17-plan-11-overview.sql`,
-then `2026-12-17-plan-12-week-left.sql`.
+then `2026-12-17-plan-12-week-left.sql`, then `2026-12-18-plan-13-tests.sql`.
 
 | Function | anon | Does |
 |---|---|---|
@@ -1287,6 +1287,7 @@ then `2026-12-17-plan-12-week-left.sql`.
 | `plan_media_heard(p_token, p_media) → jsonb` | yes | The recording was played to its end: `heard_at = now()` only while it is null. `{"ok":true,"heard_at":…}`, `{"error":"none"}` for an unknown id, or `{"error":"auth"}`. |
 | `plan_overview(p_token, p_learner, p_day, p_offset int default 0) → jsonb` | yes | The parents' overview (brief `PROGRESS-1-overview`). `{"error":"auth"}` for a bad or revoked token, else `plan_overview_build`'s answer. |
 | `plan_overview_build(p_learner, p_day, p_offset) → jsonb` | **no** (service role) | `p_offset`: the device's minutes east of UTC, held to ±840; it turns `done_at` and `submitted_at` into the device's date. `{learner, day, today{done, total, left}, week{from, to, subjects{matematika, lietuviu, anglu, kiti}}, school{<subject>:{done, total}}, topics[{subject, slug, label, n, right, days}], outlook{updated_at, days} \| null, week_left[{subject, lesson_no, title, kind, minutes, due, later}]}`. A step's minutes: its lesson's `minutes` shared out over its steps by weight (`read`, `video` 5; `hand_in` 30 in a `test`, else 20; any other 10), rounded once at the end of each sum, null minutes 0. `today`: the lane-`today` lessons of `p_day`: their minutes (`total`), the minutes of their steps not `open` (`done`), how many have an open step (`left`). `week`: minutes of steps whose `done_at` falls Monday–Sunday of `p_day`, every lane. `school`: lessons with source `classroom` or `eduka`; done = no open step; still to do = an open step and `day` ≥ the newest day with a `later` lesson (or `p_day` when none has); an open row of an older day is a leftover and counts nowhere; `total` = done + still to do. `topics`: every row of `plan_topics` in `sort` order, with the scored answers (`correct` a boolean) of finished results (`interrupted = false`) of the 30 days up to `p_day` whose item has that `topic` (§5); `right` = correct at `attempts` 1 (missing = 1); a set done twice counts its first finished result; the similar task (`again`) is not counted; `days` = distinct dates. Subjects other than the three leading ones are `kiti`. `week_left` (brief `PROGRESS-3-week-left`, `2026-12-17-plan-12-week-left.sql`): one element per lesson with source `classroom` or `eduka`, `day` ≥ the cut (as in `school`), at least one open step, that belongs to the week of `p_day` (Monday–Sunday): `post:<id>` → `school_classroom_posts` `week_start`, else the Monday of `posted_on` (`kind` `lesson`); `eduka:<id>` → `school_topics` (source `eduka`) `first_seen` (`lesson`); `assign:<id>` → `school_classroom`: a `due_on` in the week, or no `due_on` / a later one with `coalesce(posted_on, first_seen)` in the week, never a `due_on` before the week (`hand_in`); always the same learner, at most one source row per card. `subject` is the lesson's own code (not folded into `kiti`); `minutes` the rounded sum of its open steps' minutes (a half-done lesson shows what is left); `due` a hand-in's `due_on`, else null; `later` = `due` after the week's Sunday. Order: `later` last; maths, Lithuanian, English, the others by code; the lesson number's first digits as a number; the title. |
+| `plan_tests(p_token, p_learner) → jsonb` | yes | The practice tests on the parents' overview (decision #19, brief `TEST-2-parents-result`, `2026-12-18-plan-13-tests.sql`). `{"error":"auth"}` for a bad or revoked token, else `{"tests":[{set_id, day, subject, title, items, answers, duration_seconds, submitted_at}]}`: the learner's finished tests, newest day first (then the newest result), at most 8, an empty list when there is none. A test is a `task_sets` row whose first item has `"type": "test_start"` (brief `TEST-1-test-mode`); finished = a `results` row with `interrupted = false`, and of a set done twice the first finished result counts. `results` stays unreadable with the anon key; this is the only way the page sees a test's answers. |
 | `plan_step_done_at()` (trigger `plan_step_done_at` on `plan_steps`, before insert or update) | no | Keeps `done_at` (14.2). |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
 | `plan_trainer_done()` (trigger `plan_trainer_done` on `results`, after insert, for each row) | no | A finished trainer set marks its plan stop done at once (brief `UNIFY-1-trainer-link`). Acts only on a row with `interrupted = false`. Reads the learner from `task_sets` by the row's `task_set_id` (never the row's own `learner`, which the client writes), then that learner's card in `plan_lessons` with `kind = 'trainer'` and `ext_key = 'trainer:' \|\| <set id>`, and on it the steps of kind `trainer` that are `open` or `ticked`: those become `auto_done` (`ticked_at` and every other column stay; `approved` and `auto_done` steps are not touched), and when any changed the card's day is synced (`plan_day_sync`), so the day's ten come with it. No card or no such step: nothing happens. It never fails the insert: everything runs in a block that catches any error and raises only a warning, and the row is returned unchanged. Execute is revoked from `public`, `anon` and `authenticated`. |
@@ -1748,6 +1749,32 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
        žingsnis: pirmas bandomasis testas, gruodžio 22–23 d.“ (then the next
        one, then the tests). No countdown, no strong colour; hidden after
        the last test.
+    2a. „Bandomieji testai“ (decision #19, brief `TEST-2-parents-result`),
+       right under the table, only for a child with a finished test. Read
+       (`plan_tests`) with the overview. Quiet: a row a test, „Gruodžio 22
+       d.“, the subject, „21 iš 30 taškų“ (`PlanCore.scoreText`: „taško“
+       after a number ending in 1 but not 11), a bar, the minutes used; a
+       row is a real button (`aria-expanded`, keyboard) and its press opens
+       the test: first „Temos“, the topics in the labels of the overview's
+       `topics`, each „3 iš 6 tšk.“, weakest first (the lowest share, then
+       the most points, then the label; tasks with no or an unknown topic
+       together as „Kitos užduotys“; `PlanCore.testTopics`), then
+       „Užduotys“, every scored task in order (`PlanCore.testTasks`): its
+       number, the prompt's beginning (`promptShort`), ✓, ✗ or
+       „neatsakyta“, „1 iš 2 tšk.“, the seconds. A press on a task (a
+       button too) shows the whole prompt (and `data.text` under it unless
+       it only repeats the prompt, spaces collapsed), the picture through `svg.js` as
+       the trainer draws it (`../svg.js` is loaded by the page), „Atsakė“
+       and „Teisingai“ as text (`PlanCore.answerText`: a number, the chosen
+       option, „2340 < 2430“, „6 · 4 – 24; …“) and the steps under
+       „Sprendimas“. A broken item or answer never breaks the card: it is
+       left out or reads „—“. No finished test, or a database without
+       `plan_tests` (404): no card and no error. Another failure: the last
+       list with „Nėra ryšio. Rodomi anksčiau įkelti testai.“, or with none
+       „Bandomųjų testų įkelti nepavyko.“, and „Bandyti dar kartą“
+       (`PlanCore.testsOutcome`, `testsCard`). Nothing on the child's
+       screens leads here. `?mock=` gives H two made-up tests
+       (`PlanCore.mockTests`); L and `mock=empty` none.
     7. a small note: „Laikas apytikslis, skaičiuojamas pagal užduotis.
        „Moka“: bent 85 % teisingai iš pirmo karto per 30 dienų, bent 10
        užduočių, bent dvi dienos.“
