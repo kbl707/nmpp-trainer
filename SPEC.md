@@ -371,9 +371,18 @@ Single-family app, no auth, but the anon key is public in the page source:
 
 - Font: **Atkinson Hyperlegible** (Google Fonts), base size ≥ 17 px, generous
   line-height and spacing.
-- Visual style: white paper with a light 24 px squared-notebook grid background,
-  ink `#21242b`, single accent `#1d5fad` (school-ink blue). Matches existing
-  printed materials.
+- Visual style: the plan page's look (decision #20, brief `LOOK-1-trainer-look`):
+  plain white paper, no grid; the plan page's colours (`planas/plan.css`
+  tokens copied into `styles.css` with the same names: ink `#21242b`, single
+  accent `#1d5fad`, `--muted`, `--soft`, `--faint`, `--accent-dark`,
+  `--accent-soft`, `--line`, `--success-soft`, `--star`); the task sits on the
+  paper without a box (options, tiles, cells, the text field, the hint, the
+  solution and a reading text keep theirs); the main button is the plan
+  page's chunky one (radius 16 px, bold, uppercase, a 5 px lower edge in
+  `--accent-dark` that goes down when pressed, at least 64 px high, as wide as
+  the column), a secondary one its quiet white one; the plan page's stickers
+  (`planas/stickers/`) stand where emoji stood. The printables keep the
+  squared paper, to match the printed sheets.
 - **One primary button per item: „Toliau“** (no separate check/next pair).
   Auto-checked items (`quick_math`, `number_input`, `choice`, `compare`,
   `match`): pressing it checks the answer. Correct → praise flash and
@@ -389,7 +398,8 @@ Single-family app, no auth, but the anon key is public in the page source:
   `3 / 7` plus a thin progress bar. Minimal decoration overall — the only
   animation is the brief reward feedback in §7.1; the trainer makes no sound
   of its own (L's read-aloud speech, §13.3, is separate).
-- **Header**: only the `⭐ n` stars badge, on the right. It (and the header)
+- **Header**: only the `⭐ n` stars badge, on the right: plain bold 20 px text,
+  no pill, as the plan page's „⭐ n“. It (and the header)
   is hidden until the server has given a number, and during a test (§7.5).
   No switch between the children and no sound button (removed 2026-12-17,
   brief `TEST-1-test-mode`); the timetables `/h` `/l` and the plan page keep
@@ -398,8 +408,15 @@ Single-family app, no auth, but the anon key is public in the page source:
   the app just renders in array order — do not shuffle).
 - A visible but calm elapsed-time indicator (no countdown pressure), used to
   fill `duration_seconds` and per-item `seconds`.
-- End screen: star + „Šiandien — atlikta!“ + correct count for auto-checked
-  items. On a day with more than one set it says „{Dalykas} — atlikta!“ and
+- End screen (centred): under the child's character sticker (§7.4) three
+  things and no more (brief `LOOK-1-trainer-look`, amendment): „Šiandien —
+  atlikta!“ (32 px); one big line „+N ⭐“ (the number first), N = this set's
+  stars plus the chest's stars when the chest gave stars (on a replay the
+  replay sentence in its place; „Dviguba diena ×2“ small under it on a
+  doubled day only); one quiet line with the correct count for auto-checked
+  items (a test: its points line). No chest line, no total (the header shows
+  it), no streak line. It ends with the stickers' credit „Lipdukai:
+  Flaticon.com“. On a day with more than one set it says „{Dalykas} — atlikta!“ and
   shows „Dar liko:“ with a button per unfinished set (server `week_status`,
   falling back to this device's saved sets offline); „Šiandien — atlikta!“
   only once none is left. The end screen appears only after the `results`
@@ -417,7 +434,7 @@ Single-family app, no auth, but the anon key is public in the page source:
 ### Lithuanian UI strings
 
 - Loading: `Kraunama…`
-- No tasks today: `Šiandien užduočių nėra. Laisva diena! 🎉`
+- No tasks today: `Šiandien užduočių nėra. Laisva diena!` (under the child's `<who>-hello` sticker)
 - Next: `Toliau`
 - Retry prompt (`word_gap`/`syllable_build`, §13.4): `Pabandyk dar kartą`
 - Retry prompt (§7.3 — quick_math/number_input/choice/compare/match), H: `Dar kartą. Skaičiuok sąsiuvinyje.`
@@ -438,7 +455,9 @@ Light gamification, kept calm and non-punishing — nothing here changes how
 an item is checked or scored; it only adds positive feedback on top.
 
 **Per-answer praise.** When an auto-checked or self-marked item is recorded
-correct, show a brief green check + one random short Lithuanian praise word
+correct, show a brief soft green band (as the plan page's „Puiku!“) with the
+next reward sticker (`<who>-rew-1` … `-rew-5`, one after another through a
+visit) + one random short Lithuanian praise word
 (`Puiku!`, `Taip!`, `Šaunu!`, `Tiksliai!`) for ~800ms. No sound (see
 **Sound** below).
 Stars per item: first-try correct → 2 ⭐, correct on any later retry → 1 ⭐
@@ -447,12 +466,14 @@ Stars per item: first-try correct → 2 ⭐, correct on any later retry → 1 �
 Wrong answers never show a star count or a 0 — same "no harsh feedback"
 rule as everywhere else in the app.
 
-**End screen.** Adds, alongside the existing star + „Šiandien — atlikta!“ +
+**End screen.** Adds, alongside the existing sticker + „Šiandien — atlikta!“ +
 `Teisingai: {n} iš {m}`:
-- total ⭐ earned in this set,
+- total ⭐ earned in this set plus the chest's stars, as the screen's one big
+  line („+26 ⭐“; „Dviguba diena ×2“ small under it when it applies),
 - a short CSS-only confetti burst (≤1.5s, skipped under
   `prefers-reduced-motion: reduce`),
-- a streak line `🔥 {n} dienos iš eilės` — consecutive *scheduled* days
+- no streak line since 2026-12-21 (brief `LOOK-1-trainer-look`, amendment);
+  the streak is still counted and saved as before: consecutive *scheduled* days
   (i.e. days that had a `task_sets` row) with at least one completed set,
   walking back from today; today counts only once it is done (an unfinished
   today is skipped, so finishing a missed day via `?date=` first keeps the
@@ -475,14 +496,16 @@ crediting twice. It returns `total_stars`, `streak`, `badges`,
 `add_stars(set_id, stars)` remains as a thin wrapper for older clients (the
 stars argument is ignored). "Today" is Vilnius-local. A small header badge
 `⭐ 142` (the lifetime total) shows on every page load, updated in place
-after each completion. The end screen shows the set's stars, the running
-total (`Iš viso: ⭐ N`), the streak line, any new badges, and the confetti.
+after each completion. The end screen shows the set's stars (plus the
+chest's), any new badges, and the confetti; the running total is the header
+badge's (no „Iš viso“ line on the end screen since 2026-12-21).
 
 A set earns stars once: the first completed (non-interrupted) result that `record_progress` credits pays out, and a replay of the same set earns 0 stars, no chest and no „Dviguba diena“ multiplier (the end screen says the stars were already counted); past extra stars are not taken back.
 
-**Badges** (Lithuanian names, simple emoji, stored by key in
-`progress.badges`, shown once on the end screen the set they're first
-earned):
+**Badges** (Lithuanian names, stored by key in `progress.badges`, shown once
+on the end screen the set they're first earned, as a band with the child's
+`<who>-stars` sticker and „Naujas ženkliukas: {name}!“; the emoji below are
+no longer shown, since 2026-12-21, brief `LOOK-1-trainer-look`):
 
 | key | name | condition |
 |---|---|---|
@@ -495,9 +518,8 @@ earned):
 the completion chime were removed on 2026-12-17 (brief `TEST-1-test-mode`);
 an old `nmpp:sound-on:{learner}` value in `localStorage` is ignored.
 
-**Celebrate link.** The end screen has a „🎵 Švęsk su Scoop“ button that
-opens a YouTube Music *search* URL in a new tab. It is a plain outbound
-link — no copyrighted audio is embedded or bundled.
+The end screens' outbound celebrate link was removed on 2026-12-21 (brief
+`LOOK-1-trainer-look`, its „Švęsk su Scoop“ button); nothing takes its place.
 
 ## 7.2 Weekly stats (Saturday end screen)
 
@@ -623,9 +645,11 @@ keys inside the existing `answers[]` jsonb, and so is `again` (above).
 
 ## 7.4 Treasure chest & avatar
 
-**Avatar.** H's emoji is 👽: it replaces the ⭐ above „Šiandien — atlikta!“ on
-his end screen. L's emoji is 💍 (her own pick), used the same way on her
-end screen (the timetables `/h` `/l` show them on their switch). The `⭐ n` stars badge is the currency
+**Avatar.** Above „Šiandien — atlikta!“ the end screen shows the child's
+character sticker `<who>-end.png` (`planas/stickers/`, about 96 px for H and
+112 px for L, brief `LOOK-1-trainer-look`). Only when the picture does not
+load does the child's emoji stand in its place: H's 👽, L's 💍 (her own pick;
+the timetables `/h` `/l` show them on their switch). The `⭐ n` stars badge is the currency
 and is unchanged for both.
 
 **Chest.** Both learners get one treasure chest after a completed set
@@ -642,7 +666,8 @@ rewarded set gives nothing.
   `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`),
   the title
   becomes „Atidaryta!“ and the reward is shown, then „Toliau“ leads to the
-  normal end screen with a „🎁 Skrynia: …“ line and the updated total. If the
+  normal end screen, whose big „+N ⭐“ includes the chest's stars (no chest
+  line; the header shows the updated total). If the
   RPC fails the child can retry, or „Praleisti“ (the chest stays unopened
   server-side).
 - **Rewards (weights).** `+1 ⭐` 50 %, `+3 ⭐` 30 %, `+5 ⭐` 12 %, „Dviguba diena“
@@ -665,7 +690,9 @@ rewarded set gives nothing.
 - **Reload.** After the final item the page stores
   `nmpp:chest:{learner}` = set id; if the page is reloaded before the chest is
   opened, `chest_ready(set_id)` says it is still unopened and the same chest
-  is shown again (then a short finish screen). Opening clears the marker.
+  is shown again (then a short finish screen: the sticker, „Šiandien —
+  atlikta!“ and one big line with the chest's reward, „+3 ⭐“ or the doubled
+  day's sentence; no „Iš viso“ line). Opening clears the marker.
 - **Stats.** `weekly_stats().stars_earned` = answer stars × the day's
   multiplier (`results.stars_multiplier`) + opened-chest stars.
 
@@ -709,7 +736,7 @@ set.
    „3 užduotis“, ✓ or „dar pasimokysim“, „2 iš 2“. A press opens the task: the
    prompt, the picture, „Tavo atsakymas: …“ („nėra atsakymo“ when empty),
    „Teisingas atsakymas: …“ and the steps under „Žiūrėk, kaip sprendžiama:“.
-   The music link and the „Dar liko“ buttons stay.
+   The „Dar liko“ buttons stay.
 
 **Saved.** One `results` row as for any set. `answers` in the items' order,
 one per task: `{item_id, answer, correct, seconds, attempts: 1, points,
@@ -911,7 +938,8 @@ scoped to `learner = 'l'`. Both `/` and `/l/uzduotys/` load the same
 
 UI differences from `/` (`body.learner-l` in styles.css):
 - Base font 22px; reading text (prompts, passages, word tiles) 26px.
-- All buttons/tiles ≥ 64px tall.
+- The main button (`.btn`) ≥ 76px tall (brief `LOOK-1-trainer-look`); all
+  other buttons/tiles ≥ 64px.
 - One item per screen (already true of `/`).
 - The elapsed-time clock in the topbar is hidden (`#timer` stays `hidden`
   in the markup) — L's page shows no timer at all; `read_aloud` times
@@ -1659,7 +1687,14 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   for etika —, klase, kita for any other), `<who>-hello`, `-end`, `-stars`,
   `-back` and `<who>-rew-1` … `-rew-5` (the band takes the next one each
   time). A picture that does not load is replaced by an emoji (an `error`
-  listener), so the page works without the files.
+  listener), so the page works without the files. The trainer (`/` and
+  `/l/uzduotys/`) uses the same pictures since 2026-12-21 (brief
+  `LOOK-1-trainer-look`): the character on the end screen and the empty day,
+  the reward sticker in the praise band, `<who>-stars` with a new badge and
+  the subject's sticker on the subject buttons, with the credit „Lipdukai:
+  Flaticon.com“ at the end of its end screen. It finds them from the address
+  `app.js` was loaded from and picks them with `NMPPGames.sticker` (it does
+  not load `plan-core.js`).
 - After every screen change taps on the day are ignored for 600 ms, so a
   double tap cannot land on what appeared under the finger. A `plan_day`
   answer sent before a tick, or before a tick's answer came back, is dropped

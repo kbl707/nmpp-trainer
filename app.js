@@ -15,8 +15,16 @@
   // deploy workflow — scripts/stamp-version.py. The footer shows what is really
   // RUNNING: if a stale app.js is served next to a fresh page, the two differ.
   const APP_VERSION = "__APP_VERSION__";
-  // End-screen emoji: H is the alien, L the ring (her own pick).
-  const AVATAR = LEARNER === "l" ? "💍" : "👽";
+  // The plan page's stickers (planas/stickers/, brief LOOK-1), found from the
+  // address this file was loaded from, so the path works from / and from
+  // /l/uzduotys/ alike.
+  const STICKER_BASE = (() => {
+    try {
+      return new URL("planas/stickers/", (document.currentScript && document.currentScript.src) || location.href).href;
+    } catch (e) {
+      return "planas/stickers/";
+    }
+  })();
 
   const screenEl = document.getElementById("screen");
   const topbarEl = document.getElementById("topbar");
@@ -51,11 +59,13 @@
     gamta: "Gamtos mokslai",
   };
   const PRAISE_WORDS = ["Puiku!", "Taip!", "Šaunu!", "Tiksliai!"];
+  // A new badge is shown by its name with the child's stars sticker; the
+  // badges' own emoji are no longer shown (brief LOOK-1).
   const BADGES = {
-    pirma_savaite: { emoji: "🌟", label: "Pirma savaitė" },
-    daugybos_meistras: { emoji: "🧮", label: "Daugybos meistras" },
-    be_klaidu: { emoji: "🎯", label: "Be klaidų" },
-    savaites_ugnis: { emoji: "🔥", label: "Savaitės ugnis" },
+    pirma_savaite: { label: "Pirma savaitė" },
+    daugybos_meistras: { label: "Daugybos meistras" },
+    be_klaidu: { label: "Be klaidų" },
+    savaites_ugnis: { label: "Savaitės ugnis" },
   };
 
   let timerHandle = null;
@@ -113,7 +123,7 @@
   }
 
   // ---- text-to-speech (SPEC.md §13.3, L only) ------------------------
-  // Lithuanian only. Resolved once at boot (see init()); every 🔊 button in
+  // Lithuanian only. Resolved once at boot (see init()); every read-aloud button in
   // every renderer checks `ttsVoice` and simply isn't rendered if it's null.
 
   let ttsVoice = null;
@@ -154,8 +164,15 @@
     window.speechSynthesis.speak(u);
   }
 
+  // One inline speaker (brief LOOK-1): 24 px, the button's own colour.
+  const SPEAKER_SVG =
+    `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">` +
+    `<path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>` +
+    `<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.4a8 8 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>` +
+    `</svg>`;
+
   function speakButton(text, label) {
-    const btn = el(`<button type="button" class="speak-btn" aria-label="${escapeHtml(label || "Ištarti")}">🔊</button>`);
+    const btn = el(`<button type="button" class="speak-btn" aria-label="${escapeHtml(label || "Ištarti")}">${SPEAKER_SVG}</button>`);
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -164,7 +181,7 @@
     return btn;
   }
 
-  // Appends a 🔊 next to a rendered `.prompt` element (choice/word_gap, and
+  // Appends a read-aloud button next to a rendered `.prompt` element (choice/word_gap, and
   // comprehension questions after a read_aloud) — no-op with no LT voice.
   function attachSpeakToPrompt(container, text, label) {
     if (!ttsVoice) return;
@@ -172,6 +189,58 @@
     if (!prompt) return;
     prompt.classList.add("prompt-with-speak");
     prompt.appendChild(speakButton(text, label));
+  }
+
+  // ---- stickers (brief LOOK-1) ----------------------------------------------
+  // An <img alt=""> built in code; a picture that does not load is replaced by
+  // its emoji (an `error` listener, as the plan page's sticker()), and a file
+  // that failed once is not asked for again on this visit.
+
+  const missingStickers = {};
+
+  function stickerEmoji(st, cls) {
+    const span = document.createElement("span");
+    span.className = `stk stk-emoji ${cls}`;
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = st.emoji;
+    return span;
+  }
+
+  function stickerEl(st, cls) {
+    if (!st.file || missingStickers[st.file]) return stickerEmoji(st, cls);
+    const img = document.createElement("img");
+    img.className = `stk ${cls}`;
+    img.alt = "";
+    img.addEventListener("error", () => {
+      missingStickers[st.file] = true;
+      if (img.parentNode) img.parentNode.replaceChild(stickerEmoji(st, cls), img);
+    });
+    img.src = STICKER_BASE + st.file;
+    return img;
+  }
+
+  // (A stale cached games.js without NMPPGames.sticker shows the child's mark.)
+  const sticker = (kind, arg) =>
+    window.NMPPGames.sticker
+      ? window.NMPPGames.sticker(kind, LEARNER, arg)
+      : { file: "", emoji: kind === "character" && arg !== "stars" ? (LEARNER === "l" ? "💍" : "👽") : "⭐" };
+
+  // The praise band shows for under a second: fetch its five pictures early.
+  function preloadRewardStickers() {
+    for (let n = 0; n < 5; n++) {
+      const st = sticker("reward", n);
+      if (!st.file || missingStickers[st.file]) continue;
+      const img = new Image();
+      img.addEventListener("error", () => (missingStickers[st.file] = true));
+      img.src = STICKER_BASE + st.file;
+    }
+  }
+
+  // A subject's button (the picker, „Dar liko:“): its sticker left of the label.
+  function subjectButton(subject, text) {
+    const btn = el(`<button type="button" class="btn btn-subject"><span>${escapeHtml(text)}</span></button>`);
+    btn.insertBefore(stickerEl(sticker("subject", subject), "subj"), btn.firstChild);
+    return btn;
   }
 
   // ---- rewards (SPEC.md §7.1) --------------------------------------------
@@ -193,9 +262,14 @@
     syncHeader();
   }
 
+  // The praise band takes the next reward sticker each time (round 1…5).
+  let praiseCount = 0;
+
   function showPraiseToast(stars) {
     const word = PRAISE_WORDS[Math.floor(Math.random() * PRAISE_WORDS.length)];
-    praiseToastEl.textContent = `✅ ${word}`;
+    praiseToastEl.textContent = "";
+    praiseToastEl.appendChild(stickerEl(sticker("reward", praiseCount++), "rew"));
+    praiseToastEl.appendChild(el(`<span>${escapeHtml(word)}</span>`));
     praiseToastEl.hidden = false;
     praiseToastEl.classList.remove("show");
     // restart the CSS animation even if a toast is already mid-fade
@@ -2502,20 +2576,26 @@
     const isTest = window.NMPPGames.isTest(session.taskSet.items);
     const testPts = window.NMPPGames.testPoints(session.answers);
 
+    // Under the character sticker three things and no more (brief LOOK-1,
+    // amendment): the title, one big „+N ⭐“ (the set's stars plus the chest's
+    // stars) and one quiet score line. The chest line, the total (the header
+    // shows it) and the streak line are not on this screen.
+    const chestStars = chest && chest.reward_type !== "double" ? Number(chest.reward_stars) || 0 : 0;
     screenEl.innerHTML = `
       <div class="end-screen">
-        <div class="star" aria-hidden="true">${AVATAR}</div>
         <p class="end-title">${leftSets.length > 0 ? `${escapeHtml(SUBJECT_LABELS[session.taskSet.subject] || session.taskSet.subject)} — atlikta!` : "Šiandien — atlikta!"}</p>
+        <div class="end-stars-wrap">${
+          isReplay
+            ? `<p class="end-replay">⭐ Šio rinkinio žvaigždutės jau įskaitytos</p>`
+            : `<p class="end-stars">+${shownStars + chestStars} ⭐</p>${reward && reward.doubled ? `<p class="end-double">Dviguba diena ×2</p>` : ""}`
+        }</div>
         <p class="end-score">${isTest ? escapeHtml(window.NMPPGames.pointsLine(testPts.got, testPts.max)) : `Teisingai: ${correct_count} iš ${total_autochecked}`}</p>
-        <p class="end-stars">${isReplay ? "⭐ Šio rinkinio žvaigždutės jau įskaitytos" : `⭐ +${shownStars}${reward && reward.doubled ? " · Dviguba diena ×2" : ""}`}</p>
-        ${chest ? `<p class="end-chest">🎁 Skrynia: ${escapeHtml(chestRewardText(chest))}</p>` : ""}
-        ${typeof totalStars === "number" ? `<p class="end-total">Iš viso: ⭐ ${totalStars}</p>` : ""}
-        ${reward && reward.streak >= 1 ? `<p class="end-streak">🔥 ${reward.streak} dienos iš eilės</p>` : ""}
       </div>
     `;
     topbarEl.hidden = true;
 
     const endScreen = screenEl.querySelector(".end-screen");
+    endScreen.insertBefore(stickerEl(sticker("character", "end"), "char"), endScreen.firstChild);
     if (leftSets.length > 0) {
       // Two-subject day: the day is not done until the other set is.
       const next = el(`<div class="next-subject"><p class="end-next">Dar liko:</p></div>`);
@@ -2523,12 +2603,12 @@
         const label = SUBJECT_LABELS[ts.subject] || ts.subject;
         // No data-primary: a second Enter after the last item must not skip
         // the end screen and start the next set.
-        const btn = el(`<button type="button" class="btn">${escapeHtml(label)} →</button>`);
+        const btn = subjectButton(ts.subject, `${label} →`);
         btn.addEventListener("click", () => beginSession(ts));
         next.appendChild(btn);
       });
-      const starsLine = endScreen.querySelector(".end-stars");
-      endScreen.insertBefore(next, starsLine ? starsLine.nextSibling : null);
+      const scoreLine = endScreen.querySelector(".end-score");
+      endScreen.insertBefore(next, scoreLine ? scoreLine.nextSibling : null);
     }
     if (shownStars > 0 && !isReplay) renderConfetti(endScreen);
 
@@ -2540,9 +2620,9 @@
         newBadges.forEach((key) => {
           const b = BADGES[key];
           if (!b) return;
-          badgesWrap.appendChild(
-            el(`<p class="new-badge">${b.emoji} Naujas ženkliukas: ${escapeHtml(b.label)}!</p>`)
-          );
+          const band = el(`<p class="new-badge"><span>Naujas ženkliukas: ${escapeHtml(b.label)}!</span></p>`);
+          band.insertBefore(stickerEl(sticker("character", "stars"), "badge"), band.firstChild);
+          badgesWrap.appendChild(band);
         });
         endScreen.appendChild(badgesWrap);
       }
@@ -2553,12 +2633,12 @@
     const weekCard = buildWeekCard(weekly);
     if (weekCard) endScreen.appendChild(weekCard);
 
-    // Plain outbound link to a YouTube Music search — nothing is embedded or bundled.
-    endScreen.appendChild(
-      el(
-        `<a class="btn btn-secondary" href="https://music.youtube.com/search?q=Scoop%20Conor%20Price%20Nic%20D" target="_blank" rel="noopener">🎵 Švęsk su Scoop</a>`
-      )
-    );
+    endScreen.appendChild(stickerCredit());
+  }
+
+  // The stickers' licence asks for a visible credit on a page that shows them.
+  function stickerCredit() {
+    return el(`<p class="credit">Lipdukai: <a href="https://www.flaticon.com/" target="_blank" rel="noopener">Flaticon.com</a></p>`);
   }
 
   // Finish screen after a resumed chest: the set's stats were already shown
@@ -2567,25 +2647,23 @@
     topbarEl.hidden = true;
     screenEl.innerHTML = `
       <div class="end-screen">
-        <div class="star" aria-hidden="true">${AVATAR}</div>
         <p class="end-title">Šiandien — atlikta!</p>
-        ${chest ? `<p class="end-chest">🎁 Skrynia: ${escapeHtml(chestRewardText(chest))}</p>` : ""}
-        ${chest && typeof chest.total_stars === "number" ? `<p class="end-total">Iš viso: ⭐ ${chest.total_stars}</p>` : ""}
+        ${chest ? `<p class="end-stars">${escapeHtml(chestRewardText(chest))}</p>` : ""}
       </div>
     `;
-    screenEl.querySelector(".end-screen").appendChild(
-      el(
-        `<a class="btn btn-secondary" href="https://music.youtube.com/search?q=Scoop%20Conor%20Price%20Nic%20D" target="_blank" rel="noopener">🎵 Švęsk su Scoop</a>`
-      )
-    );
+    const endScreen = screenEl.querySelector(".end-screen");
+    endScreen.insertBefore(stickerEl(sticker("character", "end"), "char"), endScreen.firstChild);
+    endScreen.appendChild(stickerCredit());
   }
 
   // ---- boot ---------------------------------------------------------------
 
   function renderEmpty(catchUp) {
-    screenEl.innerHTML = catchUp
-      ? `<p class="empty">Šiai dienai užduočių nėra.</p>`
-      : `<p class="empty">Šiandien užduočių nėra. Laisva diena! 🎉</p>`;
+    screenEl.innerHTML = `<div class="empty-day">${
+      catchUp ? `<p class="empty">Šiai dienai užduočių nėra.</p>` : `<p class="empty">Šiandien užduočių nėra. Laisva diena!</p>`
+    }</div>`;
+    const box = screenEl.querySelector(".empty-day");
+    box.insertBefore(stickerEl(sticker("character", "hello"), "char"), box.firstChild);
   }
 
   function renderSubjectPicker(taskSets) {
@@ -2598,7 +2676,7 @@
     const list = screenEl.querySelector(".subject-list");
     taskSets.forEach((ts) => {
       const label = SUBJECT_LABELS[ts.subject] || ts.subject;
-      const btn = el(`<button type="button" class="btn">${escapeHtml(label)}</button>`);
+      const btn = subjectButton(ts.subject, label);
       btn.addEventListener("click", () => beginSession(ts));
       list.appendChild(btn);
     });
@@ -2616,6 +2694,7 @@
 
   async function init() {
     loadStarsBadge();
+    preloadRewardStickers();
     const today = todayStr();
     const wanted = requestedDate();
     const day = wanted || today;

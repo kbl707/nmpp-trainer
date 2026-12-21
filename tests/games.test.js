@@ -496,3 +496,38 @@ test("answerText: the answers as plain text for the solutions", () => {
   assert.strictEqual(G.answerText(m, { pairs: [[0, 9]] }), null);
   assert.strictEqual(G.answerText(num, null), null);
 });
+
+test("sticker: the child's character, the emoji when the picture is missing", () => {
+  assert.deepStrictEqual(plain(G.sticker("character", "h", "end")), { file: "h-end.png", emoji: "👽" });
+  assert.deepStrictEqual(plain(G.sticker("character", "l", "end")), { file: "l-end.png", emoji: "💍" });
+  assert.deepStrictEqual(plain(G.sticker("character", "l", "hello")), { file: "l-hello.png", emoji: "💍" });
+  assert.deepStrictEqual(plain(G.sticker("character", "h", "stars")), { file: "h-stars.png", emoji: "⭐" });
+  // an unknown pose is hello; an unknown child is h
+  assert.deepStrictEqual(plain(G.sticker("character", "h", "dance")), { file: "h-hello.png", emoji: "👽" });
+  assert.deepStrictEqual(plain(G.sticker("character", undefined, "end")), { file: "h-end.png", emoji: "👽" });
+});
+
+test("sticker: the reward stickers go round 1…5", () => {
+  const files = [0, 1, 2, 3, 4, 5, 6].map((n) => G.sticker("reward", "l", n).file);
+  assert.deepStrictEqual(files, ["l-rew-1.png", "l-rew-2.png", "l-rew-3.png", "l-rew-4.png", "l-rew-5.png", "l-rew-1.png", "l-rew-2.png"]);
+  assert.strictEqual(G.sticker("reward", "h", -1).file, "h-rew-5.png");
+  assert.strictEqual(G.sticker("reward", "h", "x").file, "h-rew-1.png");
+});
+
+test("sticker: a subject's picture; etika shows tikyba's, unknown ones kita's", () => {
+  assert.deepStrictEqual(plain(G.sticker("subject", "h", "matematika")), { file: "s-matematika.png", emoji: "🔢" });
+  assert.strictEqual(G.sticker("subject", "l", "lietuviu").file, "s-lietuviu.png");
+  assert.strictEqual(G.sticker("subject", "h", "etika").file, "s-tikyba.png");
+  assert.deepStrictEqual(plain(G.sticker("subject", "h", "pratimai")), { file: "s-kita.png", emoji: "📘" });
+});
+
+test("sticker: no stand-in is one the trainer does not show", () => {
+  const all = [];
+  ["h", "l"].forEach((w) => {
+    ["hello", "end", "stars", "back"].forEach((p) => all.push(G.sticker("character", w, p).emoji));
+    for (let n = 0; n < 5; n++) all.push(G.sticker("reward", w, n).emoji);
+  });
+  ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene", "daile", "muzika", "technologijos",
+    "fizinis", "informatika", "tikyba", "etika", "klase", "kita", "pratimai"].forEach((s) => all.push(G.sticker("subject", "h", s).emoji));
+  ["🎁", "🔥", "🎵", "🎉", "✅"].forEach((e) => assert.ok(!all.includes(e), e));
+});
