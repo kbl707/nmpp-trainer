@@ -209,6 +209,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   official 2025 tests are kept for February, result by photo. The trainer's
   header holds only the stars: no switch between the children, no sound
   (operator, 2026-12-17).
+- #20 The trainer takes the plan page's look (plain paper, its colours, main
+  button and stickers; only the skin changes) and the „Švęsk su Scoop“ link
+  goes (operator, 2026-12-21; brief `LOOK-1-trainer-look`, not built yet; the
+  operator sees the screens before they go live).
 
 ## Open items
 | Item | Owner | Due | Where |

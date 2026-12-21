@@ -760,3 +760,20 @@ other people's work, and this repo, the site and `task_sets` are public.
   result comes from a photo.
 - Every test passes the three-maker check and the operator sees it before it
   goes live. Briefs `TEST-1-test-mode`, `TEST-2-parents-result`.
+
+## #20 — The trainer takes the plan page's look; the Scoop button goes · 2026-12-21 · decided by operator (design by advisor)
+
+The operator, with a photo of H's end screen: the trainer's look is outdated
+(the background, the stickers, the icons), and the „Švęsk su Scoop“ button is
+to be removed.
+
+- The trainer takes the plan page's look: plain white paper without the squared
+  grid, the same colours and main button, the plan page's stickers in place of
+  the emoji characters and icons. Only the skin changes: tasks, words, sizes,
+  counting and test mode stay (the advisor's reading of "outdated").
+- The „Švęsk su Scoop“ link is removed from the end screens; nothing takes its
+  place.
+- Not part of it: the timetables `/h` and `/l` and the printables, which keep
+  the squared paper.
+- The operator sees the new screens before they go live. Brief
+  `LOOK-1-trainer-look`.
