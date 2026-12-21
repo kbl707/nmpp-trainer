@@ -211,8 +211,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   (operator, 2026-12-17).
 - #20 The trainer takes the plan page's look (plain paper, its colours, main
   button and stickers; only the skin changes) and the „Švęsk su Scoop“ link
-  goes (operator, 2026-12-21; brief `LOOK-1-trainer-look`, not built yet; the
-  operator sees the screens before they go live).
+  goes (operator, 2026-12-21; brief `LOOK-1-trainer-look`, PR 36, live
+  2026-12-21). The end screen shows three lines: the title, one „+N ⭐“ (set
+  and chest stars together) and the score; no chest, total or streak line
+  (the operator's word on the first screens). Not yet seen on the children's
+  devices.
 
 ## Open items
 | Item | Owner | Due | Where |
