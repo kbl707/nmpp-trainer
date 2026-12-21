@@ -459,11 +459,23 @@
   // itself (brief UNIFY-1-trainer-link).
   var TRAINER_WAIT = "Kai baigsi užduotis, sustojimas pasižymės pats.";
 
+  // Whether a task has „Ne šiandien“ (decision #16, second amendment): any
+  // task that is not a trainer task and whose subject is not one of
+  // MAIN_SUBJECTS (a missing or unknown subject counts as not main), and an
+  // old hand-in of any subject so the queue of old work still moves on
+  // (decision #14, sixth amendment). Never a trainer task.
+  function canPutOff(task, kind) {
+    if (!task || kind === "trainer") return false;
+    if (task.old && kind === "handin") return true;
+    var subject = task.lesson && task.lesson.subject;
+    return MAIN_SUBJECTS.indexOf(subject) < 0;
+  }
+
   // What a task screen shows. `opened`: one of its links (the main button,
   // the title or a small link) was opened on this visit. main/second:
   // {act: open | done, text, url}, or null for no button; second is the quiet
   // „Padariau“ / „Įkėliau“ beside the main button until a link was opened
-  // (brief UNIFY-2-task-buttons). skip: a hand-in's „Ne šiandien“, a small
+  // (brief UNIFY-2-task-buttons). skip: „Ne šiandien“ (canPutOff), a small
   // text link under the buttons, or null. again: the address of „Atidaryti dar
   // kartą“ (the main link, once opened), or null. titleUrl: the main link (the
   // same address the main button opens), or null; the title links to it.
@@ -504,8 +516,8 @@
         main = done;
         again = mainLink;
       }
-      if (kind === "handin") skip = { act: "skip", text: "Ne šiandien" };
     }
+    if (canPutOff(task, kind)) skip = { act: "skip", text: "Ne šiandien" };
     var rest = links.filter(function (k) { return k.url !== mainLink; });
     var steps = kind === "lesson" || kind === "eduka"
       ? (l.steps || []).map(function (s) { return noDot(s.label); }).filter(Boolean) : [];
@@ -2227,7 +2239,7 @@
     extraAfterPress: extraAfterPress, finIndex: finIndex,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,
-    taskView: taskView, CLASSROOM_TODO: CLASSROOM_TODO, TRAINER_WAIT: TRAINER_WAIT,
+    taskView: taskView, canPutOff: canPutOff, CLASSROOM_TODO: CLASSROOM_TODO, TRAINER_WAIT: TRAINER_WAIT,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
     oldWeekCount: oldWeekCount, oldRow: oldRow,

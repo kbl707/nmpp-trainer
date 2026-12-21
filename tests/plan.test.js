@@ -454,12 +454,13 @@ test("taskView: the main button of each kind, with and without links", () => {
   eq(plain(v(L("l", "matematika", "lesson", "today", S1, { links: [vid] }), true).main), { act: "done", text: "Padariau" });
   eq(plain(v(L("l", "matematika", "lesson", "today", S1), false).main), { act: "done", text: "Padariau" });
 
-  // a hand-in: Classroom (its own page, else the to-do list), \u201E\u012Ek\u0117liau\u201C beside it; \u201ENe \u0161iandien\u201C a link under
+  // a hand-in: Classroom (its own page, else the to-do list), \u201E\u012Ek\u0117liau\u201C beside it; a Lithuanian
+  // hand-in of the day has no \u201ENe \u0161iandien\u201C (SKIP-1: never on a main subject)
   const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" }, note: "Para\u0161yk tekst\u0105." };
   x = v(L("h", "lietuviu", "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], Object.assign({ links: [pdf, post] }, H)), false);
   eq(plain(x.main), { act: "open", text: "Atidaryti Classroom", url: post.url });
   eq(plain(x.second), { act: "done", text: "\u012Ek\u0117liau" });
-  eq(plain(x.skip), { act: "skip", text: "Ne \u0161iandien" });
+  assert.strictEqual(x.skip, null);
   eq(x.links.map((k) => k.url), [pdf.url]);
   assert.strictEqual(x.note, "Para\u0161yk tekst\u0105.");
   eq(plain(x.steps), []);
@@ -1899,7 +1900,7 @@ test("taskView: a lesson, a hand-in and an Eduka task have no trainer line", () 
   const hand = L("h", "lietuviu", "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], Object.assign({ links: [post] }, H));
   eq(plain(v(hand, false).main), { act: "open", text: "Atidaryti Classroom", url: post.url });
   eq(plain(v(hand, true).main), { act: "done", text: "Įkėliau" });
-  eq(plain(v(hand, true).skip), { act: "skip", text: "Ne šiandien" });
+  assert.strictEqual(v(hand, true).skip, null);
   const ed = L("e", "lietuviu", "lesson", "today", [step("e1", "auto", "open", { kind: "eduka" })], { source: "eduka", links: [post] });
   eq(plain(v(ed, false).main), { act: "open", text: "Pradėti", url: post.url });
   eq(plain(v(ed, true).main), { act: "done", text: "Padariau" });
@@ -1988,11 +1989,17 @@ test("taskView: each task kind, opened and not opened, with and without links", 
       { main: done, second: null, skip: null, again: null },
       { main: done, second: null, skip: null, again: null }],
     ["hand-in with links", L("h", "lietuviu", "homework", "today", HS, Object.assign({ links: [vid, post] }, H)),
+      { main: { act: "open", text: "Atidaryti Classroom", url: post.url }, second: upl, skip: null, again: null },
+      { main: upl, second: null, skip: null, again: post.url }],
+    ["hand-in, no link", L("h", "lietuviu", "homework", "today", HS, H),
+      { main: { act: "open", text: "Atidaryti Classroom", url: C.CLASSROOM_TODO }, second: upl, skip: null, again: null },
+      { main: upl, second: null, skip: null, again: C.CLASSROOM_TODO }],
+    ["hand-in, not a main subject", L("h", "gamta", "homework", "today", HS, Object.assign({ links: [post] }, H)),
       { main: { act: "open", text: "Atidaryti Classroom", url: post.url }, second: upl, skip: skip, again: null },
       { main: upl, second: null, skip: skip, again: post.url }],
-    ["hand-in, no link", L("h", "lietuviu", "homework", "today", HS, H),
-      { main: { act: "open", text: "Atidaryti Classroom", url: C.CLASSROOM_TODO }, second: upl, skip: skip, again: null },
-      { main: upl, second: null, skip: skip, again: C.CLASSROOM_TODO }],
+    ["lesson, not a main subject", L("l", "gamta", "lesson", "today", S1, { links: [post] }),
+      { main: { act: "open", text: "Atidaryti pamoką", url: post.url }, second: done, skip: skip, again: null },
+      { main: done, second: null, skip: skip, again: post.url }],
     ["eduka", L("e", "lietuviu", "lesson", "today", ES, { source: "eduka", links: [vid] }),
       { main: { act: "open", text: "Pradėti", url: vid.url }, second: done, skip: null, again: null },
       { main: done, second: null, skip: null, again: vid.url }],
@@ -2004,12 +2011,13 @@ test("taskView: each task kind, opened and not opened, with and without links", 
     eq(view(v(lesson, false)), before, name + " not opened");
     eq(view(v(lesson, true)), after, name + " opened");
   }
-  // „Ne šiandien“ is never a button beside the main one, and only a hand-in has it
+  // „Ne šiandien“ is never a button beside the main one, and only a task of a
+  // subject that is not main has it (SKIP-1)
   for (const [name, lesson] of cases) for (const o of [false, true]) {
     const x = v(lesson, o);
     assert.notStrictEqual(x.main && x.main.act, "skip", name);
     assert.notStrictEqual(x.second && x.second.act, "skip", name);
-    assert.strictEqual(!!x.skip, C.taskKind(lesson) === "handin", name);
+    assert.strictEqual(!!x.skip, !["lietuviu", "matematika", "anglu"].includes(lesson.subject), name);
   }
 });
 
@@ -2649,4 +2657,63 @@ test("testTasks: data.text that only repeats the prompt is dropped; a different 
   const t = plain(C.testTasks({ items, answers: [] }));
   assert.strictEqual(t[0].text, "");
   assert.strictEqual(t[1].text, "Buvo 10 obuolių, 3 suvalgė.");
+});
+
+// ---- SKIP-1-not-today: „Ne šiandien“ on the other subjects, never on the main three ----
+
+test("taskView: „Ne šiandien“ on a task of a subject that is not main, never on lietuviu, matematika, anglu", () => {
+  const skip = { act: "skip", text: "Ne šiandien" };
+  const v = (lesson, old, opened) => C.taskView({ id: lesson.id, lesson, old: !!old, returned: false }, DAYX, !!opened);
+  const post = { label: "Įrašas", url: "https://example.org/post", kind: "post" };
+  const H = { hand_in: { where: "Classroom", due: "2026-12-10", state: "open" }, links: [post] };
+  const lesson = (subject) => L("l", subject, "lesson", "today", [step("l1", "child", "open")], { links: [post] });
+  const eduka = (subject) => L("e", subject, "lesson", "today", [step("e1", "auto", "open", { kind: "eduka" })], { source: "eduka", links: [post] });
+  const handin = (subject) => L("h", subject, "homework", "today", [step("h1", "auto", "open", { kind: "hand_in" })], H);
+  const trainer = (subject) => L("t", subject, "trainer", "today", [trainerStep("t1", "open")], { links: [TLINK] });
+  const has = (x) => x.skip !== null && JSON.stringify(plain(x.skip)) === JSON.stringify(skip);
+  for (const o of [false, true]) {
+    // a lesson, an Eduka task and a hand-in of a subject that is not main: with the link
+    for (const make of [lesson, eduka, handin]) {
+      for (const subject of ["gamta", "daile", "muzika"]) {
+        assert.ok(has(v(make(subject), false, o)), make.name + " " + subject);
+        assert.ok(has(v(make(subject), true, o)), make.name + " " + subject + " old");
+      }
+      // the same in each main subject, of the day: without
+      for (const subject of ["lietuviu", "matematika", "anglu"]) {
+        assert.strictEqual(v(make(subject), false, o).skip, null, make.name + " " + subject);
+      }
+    }
+    // a trainer task: never, of any subject, of the day or old
+    for (const subject of ["matematika", "gamta", undefined]) {
+      assert.strictEqual(v(trainer(subject), false, o).skip, null, "trainer " + subject);
+      assert.strictEqual(v(trainer(subject), true, o).skip, null, "trainer " + subject + " old");
+    }
+    // an old hand-in of a main subject: with (the queue of old work still moves on)
+    for (const subject of ["lietuviu", "matematika", "anglu"]) {
+      assert.ok(has(v(handin(subject), true, o)), "old hand-in " + subject);
+      // an old lesson or Eduka task of a main subject: without
+      assert.strictEqual(v(lesson(subject), true, o).skip, null, "old lesson " + subject);
+      assert.strictEqual(v(eduka(subject), true, o).skip, null, "old eduka " + subject);
+    }
+    // a missing or unknown subject counts as not main
+    assert.ok(has(v(lesson(undefined), false, o)), "missing subject");
+    assert.ok(has(v(lesson(null), false, o)), "null subject");
+    assert.ok(has(v(lesson("zzz"), false, o)), "unknown subject");
+  }
+  // the rule on its own
+  assert.strictEqual(C.canPutOff(null, "lesson"), false);
+  assert.strictEqual(C.canPutOff({ old: true, lesson: lesson("gamta") }, "trainer"), false);
+});
+
+test("the mock day: the gamta lesson has „Ne šiandien“, the maths lesson and the Lithuanian hand-in do not", () => {
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "1", Date.parse("2026-12-09T09:00:00Z"));
+    const ts = C.dayTasks(d.lessons, DAYX, 0);
+    const find = (subject, kind) => ts.find((t) => t.lesson.subject === subject && C.taskKind(t.lesson) === kind);
+    for (const o of [false, true]) {
+      assert.ok(C.taskView(find("gamta", "lesson"), DAYX, o).skip, who);
+      assert.strictEqual(C.taskView(find("matematika", "lesson"), DAYX, o).skip, null, who);
+      assert.strictEqual(C.taskView(find("lietuviu", "handin"), DAYX, o).skip, null, who);
+    }
+  }
 });
