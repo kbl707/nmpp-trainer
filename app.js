@@ -2576,20 +2576,20 @@
     const isTest = window.NMPPGames.isTest(session.taskSet.items);
     const testPts = window.NMPPGames.testPoints(session.answers);
 
-    // From the top (brief LOOK-1): the character sticker, the title, the
-    // score, this set's stars as the largest line, then the quiet lines.
+    // Under the character sticker three things and no more (brief LOOK-1,
+    // amendment): the title, one big „+N ⭐“ (the set's stars plus the chest's
+    // stars) and one quiet score line. The chest line, the total (the header
+    // shows it) and the streak line are not on this screen.
+    const chestStars = chest && chest.reward_type !== "double" ? Number(chest.reward_stars) || 0 : 0;
     screenEl.innerHTML = `
       <div class="end-screen">
         <p class="end-title">${leftSets.length > 0 ? `${escapeHtml(SUBJECT_LABELS[session.taskSet.subject] || session.taskSet.subject)} — atlikta!` : "Šiandien — atlikta!"}</p>
-        <p class="end-score">${isTest ? escapeHtml(window.NMPPGames.pointsLine(testPts.got, testPts.max)) : `Teisingai: ${correct_count} iš ${total_autochecked}`}</p>
         <div class="end-stars-wrap">${
           isReplay
             ? `<p class="end-replay">⭐ Šio rinkinio žvaigždutės jau įskaitytos</p>`
-            : `<p class="end-stars">+${shownStars} ⭐</p>${reward && reward.doubled ? `<p class="end-double">Dviguba diena ×2</p>` : ""}`
+            : `<p class="end-stars">+${shownStars + chestStars} ⭐</p>${reward && reward.doubled ? `<p class="end-double">Dviguba diena ×2</p>` : ""}`
         }</div>
-        ${chest ? `<p class="end-quiet end-chest">Skrynia: ${escapeHtml(chestRewardText(chest))}</p>` : ""}
-        ${typeof totalStars === "number" ? `<p class="end-quiet end-total">Iš viso: ⭐ ${totalStars}</p>` : ""}
-        ${reward && reward.streak >= 1 ? `<p class="end-quiet end-streak">${reward.streak} dienos iš eilės</p>` : ""}
+        <p class="end-score">${isTest ? escapeHtml(window.NMPPGames.pointsLine(testPts.got, testPts.max)) : `Teisingai: ${correct_count} iš ${total_autochecked}`}</p>
       </div>
     `;
     topbarEl.hidden = true;
@@ -2607,8 +2607,8 @@
         btn.addEventListener("click", () => beginSession(ts));
         next.appendChild(btn);
       });
-      const starsLine = endScreen.querySelector(".end-stars-wrap");
-      endScreen.insertBefore(next, starsLine ? starsLine.nextSibling : null);
+      const scoreLine = endScreen.querySelector(".end-score");
+      endScreen.insertBefore(next, scoreLine ? scoreLine.nextSibling : null);
     }
     if (shownStars > 0 && !isReplay) renderConfetti(endScreen);
 
@@ -2648,8 +2648,7 @@
     screenEl.innerHTML = `
       <div class="end-screen">
         <p class="end-title">Šiandien — atlikta!</p>
-        ${chest ? `<p class="end-quiet end-chest">Skrynia: ${escapeHtml(chestRewardText(chest))}</p>` : ""}
-        ${chest && typeof chest.total_stars === "number" ? `<p class="end-quiet end-total">Iš viso: ⭐ ${chest.total_stars}</p>` : ""}
+        ${chest ? `<p class="end-stars">${escapeHtml(chestRewardText(chest))}</p>` : ""}
       </div>
     `;
     const endScreen = screenEl.querySelector(".end-screen");

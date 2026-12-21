@@ -408,10 +408,15 @@ Single-family app, no auth, but the anon key is public in the page source:
   the app just renders in array order — do not shuffle).
 - A visible but calm elapsed-time indicator (no countdown pressure), used to
   fill `duration_seconds` and per-item `seconds`.
-- End screen (centred): the child's character sticker (§7.4) + „Šiandien —
-  atlikta!“ (32 px) + correct count for auto-checked items, then this set's
-  stars as the largest line („+26 ⭐“, the number first) and the quiet lines
-  (§7.1); it ends with the stickers' credit „Lipdukai: Flaticon.com“. On a day with more than one set it says „{Dalykas} — atlikta!“ and
+- End screen (centred): under the child's character sticker (§7.4) three
+  things and no more (brief `LOOK-1-trainer-look`, amendment): „Šiandien —
+  atlikta!“ (32 px); one big line „+N ⭐“ (the number first), N = this set's
+  stars plus the chest's stars when the chest gave stars (on a replay the
+  replay sentence in its place; „Dviguba diena ×2“ small under it on a
+  doubled day only); one quiet line with the correct count for auto-checked
+  items (a test: its points line). No chest line, no total (the header shows
+  it), no streak line. It ends with the stickers' credit „Lipdukai:
+  Flaticon.com“. On a day with more than one set it says „{Dalykas} — atlikta!“ and
   shows „Dar liko:“ with a button per unfinished set (server `week_status`,
   falling back to this device's saved sets offline); „Šiandien — atlikta!“
   only once none is left. The end screen appears only after the `results`
@@ -461,14 +466,14 @@ Stars per item: first-try correct → 2 ⭐, correct on any later retry → 1 �
 Wrong answers never show a star count or a 0 — same "no harsh feedback"
 rule as everywhere else in the app.
 
-**End screen.** Adds, alongside the existing star + „Šiandien — atlikta!“ +
+**End screen.** Adds, alongside the existing sticker + „Šiandien — atlikta!“ +
 `Teisingai: {n} iš {m}`:
-- total ⭐ earned in this set, as the screen's largest line („+26 ⭐“;
-  „Dviguba diena ×2“ small under it when it applies),
+- total ⭐ earned in this set plus the chest's stars, as the screen's one big
+  line („+26 ⭐“; „Dviguba diena ×2“ small under it when it applies),
 - a short CSS-only confetti burst (≤1.5s, skipped under
   `prefers-reduced-motion: reduce`),
-- a streak line `{n} dienos iš eilės` (quiet, as „Skrynia: …“ and „Iš viso: ⭐ n“
-  above it) — consecutive *scheduled* days
+- no streak line since 2026-12-21 (brief `LOOK-1-trainer-look`, amendment);
+  the streak is still counted and saved as before: consecutive *scheduled* days
   (i.e. days that had a `task_sets` row) with at least one completed set,
   walking back from today; today counts only once it is done (an unfinished
   today is skipped, so finishing a missed day via `?date=` first keeps the
@@ -491,8 +496,9 @@ crediting twice. It returns `total_stars`, `streak`, `badges`,
 `add_stars(set_id, stars)` remains as a thin wrapper for older clients (the
 stars argument is ignored). "Today" is Vilnius-local. A small header badge
 `⭐ 142` (the lifetime total) shows on every page load, updated in place
-after each completion. The end screen shows the set's stars, the running
-total (`Iš viso: ⭐ N`), the streak line, any new badges, and the confetti.
+after each completion. The end screen shows the set's stars (plus the
+chest's), any new badges, and the confetti; the running total is the header
+badge's (no „Iš viso“ line on the end screen since 2026-12-21).
 
 A set earns stars once: the first completed (non-interrupted) result that `record_progress` credits pays out, and a replay of the same set earns 0 stars, no chest and no „Dviguba diena“ multiplier (the end screen says the stars were already counted); past extra stars are not taken back.
 
@@ -660,7 +666,8 @@ rewarded set gives nothing.
   `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`),
   the title
   becomes „Atidaryta!“ and the reward is shown, then „Toliau“ leads to the
-  normal end screen with a „Skrynia: …“ line and the updated total. If the
+  normal end screen, whose big „+N ⭐“ includes the chest's stars (no chest
+  line; the header shows the updated total). If the
   RPC fails the child can retry, or „Praleisti“ (the chest stays unopened
   server-side).
 - **Rewards (weights).** `+1 ⭐` 50 %, `+3 ⭐` 30 %, `+5 ⭐` 12 %, „Dviguba diena“
@@ -683,7 +690,9 @@ rewarded set gives nothing.
 - **Reload.** After the final item the page stores
   `nmpp:chest:{learner}` = set id; if the page is reloaded before the chest is
   opened, `chest_ready(set_id)` says it is still unopened and the same chest
-  is shown again (then a short finish screen). Opening clears the marker.
+  is shown again (then a short finish screen: the sticker, „Šiandien —
+  atlikta!“ and one big line with the chest's reward, „+3 ⭐“ or the doubled
+  day's sentence; no „Iš viso“ line). Opening clears the marker.
 - **Stats.** `weekly_stats().stars_earned` = answer stars × the day's
   multiplier (`results.stars_multiplier`) + opened-chest stars.
 

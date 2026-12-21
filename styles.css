@@ -530,12 +530,14 @@ body.learner-l .stk-emoji.char { font-size: 90px; }
 /* the chest's own title keeps its size */
 .chest-screen .end-title { font-size: 28px; }
 
+/* the one quiet line under the stars: the score */
 .end-score {
   font-size: 22px;
-  margin: 0;
+  color: var(--muted);
+  margin: 10px 0 0;
 }
 
-/* this set's stars: the largest line of the screen, „+26 ⭐“ */
+/* this set's stars (plus the chest's): the largest line of the screen, „+26 ⭐“ */
 .end-stars {
   font-size: 40px;
   font-weight: 700;
@@ -557,17 +559,7 @@ body.learner-l .stk-emoji.char { font-size: 90px; }
   margin: 14px 0 0;
 }
 
-/* „Skrynia: …“, „Iš viso: ⭐ n“, „n dienos iš eilės“ */
-.end-quiet {
-  font-size: 20px;
-  color: var(--muted);
-  margin: 4px 0 0;
-}
-
-.end-stars-wrap + .end-quiet,
-.next-subject + .end-quiet { margin-top: 14px; }
-
-.next-subject .btn:last-child { margin-bottom: 6px; }
+.next-subject { margin-top: 18px; }
 
 /* „Lipdukai: Flaticon.com“: the stickers' licence asks for a visible credit */
 .credit {
