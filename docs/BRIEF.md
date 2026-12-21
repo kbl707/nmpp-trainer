@@ -222,9 +222,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   due 2027-01-11 (scheduled task `chain-writing-verdict`). No set written this
   way is in the plan yet.
   In the check DeepSeek's model takes OpenAI's place (decision #17, third
-  amendment, operator 2026-12-21; brief `CHECK-3-deepseek-for-openai`, built
-  and reviewed, school-sync PR 27 open, not installed: the check still runs
-  with OpenAI and Google).
+  amendment, operator 2026-12-21; brief `CHECK-3-deepseek-for-openai`):
+  installed on the Mac 2026-12-21, the check now runs with DeepSeek and
+  Google. DeepSeek keeps its input in a cache for hours to days and its
+  policy allows training on it; only task text goes out.
 - #22 Act on the outside review of 2026-12-21 (operator: fix all): page fixes
   (brief `REVIEW-1-small-fixes`), two security changes (briefs kept private
   until live), and new rules for how sets are written (older topics mixed in,
