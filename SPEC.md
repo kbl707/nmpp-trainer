@@ -35,7 +35,7 @@ agent; Lithuanian UI strings are provided in the UI section.
   existing Supabase project — the owner has unrelated projects). Create it
   named `nmpp-trainer`. Free tier is fine.
 - **Client ↔ DB**: `@supabase/supabase-js` with the anon/publishable key,
-  protected by RLS (see §6).
+  through functions that take the device token (see §6).
 
 ## 4. Data model
 
@@ -351,21 +351,57 @@ brief `TEST-1-test-mode`). No column and no migration: the first item decides.
 
 ## 6. Security / RLS
 
-Single-family app, no auth, but the anon key is public in the page source:
+Single-family app. The anon key is public in the page source, so it opens
+nothing by itself: only a device signed in on the plan page (§14.3) reads sets
+and writes results. The trainer and the timetables read the device token
+(`localStorage["plan:token"]`, same origin) and send it with every call. Brief
+`SEC-1`, two migrations: `2026-12-21-trainer-1-device.sql` adds the functions
+below; `2026-12-21-trainer-2-close.sql`, applied separately once the pages that
+use them are live, takes away what the anon key had before.
 
-- `task_sets`: anon may `select` only rows with
-  `scheduled_date <= current_date + 1` (no peeking far ahead, allows timezone slack).
-  No insert/update/delete for anon.
-- `results`: anon may `insert` only, and only the columns the page sends
-  (column-level grant: `task_set_id, answers, correct_count, total_autochecked,
-  duration_seconds, interrupted, learner, submitted_at`) — never
-  `chest_reward`, `stars_credited` or `stars_multiplier` (§7.4). No
-  select/update/delete for anon.
-- `progress`: anon may `select` only. Writes only happen through the
-  `record_progress` RPC (see §7.1), never directly.
-- `weekly_stats()` (§7.2) is executable by anon but returns aggregates only.
-- All writes of `task_sets` and reads of `results` happen through the Supabase
-  MCP / dashboard (service role) — i.e., by parent/Claude, never by the page.
+All `security definer`, `volatile` (so POST only), jsonb answers;
+`{"error":"auth"}` for a missing, unknown or revoked token.
+
+| Function | anon | Does |
+|---|---|---|
+| `trainer_sets(p_token, p_learner, p_day)` | yes | `{"sets":[…]}`, whole `task_sets` rows of that day; an empty list for a day after tomorrow (Vilnius). |
+| `trainer_stars(p_token, p_learner)` | yes | `{"total_stars": n}` for the header. |
+| `trainer_save(p_token, p_learner, p_set, p_answers, p_duration, p_interrupted)` | yes | The token, then `trainer_result_put`. |
+| `trainer_result_put(…, p_today)` | no | The checks and the insert, below. |
+| `trainer_record(p_token, p_set)` | yes | `record_progress` (§7.1), but a set pays at most 2 stars per item (before a doubled day) and `pirma_savaite` counts different sets. `{"error":"none"}` without a result. |
+| `trainer_chest_ready(p_token, p_set)`, `trainer_chest_open(p_token, p_set, p_pick)` | yes | `{"ready": …}`; `open_chest`'s answer as an object (§7.4). |
+| `trainer_week_stats(p_token, p_learner)`, `trainer_week_status(p_token, p_learner)` | yes | `weekly_stats` (§7.2); `{"days": week_status}` (§8.1). |
+
+**A result is checked before it is written.** Refusals, with no row:
+- `set`: no such set, not the named learner's, or its day is after tomorrow;
+- `size`: the answers take more than 128 KiB as text (the largest seed set, 16
+  tasks, gives 2 KB; an extreme one built from §7.3 and §13.4, 40 tasks with
+  three 300-word readings and every word marked wrong, 62 KB);
+- `answers`: not an array, longer than the set's items, an entry for no item of
+  the set, two entries for one item, or a field of the wrong kind that the
+  statistics read (`correct`, `stars`, `seconds`, `rushed`, `words_per_minute`,
+  `error_words`);
+- `limit`: the set already has 20 rows from the last 24 hours. A reload writes
+  no row, a half-done set writes one, and a replay means doing the whole set
+  again, so 20 in a day is out of a child's reach.
+
+`correct_count`, `total_autochecked` and `submitted_at` are set by the server.
+The page sends only answers that belong to the set as loaded
+(`NMPPGames.ownAnswers`) and keeps a refused result on the device.
+
+**Not signed in.** Without a token, or when the server refuses it (it is then
+removed), the trainer shows one screen: „Prijunk šį įrenginį“ or „Šį įrenginį
+reikia prijungti iš naujo“, a sentence, and „Įvesti kodą“, which opens
+`/planas/?who=…&back=trainer` (with this page's `date` and `subject`). After the
+sign-in the plan page goes back to the trainer (`PlanCore.trainerBack` builds
+that address from known parts only). A token refused while a result is being
+saved: the same screen says the answers are kept; they are sent on return.
+
+After step 2 the anon key has no select on `task_sets` and `progress`, no insert
+on `results`, no policy on the three, and no execute on `record_progress`,
+`add_stars`, `chest_ready`, `open_chest`, `weekly_stats` and `week_status`; the
+sections below name those where they say how the numbers are worked out. Writing
+`task_sets` and reading `results` stays with the Supabase MCP / dashboard.
 
 ## 7. UI requirements (important — the child has handwriting and visual-motor difficulties)
 
@@ -772,8 +808,9 @@ any set.
 `/h` and `/l` show, for each weekday of the current week, whether that day's
 trainer set was done: a mark on the day tab (✓ / ✗ / ◐) and a chip next to the
 NMPP tag on the task card („✓ Atlikta“, „Praleista“, „Nebaigta“) — never colour
-alone. The pages have no results access, so they call the read-only
-`week_status(learner)` RPC, which returns only `{date,total,done,correct,scored,subjects}`
+alone. The pages have no results access, so they call
+`trainer_week_status` with the plan page's device token (§6; no token: no
+request and no status), which returns, as `days`, only `{date,total,done,correct,scored,subjects}`
 per day (14 days back to tomorrow; `done` = sets with a non-interrupted result,
 `correct`/`scored` = `correct_count`/`total_autochecked` of each set's first
 completed result).
@@ -1342,15 +1379,19 @@ points.
   is set on all of them): changing the codes is what to do when the family
   code has leaked, so the old tokens stop working and each device needs the
   new family code.
-- **Rate limit**: one helper, `plan_code_check`, does every code check. 8 wrong
-  codes of the same kind in the last 15 minutes → the answer is `locked` and
-  the code is not looked at; every check writes one `plan_attempts` row and
+- **Rate limit**: one helper, `plan_code_check`, does every code check, per kind
+  of code over the last 15 minutes: 8 wrong codes from one caller lock that
+  caller, 40 from all callers together lock everybody. Locked → the answer is
+  `locked` and the code is not looked at; every check writes one `plan_attempts` row and
   first deletes the rows older than 7 days; checks of one kind run one at a
-  time. The count is shared by everyone who tries codes of that kind, so wrong
-  guesses from anywhere can keep new sign-ins locked for a while (signed-in
-  devices keep working). The three kinds are counted apart, and a bad
-  device token is refused before the parent code is looked at, so only a
-  signed-in device can try parent codes.
+  time. A caller is the address in the `cf-connecting-ip` request header, which
+  the Supabase platform sets on every request
+  (<https://supabase.com/docs/guides/api/query-plans>); IPv6 counts by its /64;
+  calls without a readable address count as one caller. Only a salted hash is
+  stored (`plan_attempts.caller_hash`, salt in `plan_access.caller_salt`;
+  `plan_caller_hash`, internal). Signed-in devices keep working during a lock.
+  The three kinds are counted apart, and a bad device token is refused before
+  the parent code is looked at, so only a signed-in device can try parent codes.
 - No function returns a hash, a code, or another device's token.
 
 Where a code or the token is held by the page (the same list is at the top of
@@ -1387,7 +1428,9 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`, then
 `2026-12-15-plan-10-old-bonus.sql`, then `2026-12-17-plan-11-overview.sql`,
 then `2026-12-17-plan-12-week-left.sql`, then `2026-12-18-plan-13-tests.sql`,
-then `2026-12-21-plan-14-put-off.sql`.
+then `2026-12-21-plan-14-put-off.sql`, then `2026-12-21-trainer-1-device.sql`
+(§6; also the rate limit per caller), then, separately,
+`2026-12-21-trainer-2-close.sql`.
 
 | Function | anon | Does |
 |---|---|---|

@@ -2875,3 +2875,10 @@ test("the page: „Ne šiandien“ calls plan_put_off; „Daryti dabar“ and th
   assert.ok(body("endScreen").includes("C.endView(skipped.length, !!(st && st.passed), st && st.day_bonus)"));
   assert.ok(src.includes("plan_put_off: function (b) { return C.mockPutOff(day.lessons, b); },"));
 });
+
+test("trainerBack: only the trainer's own two addresses, with a real day and subject", () => {
+  assert.equal(C.trainerBack("?who=h&back=trainer"), "../");
+  assert.equal(C.trainerBack("?who=l&back=trainer&date=2099-01-05&subject=gamta"), "../l/uzduotys/?date=2099-01-05&subject=gamta");
+  assert.equal(C.trainerBack("?who=h&back=trainer&date=2099-02-31&subject=//evil.test"), "../");
+  for (const q of ["", "?who=h", "?back=https://evil.test/", "?back=//evil.test", "?back="]) assert.equal(C.trainerBack(q), null);
+});

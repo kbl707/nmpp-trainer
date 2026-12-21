@@ -109,8 +109,9 @@ function render(){
 function show(i){[...tabs.children].forEach((x,k)=>x.classList.toggle('active',k===i));[...mainEl.children].forEach((x,k)=>x.classList.toggle('active',k===i));}
 render();
 
-// Per-day status from the trainer's database (aggregates only, via week_status).
-// Silent no-op if config.js / the network is unavailable.
+// Per-day status from the trainer's database (aggregates only, via trainer_week_status
+// with the plan page's device token).
+// Silent no-op if config.js / the network is unavailable or the device is not signed in.
 // Read at load and again on every return to the page (the sets open in another
 // tab, so this page stays open while the child works).
 (function(){
@@ -124,11 +125,14 @@ render();
   // (not while offline: a stale timetable beats the browser's error page)
   if(dayDate(jsToday)!==todayIso){if(navigator.onLine!==false)location.reload();return;}
   if(busy||Date.now()-lastAt<3000)return;
+  let token=null;try{token=localStorage.getItem('plan:token');}catch(e){}
+  if(!token)return;
   busy=true;
   // a request that hangs must not block later returns to the page
   const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),8000);
-  fetch(cfg.SUPABASE_URL+'/rest/v1/rpc/week_status',{method:'POST',signal:ac.signal,headers:{apikey:cfg.SUPABASE_ANON_KEY,Authorization:'Bearer '+cfg.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_learner:'h'})})
-    .then(r=>{if(!r.ok)throw 0;return r.json();}).then(rows=>{
+  fetch(cfg.SUPABASE_URL+'/rest/v1/rpc/trainer_week_status',{method:'POST',signal:ac.signal,headers:{apikey:cfg.SUPABASE_ANON_KEY,Authorization:'Bearer '+cfg.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:token,p_learner:'h'})})
+    .then(r=>{if(!r.ok)throw 0;return r.json();}).then(res=>{
+      if(!res||!Array.isArray(res.days))throw 0;const rows=res.days;
       // only a successful read starts the 3 s pause, so a failed one is retried
       // on the very next return
       lastAt=Date.now();

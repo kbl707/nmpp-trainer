@@ -260,6 +260,55 @@
     return saved;
   }
 
+  // ---- the signed-in device (SPEC.md §6, §14.3) ---------------------------
+  // The trainer reads and writes only with the device token the plan page keeps
+  // after its sign-in. Null when there is none, or it has not a token's shape.
+  function deviceToken(storage) {
+    try {
+      var t = storage.getItem("plan:token");
+      return /^[0-9a-f]{48}$/.test(t || "") ? t : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // A trainer_* call's outcome in one shape, { data, error }: a refusal comes
+  // from the server as {"error": word} with HTTP 200, so it is turned into an
+  // error here. `error.auth` = the device has to sign in (again).
+  function serverAnswer(res) {
+    if (!res || res.error) return { data: null, error: (res && res.error) || { code: "empty" } };
+    var d = res.data;
+    if (!isPlainObject(d)) return { data: null, error: { code: "empty" } };
+    if (d.error) return { data: null, error: { code: d.error, auth: d.error === "auth" } };
+    return { data: d, error: null };
+  }
+
+  // The answers that belong to the set as it is now, one per item: the server
+  // takes no others (a set can be corrected while a half-done copy waits here).
+  function ownAnswers(answers, items) {
+    var free = {};
+    (Array.isArray(items) ? items : []).forEach(function (it) {
+      if (isPlainObject(it) && it.id != null) free["i:" + it.id] = true;
+    });
+    return (Array.isArray(answers) ? answers : []).filter(function (a) {
+      var k = "i:" + (isPlainObject(a) ? a.item_id : "");
+      if (!free[k]) return false;
+      free[k] = false;
+      return true;
+    });
+  }
+
+  // The plan page's sign-in, told to come back to this trainer page (the plan
+  // page builds the way back itself: PlanCore.trainerBack).
+  function signInQuery(learner, search) {
+    var out = "?who=" + (learner === "l" ? "l" : "h") + "&back=trainer";
+    var q = new URLSearchParams(search || "");
+    ["date", "subject"].forEach(function (k) {
+      if (q.get(k)) out += "&" + k + "=" + encodeURIComponent(q.get(k));
+    });
+    return out;
+  }
+
   // Which of the day's other sets to offer after one is finished. `left` is
   // the server's count of the day's unfinished sets (null when unknown);
   // `doneLocally` holds ids this device has saved. Server says none left →
@@ -746,6 +795,10 @@
     answerText: answerText,
     flushAbandoned: flushAbandoned,
     flushPending: flushPending,
+    deviceToken: deviceToken,
+    serverAnswer: serverAnswer,
+    ownAnswers: ownAnswers,
+    signInQuery: signInQuery,
     remainingSets: remainingSets,
     W: W, H: H,
     buildPath: buildPath, positionAt: positionAt, project: project,

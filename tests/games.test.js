@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const sandbox = { window: {} };
+const sandbox = { window: {}, URLSearchParams };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "games.js"), "utf8"), sandbox);
 const G = sandbox.window.NMPPGames;
 const plain = (o) => JSON.parse(JSON.stringify(o)); // vm objects have a foreign prototype
@@ -530,4 +530,50 @@ test("sticker: no stand-in is one the trainer does not show", () => {
   ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene", "daile", "muzika", "technologijos",
     "fizinis", "informatika", "tikyba", "etika", "klase", "kita", "pratimai"].forEach((s) => all.push(G.sticker("subject", "h", s).emoji));
   ["🎁", "🔥", "🎵", "🎉", "✅"].forEach((e) => assert.ok(!all.includes(e), e));
+});
+
+// ---- the signed-in device (SPEC.md §6) ----------------------------------------
+
+const TOKEN = "ab".repeat(24);
+
+test("deviceToken: only a token's shape, null without one or without storage", () => {
+  const st = (v) => ({ getItem: (k) => (k === "plan:token" ? v : null) });
+  assert.equal(G.deviceToken(st(TOKEN)), TOKEN);
+  for (const v of [null, "", "locked", "null", TOKEN + "0", TOKEN.toUpperCase()]) assert.equal(G.deviceToken(st(v)), null);
+  assert.equal(G.deviceToken({ getItem() { throw new Error("blocked"); } }), null);
+});
+
+test("serverAnswer: a refusal with HTTP 200 is an error; auth is told apart", () => {
+  assert.deepEqual(G.serverAnswer({ data: { sets: [] }, error: null }), { data: { sets: [] }, error: null });
+  assert.deepEqual(G.serverAnswer({ data: { error: "auth" }, error: null }).error, { code: "auth", auth: true });
+  assert.deepEqual(G.serverAnswer({ data: { error: "limit" }, error: null }).error, { code: "limit", auth: false });
+  assert.deepEqual(G.serverAnswer({ data: null, error: { message: "x" } }).error, { message: "x" });
+  for (const res of [null, undefined, { data: null }, { data: [] }, { data: true }]) {
+    assert.ok(G.serverAnswer(res).error);
+    assert.ok(!G.serverAnswer(res).error.auth);
+  }
+});
+
+test("ownAnswers: one answer per item of the set, in the order given", () => {
+  const items = [{ id: "a" }, { id: "b" }, { type: "x" }];
+  const answers = [{ item_id: "b", n: 1 }, { item_id: "gone" }, { item_id: "a" }, { item_id: "b", n: 2 }, {}, null];
+  assert.deepEqual(G.ownAnswers(answers, items), [{ item_id: "b", n: 1 }, { item_id: "a" }]);
+  assert.deepEqual(G.ownAnswers(null, items), []);
+});
+
+test("a result refused by the server stays on the device; once taken it goes", async () => {
+  const make = () => {
+    const m = new Map([["u:s1", JSON.stringify({ task_set_id: "s1", answers: [] })]]);
+    return { m, get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, removeItem: (k) => m.delete(k) };
+  };
+  const st = make();
+  assert.deepEqual(await G.flushPending(st, "u:", async () => G.serverAnswer({ data: { error: "auth" } })), []);
+  assert.equal(st.m.size, 1);
+  assert.deepEqual(await G.flushPending(st, "u:", async () => G.serverAnswer({ data: { ok: true } })), ["s1"]);
+  assert.equal(st.m.size, 0);
+});
+
+test("signInQuery: whose page it is, the day and the subject; no other part", () => {
+  assert.equal(G.signInQuery("h", ""), "?who=h&back=trainer");
+  assert.equal(G.signInQuery("l", "?subject=gamta&date=2099-01-05&x=1"), "?who=l&back=trainer&date=2099-01-05&subject=gamta");
 });

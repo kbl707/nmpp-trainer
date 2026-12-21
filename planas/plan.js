@@ -21,7 +21,9 @@
 //     is sent. Nothing typed there is read from the address or stored.
 //   * device token: localStorage["plan:token"], and `memToken` below while
 //     the page is open (the only copy when storage is unavailable). Removed
-//     when the server refuses it and after a successful plan_setup.
+//     when the server refuses it and after a successful plan_setup. The
+//     trainer (/ and /l/uzduotys/) and the timetables (/h, /l) read the same
+//     key and send the token with their calls.
 // Nothing else: no code or token goes into the address, the console, another
 // storage key or the page text. (localStorage["plan:extra:<who>:<day>"] holds
 // only a small number: how many more old tasks the child asked for that day.)
@@ -109,6 +111,10 @@
     var t = memToken;
     try { t = localStorage.getItem(TOKEN_KEY) || memToken; } catch (e) { /* storage blocked */ }
     return C.loginOutcome(t) === "token" ? t : null;
+  }
+
+  function storedToken() {
+    try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
   }
 
   function setToken(t) {
@@ -1948,6 +1954,10 @@
       if (out === "token") {
         setToken(res);
         gateMsg("");
+        // the trainer sent this device here to sign in: back to it (only when
+        // the token was kept, or the trainer would send it here again)
+        var back = mock ? null : C.trainerBack(location.search);
+        if (back && storedToken() === res) { location.replace(back); return; }
         render();
         load();
       } else if (out === "locked") {
