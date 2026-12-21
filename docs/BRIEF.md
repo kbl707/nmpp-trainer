@@ -175,8 +175,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   slot; second amendment 2026-12-21: „Ne šiandien“ on tasks of the other
   subjects, never on Lithuanian, maths or English (brief `SKIP-1-not-today`,
   PR 34, live 2026-12-21); third amendment the same day: a day with a lesson
-  put off still earns its ten (brief `SKIP-2-stars-anyway`, not built yet;
-  until then such a day earns no ten)
+  put off still earns its ten (brief `SKIP-2-stars-anyway`, PR 35, migration
+  plan-14, live 2026-12-21; no limit on how many lessons a child puts off;
+  not yet seen on a real day or on the children's devices)
 - #17 A fixed amount of study a day, H 90 and L 60 minutes, also when the
   school posts nothing new: maths and Lithuanian every day, English three times
   a week, social studies and nature science once, one small subject when there
