@@ -1,6 +1,6 @@
 # nmpp-trainer — brief
 
-As of: 2026-12-17. Rewritten in place; history lives in git.
+As of: 2026-12-21. Rewritten in place; history lives in git.
 Entry point for any chat. Read this first, then the last 7 days of
 `docs/ops-log.md`.
 
@@ -174,7 +174,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   school timetable, the next open lesson of every timetabled subject, one per
   slot; second amendment 2026-12-21: „Ne šiandien“ on tasks of the other
   subjects, never on Lithuanian, maths or English (brief `SKIP-1-not-today`,
-  not built yet; open: whether such a day still earns its ten)
+  PR 34, live 2026-12-21; a day with a task put off earns no ten, as before;
+  open: whether it should)
 - #17 A fixed amount of study a day, H 90 and L 60 minutes, also when the
   school posts nothing new: maths and Lithuanian every day, English three times
   a week, social studies and nature science once, one small subject when there
