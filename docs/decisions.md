@@ -627,6 +627,20 @@ subject, oldest first, one lesson per timetable slot, as maths already works
 happens on the path again, at the school's pace; what still waits beyond the
 day's slots stays bonus work with its 5 stars.
 
+**Amendment 2026-12-21 (operator, second) — „Ne šiandien“ on the other subjects, never on the main three.**
+The operator asked for „Ne šiandien“ back so that a child can put a lesson
+off, with one limit in his words: it holds only for the lessons that are not
+the most important; Lithuanian, maths and English cannot be put off.
+- A task of any other subject (a lesson, an Eduka task, a hand-in) has the
+  small link „Ne šiandien“. A task of the day in Lithuanian, maths or English
+  has none, a hand-in included; a trainer task never has one.
+- An old hand-in keeps the link in every subject, so that the queue of old
+  work still moves on (#14, sixth amendment); the advisor's reading, old work
+  being the child's choice.
+- What the link does is unchanged (#14, fourth and sixth amendments). Open,
+  for the operator: whether a day with a lesson put off still earns its ten.
+Brief `SKIP-1-not-today`.
+
 
 ## #17 — A fixed amount of study every day, whatever the school posts · 2026-12-16 · decided by operator (design by advisor)
 
