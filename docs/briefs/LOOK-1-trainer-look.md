@@ -113,6 +113,37 @@ The confetti stays. **The „🎵 Švęsk su Scoop“ link is removed from both 
 screens** (the end of `finishSaved` and `renderChestFinish`), with its comment.
 Nothing takes its place.
 
+### Amendment, 2026-12-21: three lines, not six
+The operator saw the new end screen: the block under the title "is still too
+complex". This replaces points 2 to 5 of the list above, on the branch and PR
+that are already open.
+
+Under the character sticker the end screen shows three things and no more:
+1. the title, as now;
+2. **one** big line, „+N ⭐“, where N is this set's stars **plus the chest's
+   stars** when the chest gave stars (`reward_type` other than `double`); on a
+   replay the replay sentence stands in its place, as now. „Dviguba diena ×2“
+   stays as the small line under it on a doubled day only;
+3. **one** quiet line: the score („Teisingai: 4 iš 6“, or the points line of a
+   test).
+
+Gone from the end screen: the „Skrynia: …“ line (the chest screen has just
+shown it), the „Iš viso: ⭐ n“ line (the header shows the total) and the „n
+dienos iš eilės“ line. Nothing about how stars, the chest or the streak are
+counted or saved changes; the header's total and the badges work as before.
+„Dar liko:“, new badges, the test result, the week card and the credit stay
+where they are.
+
+`renderChestFinish` (the finish after a reload on the chest): the sticker, the
+title and one big line with the chest's reward („+3 ⭐“ or the doubled day's
+sentence); no „Iš viso:“ line.
+
+Acceptance, added: on the end screen of the run in point 3 there is exactly one
+element with the stars of the set, its number is set stars plus chest stars,
+and the page shows neither „Skrynia“, „Iš viso“ nor „iš eilės“; the header's
+total is unchanged from before this amendment. `SPEC.md` §7 and §7.4 say the
+same. New screenshots of the end screen at the four sizes.
+
 ## 6. Icons
 - ⭐ stays the mark of stars everywhere.
 - 🔊 (read aloud): one inline SVG speaker, 24 px, `currentColor`,
