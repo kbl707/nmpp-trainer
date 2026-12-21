@@ -4,8 +4,8 @@
     verify-live.py --base <page url> [--root DIR] [--ignore PATH ...]
                    [--tries N] [--wait SECONDS]
 
-Walks the same files the Pages artifact holds (the stamped working tree,
-without .git and .github), asks the live site for each one with a
+Walks the same files the Pages artifact holds (the stamped site folder,
+scripts/build-site.py; .git and .github never count), asks the live site for each one with a
 cache-defeating query and compares the bytes with the local file. A file
 that comes back empty, different or not at all is a failure. Failed files
 are asked again a few times (about two minutes in all by default), because
@@ -24,7 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# What actions/upload-pages-artifact@v3 leaves out of the artifact
+# What actions/upload-pages-artifact leaves out of the artifact
 # (tar --exclude=.git --exclude=.github: any path part with that name).
 EXCLUDED_PARTS = {".git", ".github"}
 

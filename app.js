@@ -1312,10 +1312,15 @@
         ${renderHintBlock(item)}
       `;
       wireHint(container, item);
-      const printLink = el(
-        `<a class="btn" href="${escapeHtml(data.url || "#")}" target="_blank" rel="noopener">Atsispausdinti lapą</a>`
-      );
-      container.appendChild(printLink);
+      // only an https address or a path on this site; anything else: no link
+      const printUrl = window.NMPPLinks ? window.NMPPLinks.safeLink(data.url) : null;
+      if (printUrl) {
+        container.appendChild(
+          el(`<a class="btn" href="${escapeHtml(printUrl)}" target="_blank" rel="noopener">Atsispausdinti lapą</a>`)
+        );
+      } else {
+        console.warn(`item ${item.id}: data.url ignored (needs an https address or a path on this site)`);
+      }
       const doneBtn = el(`<button type="button" class="btn btn-secondary" data-action="done">Padariau ✔</button>`);
       container.appendChild(doneBtn);
       doneBtn.addEventListener(

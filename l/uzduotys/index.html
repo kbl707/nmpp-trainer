@@ -4,6 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta http-equiv="Cache-Control" content="no-cache" />
+<!-- What this page may load (SPEC.md §8.3): scripts from this site and the one
+     pinned Supabase library; styles from this site and Google Fonts; pictures
+     from this site; connections only to the database. No inline script. Style
+     attributes are allowed because the table tasks set their column count so. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; connect-src https://*.supabase.co; img-src 'self'; base-uri 'none'; form-action 'none'" />
 <title>L treniruotė</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,8 +38,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
   <script src="../../config.js"></script>
-  <script>window.NMPP_LEARNER = "l";</script>
+  <script src="learner.js"></script>
   <script src="../../svg.js"></script>
+  <script src="../../links.js"></script>
   <script src="../../games.js"></script>
   <script src="../../test-mode.js"></script>
   <script src="../../app.js"></script>
