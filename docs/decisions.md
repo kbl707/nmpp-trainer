@@ -719,6 +719,13 @@ holidays.** From 2026-12-21 to 2027-01-03, the school's holidays, H has 45 and L
 25 and 26 December and 1 January stay free. Briefs `DAY-3-light-days` (the
 builder) and `DAY-4-light-weeks-page` (the week goals on the parents' page).
 
+**Amendment 2026-12-21 (operator, third) — DeepSeek's model takes OpenAI's
+place in the check.** The operator's word: drop GPT from the check. The check
+keeps two readers who each read alone: Google's model and, in OpenAI's place,
+DeepSeek's (the advisor's reading, so that a disagreement still means
+something). Until the change is installed the check runs as before. Only task
+text goes to the makers, as now. Brief `CHECK-3-deepseek-for-openai`.
+
 
 ## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
 
@@ -794,6 +801,7 @@ three weeks whether it is worth it.
 - The three-maker check (decision #17) stays as it is and runs on the final
   set. Whether DeepSeek takes OpenAI's place in the check is not decided and
   not tested.
+  Decided the same day: see decision #17, third amendment.
 - Only the task text and the child's age and grade go to the models: no names,
   no recordings, nothing about the family.
 - On trial: every set written this way is logged (cost, time, what the critic

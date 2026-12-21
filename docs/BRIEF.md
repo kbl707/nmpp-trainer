@@ -221,6 +221,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   as it is (operator, 2026-12-21). Every such set is logged privately; verdict
   due 2027-01-11 (scheduled task `chain-writing-verdict`). No set written this
   way is in the plan yet.
+  In the check DeepSeek's model takes OpenAI's place (decision #17, third
+  amendment, operator 2026-12-21; brief `CHECK-3-deepseek-for-openai`, being
+  built, not installed: the check still runs with OpenAI and Google).
 
 ## Open items
 | Item | Owner | Due | Where |
