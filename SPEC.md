@@ -1129,7 +1129,11 @@ that fills the plan lives in school-sync (`PLAN-2-builder`, `PLAN-4-builder`,
   evening before at 20:00 on the device's clock, so from 08:00 the end screen
   says the plan is not refreshed yet and the parents' view has its line
   (before 08:00 it looks like `mock=done`); `mock=stars` passed days and old
-  work for the stars screen; `mock=empty` and `mock=stale` those states. In the
+  work for the stars screen; `mock=skip` every task of the day done but the
+  nature lesson, so „Ne šiandien“ on it shows the finished day with
+  „Atidėta:“ (brief `SKIP-2-stars-anyway`; in every variant `plan_put_off` is
+  answered in memory by `PlanCore.mockPutOff`, with the server's rule);
+  `mock=empty` and `mock=stale` those states. In the
   mock the parent code „klaida“ plays a wrong code and „užrakinta“ a lock-out
   for approving and undoing; any other code is accepted. „Grąžinti“ takes no
   code in the mock either. In every mock variant that has the day's maths
@@ -1226,8 +1230,16 @@ approves it. The child may tap any step (`ticked`, "I did it"); that does not
 change who confirms it. A step counts as done when it is `approved` or
 `auto_done`.
 
-**A passed day**: it has at least one step in a `today` lesson and none of those
-steps is `open` (a `ticked` step counts). `plan_day_sync` keeps `plan_days`
+**A passed day**: it has at least one step in a `today` lesson that is not put
+off and none of those steps is `open` (a `ticked` step counts). A lesson **is
+put off** when `plan_lessons.put_off` (a date, null by default) equals its
+`day` (decision #16, third amendment, brief `SKIP-2-stars-anyway`): „Ne
+šiandien“ on a task of the day sets it (`plan_put_off`, 14.4), and the steps of
+a put-off lesson are left out of both counts (`plan_day_counts`). When the
+builder moves an unfinished lesson to another day (`plan_put_day` sets `day`
+and never writes `put_off`), it stops being put off by itself. A day whose
+every lesson is put off has nothing to count and is not passed. Old work
+(`later`) is never put off on the server. `plan_day_sync` keeps `plan_days`
 true: passed and no row → a row, but only for yesterday, today or tomorrow on
 the database's clock (a day whose unfinished cards were moved away must not turn
 passed later, and a future day with a finished hand-in card must not turn passed
@@ -1346,13 +1358,15 @@ then `2026-12-04-plan-2-lanes.sql`, then `2026-12-06-plan-3-stars.sql`, then
 `2026-12-10-plan-6-give-back-no-code.sql`, then `2026-12-11-plan-7-media.sql`, then
 `2026-12-11-plan-8-media-off.sql`, then `2026-12-15-plan-9-trainer-done.sql`, then
 `2026-12-15-plan-10-old-bonus.sql`, then `2026-12-17-plan-11-overview.sql`,
-then `2026-12-17-plan-12-week-left.sql`, then `2026-12-18-plan-13-tests.sql`.
+then `2026-12-17-plan-12-week-left.sql`, then `2026-12-18-plan-13-tests.sql`,
+then `2026-12-21-plan-14-put-off.sql`.
 
 | Function | anon | Does |
 |---|---|---|
 | `plan_setup(p_setup, p_family, p_parent) → text` | yes | Sets both codes and signs every device out (14.3). Answers, checked in this order: `closed` (no setup hash is set), `weak` (a new code under 6 characters, or two equal codes; the setup code is not looked at and no attempt is spent), `locked`, `bad` (wrong setup code), `ok`. |
 | `plan_login(p_family, p_label) → text` | yes | Right code → a new token; wrong → null; locked → the word `locked`. |
-| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, lane, minutes, steps[], links[]}], progress{done,total}, waiting, updated_at, stars{today, week, waiting_week, day_bonus, old_bonus, passed, passed_days[], old_week}, uploads[{id, subject, kind, title, where, due, lane, day}]}`; lessons and steps in `sort` order. **The old-work bonus** (brief `UNIFY-3-old-work-bonus`): one constant beside the day bonus, `c_old` = 5, the only place it is set; `old_bonus` is that constant. `old_done` = the learner's `later` lessons with at least one step, none open, whose latest `ticked_at` or `approved_at` falls in the week of `p_day` (`old_week` is their count). `week` also gains `c_old` for every lesson in `old_done`, so an old task done earlier in the same week counts too; `today` gains `c_old` for every lesson in `old_done` whose card sits on `p_day`. The bonus is counted, not stored: a step handed back or opened again takes its lesson out of `old_done` and the bonus goes with it. `plan_day_sync`, `plan_day_held` and `bonus_day` do not change: the day's ten still come from the day's own (`today`) work only. `uploads` = every lesson of the learner with `hand_in.state = "open"` on `p_day` or later that still has a step `open` or `ticked`, or no step at all (a hand-in whose steps are all `approved` or `auto_done` is not listed); due date ascending, no due date last. |
+| `plan_day(p_token, p_learner, p_day) → jsonb` | yes | `{"error":"auth"}` for a bad or revoked token. Else `{learner, day, lessons[{id, subject, kind, lesson_no, title, note, hand_in, source, lane, minutes, put_off, steps[], links[]}], progress{done,total}, waiting, updated_at, stars{today, week, waiting_week, day_bonus, old_bonus, passed, passed_days[], old_week}, uploads[{id, subject, kind, title, where, due, lane, day}]}`; lessons and steps in `sort` order; `put_off` is true when the lesson's `put_off` is its `day` (14.2), else false. **The old-work bonus** (brief `UNIFY-3-old-work-bonus`): one constant beside the day bonus, `c_old` = 5, the only place it is set; `old_bonus` is that constant. `old_done` = the learner's `later` lessons with at least one step, none open, whose latest `ticked_at` or `approved_at` falls in the week of `p_day` (`old_week` is their count). `week` also gains `c_old` for every lesson in `old_done`, so an old task done earlier in the same week counts too; `today` gains `c_old` for every lesson in `old_done` whose card sits on `p_day`. The bonus is counted, not stored: a step handed back or opened again takes its lesson out of `old_done` and the bonus goes with it. `plan_day_sync`, `plan_day_held` and `bonus_day` do not change: the day's ten still come from the day's own (`today`) work only. `uploads` = every lesson of the learner with `hand_in.state = "open"` on `p_day` or later that still has a step `open` or `ticked`, or no step at all (a hand-in whose steps are all `approved` or `auto_done` is not listed); due date ascending, no due date last. |
+| `plan_put_off(p_token, p_lesson uuid, p_on boolean) → jsonb` | yes | „Ne šiandien“ on a task of the day and taking it back (decision #16, third amendment, brief `SKIP-2-stars-anyway`, `2026-12-21-plan-14-put-off.sql`). `{"error":"auth"}` for a bad or revoked token; `{"error":"none"}` for no such lesson. `p_on = true` is refused with `{"error":"not_allowed"}` unless the lesson's `lane` is `today`, its `kind` is not `trainer` and its `subject` is not `lietuviu`, `matematika` or `anglu` (the server keeps the rule, not only the page); `false` is always allowed. `true` sets `put_off = day`, `false` sets it null; the same value twice changes nothing; `updated_at` is not touched. Then the lesson's day is synced. Returns `{"id", "put_off": true \| false, "day_passed": <plan_day_sync's answer>}`. |
 | `plan_tick(p_token, p_step, p_on) → jsonb` | yes | Every step, whatever its `confirm`: `open` ↔ `ticked`. An `approved` or `auto_done` step is returned unchanged. Syncs the day; returns the step with `day_passed`. |
 | `plan_approve(p_token, p_parent, p_steps uuid[]) → jsonb` | yes | The listed `child` and `parent` steps that are `open` or `ticked` become `approved`, each with one `plan_points` row; their days are synced. `{"ok":true,"approved":n}` or `{"error":"auth" \| "code" \| "locked"}`. |
 | `plan_reopen(p_token, p_parent, p_step) → jsonb` | yes | An `approved` step back to `open`, its ledger row deleted, its day synced. `{"ok":true,"reopened":0 \| 1}` or the same errors. |
@@ -1367,7 +1381,7 @@ then `2026-12-17-plan-12-week-left.sql`, then `2026-12-18-plan-13-tests.sql`.
 | `plan_step_done_at()` (trigger `plan_step_done_at` on `plan_steps`, before insert or update) | no | Keeps `done_at` (14.2). |
 | `plan_put_day(p_learner, p_day, p_lessons jsonb) → jsonb` | **no** (service role) | The readers' writer, below. |
 | `plan_trainer_done()` (trigger `plan_trainer_done` on `results`, after insert, for each row) | no | A finished trainer set marks its plan stop done at once (brief `UNIFY-1-trainer-link`). Acts only on a row with `interrupted = false`. Reads the learner from `task_sets` by the row's `task_set_id` (never the row's own `learner`, which the client writes), then that learner's card in `plan_lessons` with `kind = 'trainer'` and `ext_key = 'trainer:' \|\| <set id>`, and on it the steps of kind `trainer` that are `open` or `ticked`: those become `auto_done` (`ticked_at` and every other column stay; `approved` and `auto_done` steps are not touched), and when any changed the card's day is synced (`plan_day_sync`), so the day's ten come with it. No card or no such step: nothing happens. It never fails the insert: everything runs in a block that catches any error and raises only a warning, and the row is returned unchanged. Execute is revoked from `public`, `anon` and `authenticated`. |
-| `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
+| `plan_code_check`, `plan_device_ok`, `plan_step_json`, `plan_day_counts`, `plan_day_sync`, `plan_day_held` | no | Internal helpers. `plan_day_counts(p_learner, p_day)` (stable) gives the two counts a day is decided by, over the steps of the learner's `today` lessons of that day that are not put off: `n_total`, and `n_open` (open, but not a step holding this very day's ten, `bonus_day = p_day`); `plan_day_sync` takes them from it, so they can be tested on any day. A step object (`plan_step_json`) carries `returned`: true while the step is `open` and `returned_at` is set; and `returned_by`: `"parent"` while it is `open`, `returned_at` is set and `parent_returned_at >= returned_at`, `"reader"` while it is `open` with `returned_at` set otherwise, else null. |
 
 `plan_put_day` takes an array of lessons:
 
@@ -1459,7 +1473,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   title; 🎧 before the second line of a stop whose lesson — of today or old
   — has a recording the child is offered and has not heard, hidden from
   screen readers, which hear „su įrašu“ there instead (`stopInfo(…).voice`);
-  a done stop ticked, a skipped one „ne šiandien“), the day's star
+  a done stop ticked, a skipped one „ne šiandien“ — put off on this visit,
+  on the device (an old task) or on the server (`put_off`, on every visit and
+  device; `PlanCore.skippedOf`) — and never the suggested one), the day's star
   („+10 ⭐ už visą dieną“, lit when the day is passed) after the returned
   tasks and the day's own, with
   the old tasks (taken from the end screen,
@@ -1468,8 +1484,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   task, „Toliau“ after.
   **Any order** (ninth amendment): every stop whose task is not done is one
   button, ring and label, that opens that task (`PlanCore.stopInfo`); a stop
-  put off on this visit („ne šiandien“) is taken back first, as „Daryti
-  dabar“ does. A done stop and the day's star are not buttons. The path's
+  put off („ne šiandien“) is taken back first, as „Daryti
+  dabar“ does (on the server too when the server has it put off). A done stop and the day's star are not buttons. The path's
   order is only the suggestion: „Pradėti“ / „Toliau“ still open the first
   task not done, after any task the child lands on the day's plan, and
   `dayTasks`, the stars and the day's ten do not depend on the order. The
@@ -1583,8 +1599,18 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   same through `PlanCore.finishedByRead`) for 1.3 s and a short sound made in code, then the
   day's plan. A failed save keeps the task open with the calm line „Nepavyko
   išsaugoti. Patikrink internetą ir paspausk dar kartą.“ „Ne šiandien“ moves
-  on without a tick, for this visit only; on an old task it holds for the
-  day on this device, also after the page is opened again (14.3).
+  on without a tick. On a task of the day that has it
+  (`PlanCore.putOffOnServer`: not old, lane `today`, not a trainer task, not
+  a main subject) it calls `plan_put_off(…, true)` (decision #16, third
+  amendment): the task stays put off on every visit and device, and the
+  stars and the day's star follow the answer's `day_passed` at once, as
+  after a tick (`PlanCore.putOffSaved`), with the day's sound when the day
+  just turned passed; then the day is read again. „Daryti dabar“ and a press
+  on a put-off stop call it with `false` first (the page shows the task as
+  taken back at once). When the function is not in the database yet (404),
+  refuses or the call fails, nothing is shown and the task is put off for
+  this visit only. On an old task it holds for the day on this device, also
+  after the page is opened again (14.3); an old task is never sent.
 - **The end of the day** (no task left): „Šiandienos užduotys padarytos!“ with
   the character, „Gavai +10 ⭐ už dieną.“ when the server says the day is
   passed, the row „Seni darbai šią savaitę“ (five boxes, a tick per old task
@@ -1606,13 +1632,18 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   the list is done or put off, so when the day's own (and returned) tasks
   are done; after an old task taken from it is done it comes again with the
   next offer. A day with no lessons of its own shows the end screen at once
-  (no day's ten), with the offer. With skipped tasks:
-  „Beveik viskas.“ and each skipped task with „Daryti dabar“ (which also
-  takes an old task off the stored put-off list).
+  (no day's ten), with the offer. With tasks put off (`PlanCore.endView`):
+  when the day's ten count (`stars.passed`), it is the finished day
+  („Šiandienos užduotys padarytos!“, the character, „Gavai +10 ⭐ už
+  dieną.“) and under it a quiet list „Atidėta:“ with each put-off task and
+  „Daryti dabar“; when they do not count, „Beveik viskas.“ and the same list
+  without the title. „Daryti dabar“ takes the task back (an old task off the
+  stored put-off list, a task of the day on the server too) and opens it.
 - **„Mano žvaigždutės“**: „⭐ N šią savaitę“, the week row Pr A T K Pn Š from
   `stars.passed_days`, the old row, „Atgal“, and a small grey line „Lipdukai:
   Flaticon.com“ linking to `https://www.flaticon.com/`.
-- The day's ten depend on the day's own work only, as the server counts them.
+- The day's ten depend on the day's own work only, as the server counts them;
+  a task of the day put off on the server is left out (14.2).
   **The old-work bonus** (brief `UNIFY-3-old-work-bonus`): an old task done
   earns `stars.old_bonus` (5) on top of its own points, counted by the server
   (14.4); on the page `PlanCore.starsAfter` adds it to `today`, `week` and
@@ -1663,7 +1694,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   - **A row names its lesson and links to it** (ninth amendment): the small
     line of a row of „Laukia patvirtinimo“ reads subject, the lesson number
     when there is one, title, points and who marks it („Matematika · 61
-    pamoka · title · +2 · vaikas pažymėjo“; `PlanCore.rowSmall`), and of
+    pamoka · title · +2 · vaikas pažymėjo“; `PlanCore.rowSmall`; a row of a
+    lesson the child put off today ends „· ne šiandien“), and of
     „Patvirtinta šiandien“ the same without who. A row whose lesson has a link
     (`PlanCore.rowLink`: its `post` link, else its first safe link) shows it
     as a small link beside the text: „Atidaryti Classroom“ for a `post` link,

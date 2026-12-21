@@ -448,6 +448,10 @@ body.who-l .dlab i { font-size: 18px; }
 .qrest { margin-top: 22px; }
 .qrest .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 0; }
 .qrest .qdue { margin: 0; }
+/* the finished day with tasks put off: a quiet list under „Atidėta:“ */
+.qrest-title { margin: 26px 0 0; color: var(--soft); font-size: 17px; font-weight: 600; }
+.qrest-title + .qrest { margin-top: 6px; }
+.qrest.quiet .row > b { color: var(--muted); font-weight: 600; }
 
 .oldrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 30px; color: var(--soft); font-size: 16px; }
 .oldrow > span:first-child { margin-right: 6px; }

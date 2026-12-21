@@ -2110,7 +2110,7 @@ test("the end screen: the line when nextOld gives nothing, the way back to the p
   assert.ok(end.includes('el("button", "qskip", C.BACK_TO_DAY)'));
   assert.ok(end.includes('go("path", null)'));
   // the path is drawn even when nothing is left, and its button leads back to the end
-  assert.ok(body("renderDay").includes('if (C.currentTask(ts, S.skipped) < 0 && S.screen !== "path") endScreen(box, ts);'));
+  assert.ok(body("renderDay").includes('if (C.currentTask(ts, skippedNow()) < 0 && S.screen !== "path") endScreen(box, ts);'));
   assert.ok(body("planScreen").includes('if (cur >= 0) go("task", ts[cur].id); else go("plan", null);'));
   // the parents' line, and nothing on the child's screens
   assert.ok(body("renderParents").includes("C.notRefreshedToday(S.data.updated_at, new Date(), P.day)"));
@@ -2716,4 +2716,162 @@ test("the mock day: the gamta lesson has „Ne šiandien“, the maths lesson an
       assert.strictEqual(C.taskView(find("lietuviu", "handin"), DAYX, o).skip, null, who);
     }
   }
+});
+
+// ---- a task of the day put off on the server (decision #16, third amendment; brief SKIP-2-stars-anyway) ----
+
+test("lessonPutOff and putOffOnServer: the server's put_off on a lesson of the day; which „Ne šiandien“ is sent", () => {
+  const t = (subject, kind, lane, old, extra) =>
+    ({ id: "x", old: !!old, lesson: L("x", subject, kind, lane, [step("x1", "child", "open")], extra) });
+  // the server's flag, only on a lesson of the day
+  assert.strictEqual(C.lessonPutOff(L("a", "gamta", "lesson", "today", [], { put_off: true })), true);
+  assert.strictEqual(C.lessonPutOff(L("a", "gamta", "lesson", "today", [], { put_off: false })), false);
+  assert.strictEqual(C.lessonPutOff(L("a", "gamta", "lesson", "today", [])), false, "an older server");
+  assert.strictEqual(C.lessonPutOff(L("a", "gamta", "lesson", "later", [], { put_off: true })), false);
+  assert.strictEqual(C.lessonPutOff(L("a", "gamta", "lesson", "today", [], { put_off: "2026-12-09" })), false);
+  assert.strictEqual(C.lessonPutOff(null), false);
+  // sent: a task of the day, not main, not a trainer task, a hand-in or an Eduka task alike
+  assert.strictEqual(C.putOffOnServer(t("gamta", "lesson", "today")), true);
+  assert.strictEqual(C.putOffOnServer(t("muzika", "homework", "today", false, { hand_in: { where: "x", state: "open" } })), true);
+  assert.strictEqual(C.putOffOnServer(t("daile", "lesson", "today", false, { source: "eduka" })), true);
+  assert.strictEqual(C.putOffOnServer(t(undefined, "lesson", "today")), true, "a missing subject is not main");
+  // not sent: a main subject, a trainer task, an old task (the device keeps it), no task
+  for (const s of ["lietuviu", "matematika", "anglu"]) assert.strictEqual(C.putOffOnServer(t(s, "lesson", "today")), false, s);
+  assert.strictEqual(C.putOffOnServer(t("gamta", "trainer", "today")), false);
+  assert.strictEqual(C.putOffOnServer(t("gamta", "lesson", "later", true)), false);
+  assert.strictEqual(C.putOffOnServer(t("gamta", "homework", "later", true, { hand_in: { where: "x", state: "open" } })), false);
+  assert.strictEqual(C.putOffOnServer(t("gamta", "lesson", "parent", false)), false);
+  assert.strictEqual(C.putOffOnServer(null), false);
+});
+
+test("skippedOf: put off on this visit or device, and every lesson the server says is put off", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "open")]),
+    L("b", "gamta", "lesson", "today", [step("b1", "child", "open")], { put_off: true }),
+    L("c", "daile", "lesson", "later", [step("c1", "child", "open")], { put_off: true }),
+  ];
+  eq(C.skippedOf(lessons, {}), { b: true });
+  eq(C.skippedOf(lessons, { c: true, z: false }), { c: true, b: true });
+  eq(C.skippedOf(null, null), {});
+  // on every visit: the put-off lesson is not the suggested task, its stop reads „ne šiandien“
+  const ts = C.dayTasks(lessons, DAYX, 0);
+  const sk = C.skippedOf(lessons, {});
+  eq(C.taskStates(ts, sk), ["now", "skip"]);
+  assert.strictEqual(C.stopInfo(ts[1], "skip").sub, "ne šiandien");
+  // maths done: nothing is suggested, the end screen comes
+  const ls2 = [Object.assign({}, lessons[0], { steps: [step("a1", "child", "ticked")] }), lessons[1]];
+  assert.strictEqual(C.currentTask(C.dayTasks(ls2, DAYX, 0), C.skippedOf(ls2, {})), -1);
+});
+
+test("setPutOff, starsPassed and putOffSaved: the lesson and the day's ten follow the answer at once", () => {
+  const lessons = [
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "ticked", { points: 2 })]),
+    L("b", "gamta", "lesson", "today", [step("b1", "child", "open", { points: 3 })]),
+  ];
+  const data = { day: DAYX, lessons, stars: { today: 2, week: 30, waiting_week: 2, day_bonus: 10, passed: false, passed_days: ["2026-12-07"] } };
+  // optimistic: only the lesson's flag, nothing else, the input left alone
+  const d0 = C.setPutOff(data, "b", true);
+  assert.strictEqual(d0.lessons[1].put_off, true);
+  assert.strictEqual(lessons[1].put_off, undefined);
+  assert.strictEqual(d0.stars, data.stars);
+  assert.strictEqual(C.setPutOff(data, "nope", true), data);
+  // the server's answer: put off, the day's ten count
+  const d1 = C.putOffSaved(data, { id: "b", put_off: true, day_passed: true });
+  assert.strictEqual(d1.lessons[1].put_off, true);
+  eq(d1.stars, { today: 12, week: 40, waiting_week: 2, day_bonus: 10, passed: true, passed_days: ["2026-12-07", DAYX] });
+  assert.strictEqual(C.starCount(d1.stars), 40);
+  assert.strictEqual(C.weekRow(d1.stars, DAYX).find((x) => x.day === DAYX).got, true);
+  // taken back: the ten go
+  const d2 = C.putOffSaved(d1, { id: "b", put_off: false, day_passed: false });
+  assert.strictEqual(d2.lessons[1].put_off, false);
+  eq(d2.stars, { today: 2, week: 30, waiting_week: 2, day_bonus: 10, passed: false, passed_days: ["2026-12-07"] });
+  // the same answer twice changes nothing more
+  eq(C.putOffSaved(d1, { id: "b", put_off: true, day_passed: true }).stars, plain(d1.stars));
+  // an error, an unknown lesson or a broken answer leave the day as it is
+  for (const bad of [null, { error: "not_allowed" }, { error: "none" }, { id: "nope", put_off: true, day_passed: true }, { id: "b" }]) {
+    assert.strictEqual(C.putOffSaved(data, bad), data, JSON.stringify(bad));
+  }
+  // without day_passed the stars stay as they were
+  eq(C.putOffSaved(data, { id: "b", put_off: true }).stars, plain(data.stars));
+  // starsPassed on its own: no passed_days (an older server), no change when it is the same
+  eq(C.starsPassed({ today: 5, day_bonus: 10, passed: false }, true, DAYX), { today: 15, day_bonus: 10, passed: true });
+  eq(C.starsPassed({ today: 15, day_bonus: 10, passed: true }, true, DAYX), { today: 15, day_bonus: 10, passed: true });
+});
+
+test("starsOf (an older server or the mock): a put-off lesson is left out of the day's ten", () => {
+  const ls = (putOff) => [
+    L("a", "matematika", "lesson", "today", [step("a1", "child", "ticked")]),
+    L("b", "gamta", "lesson", "today", [step("b1", "child", "open")], { put_off: putOff }),
+  ];
+  assert.strictEqual(C.starsOf({ lessons: ls(false) }).passed, false);
+  assert.strictEqual(C.starsOf({ lessons: ls(true) }).passed, true);
+  assert.strictEqual(C.starsOf({ lessons: ls(true) }).today, 11);
+  // every lesson put off: no ten
+  const all = [L("b", "gamta", "lesson", "today", [step("b1", "child", "open")], { put_off: true })];
+  assert.strictEqual(C.starsOf({ lessons: all }).passed, false);
+});
+
+test("endView: put off on a day whose ten count is the finished day with „Atidėta:“; otherwise „Beveik viskas.“", () => {
+  eq(C.endView(1, true, 10), { finished: true, title: "Šiandienos užduotys padarytos!", bonus: "Gavai +10 ⭐ už dieną.", listTitle: "Atidėta:" });
+  eq(C.endView(2, false, 10), { finished: false, title: "Beveik viskas.", bonus: "", listTitle: "" });
+  eq(C.endView(0, true, 10), { finished: true, title: "Šiandienos užduotys padarytos!", bonus: "Gavai +10 ⭐ už dieną.", listTitle: "" });
+  eq(C.endView(0, false, 10), { finished: true, title: "Šiandienos užduotys padarytos!", bonus: "", listTitle: "" });
+  assert.strictEqual(C.endView(1, true).bonus, "Gavai +10 ⭐ už dieną.", "the day bonus when the server gives none");
+  assert.strictEqual(C.END_PUT_OFF, "Atidėta:");
+});
+
+test("rowSmall and approvable: a row of a lesson put off today ends „ne šiandien“", () => {
+  const lessons = [
+    L("b", "gamta", "lesson", "today", [step("b1", "parent", "open", { points: 3 })], { put_off: true }),
+    L("c", "daile", "lesson", "today", [step("c1", "parent", "open", { points: 1 })]),
+  ];
+  const rows = C.approvable(lessons);
+  assert.strictEqual(rows[0].putOff, true);
+  assert.strictEqual("putOff" in rows[1], false, "no key on other rows");
+  assert.strictEqual(C.rowSmall(rows[0]), "Gamtos mokslai · b · +3 · tvirtina tėvai · ne šiandien");
+  assert.strictEqual(C.rowSmall(rows[1]), "Dailė · c · +1 · tvirtina tėvai");
+});
+
+test("mockPutOff and ?mock=skip: the server's rule; the nature lesson put off finishes the day", () => {
+  for (const who of ["h", "l"]) {
+    const d = C.mockDay(who, DAYX, "skip", Date.parse("2026-12-09T09:00:00Z"));
+    assert.ok(d.lessons.every((l) => l.put_off === false), "every lesson says put_off");
+    const ts = C.dayTasks(d.lessons, DAYX, 0);
+    const cur = ts[C.currentTask(ts, {})];
+    assert.strictEqual(cur.lesson.subject, "gamta", who);
+    assert.strictEqual(C.putOffOnServer(cur), true);
+    assert.strictEqual(C.starsOf({ lessons: d.lessons }).passed, false);
+    // refused as on the server
+    const id = (pred) => d.lessons.find(pred).id;
+    eq(C.mockPutOff(d.lessons, { p_lesson: id((l) => l.subject === "matematika" && l.kind === "lesson"), p_on: true }), { error: "not_allowed" });
+    eq(C.mockPutOff(d.lessons, { p_lesson: id((l) => l.kind === "trainer"), p_on: true }), { error: "not_allowed" });
+    eq(C.mockPutOff(d.lessons, { p_lesson: id((l) => l.lane === "later"), p_on: true }), { error: "not_allowed" });
+    eq(C.mockPutOff(d.lessons, { p_lesson: "nope", p_on: true }), { error: "none" });
+    // the nature lesson put off: the day's ten count, the end screen is the finished day with the list
+    eq(C.mockPutOff(d.lessons, { p_lesson: cur.id, p_on: true }), { id: cur.id, put_off: true, day_passed: true });
+    const sk = C.skippedOf(d.lessons, {});
+    assert.strictEqual(C.currentTask(C.dayTasks(d.lessons, DAYX, 0), sk), -1);
+    assert.strictEqual(C.endView(1, C.starsOf({ lessons: d.lessons }).passed).listTitle, "Atidėta:");
+    // taken back: not passed again
+    eq(C.mockPutOff(d.lessons, { p_lesson: cur.id, p_on: false }), { id: cur.id, put_off: false, day_passed: false });
+  }
+  assert.strictEqual(C.readParams("?mock=skip", DAYX).mock, "skip");
+});
+
+test("the page: „Ne šiandien“ calls plan_put_off; „Daryti dabar“ and the put-off stop take it back first", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "planas", "plan.js"), "utf8");
+  const body = (name) => {
+    const i = src.indexOf("function " + name + "(");
+    assert.ok(i >= 0, name);
+    return src.slice(i, src.indexOf("\n  }\n", i));
+  };
+  assert.ok(body("putOff").includes("else if (C.putOffOnServer(task)) sendPutOff(task.id, true);"));
+  assert.ok(body("takeBack").includes("sendPutOff(id, false);"));
+  assert.ok(body("sendPutOff").includes('call("plan_put_off", { p_token: getToken(), p_lesson: id, p_on: on })'));
+  assert.ok(body("sendPutOff").includes("S.data = C.putOffSaved(S.data, res);"));
+  // „Daryti dabar“ and a press on a put-off stop
+  assert.ok(body("endScreen").includes("takeBack(t.id); go(\"task\", t.id);"));
+  assert.ok(body("planScreen").includes('if (st === "skip") takeBack(t.id);'));
+  assert.ok(body("endScreen").includes("C.endView(skipped.length, !!(st && st.passed), st && st.day_bonus)"));
+  assert.ok(src.includes("plan_put_off: function (b) { return C.mockPutOff(day.lessons, b); },"));
 });

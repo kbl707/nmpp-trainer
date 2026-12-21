@@ -113,7 +113,7 @@
 
   // ---- the address ----
 
-  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "back", "end", "done", "stars", "yesterday"];
+  var MOCKS = ["1", "stale", "empty", "later", "free", "returned", "back", "end", "done", "stars", "yesterday", "skip"];
 
   // ?who=h|l (default h), ?date=YYYY-MM-DD (default: today), ?sound=0 (no
   // sound), ?mock=…
@@ -471,6 +471,109 @@
     return MAIN_SUBJECTS.indexOf(subject) < 0;
   }
 
+  // ---- a task of the day put off on the server (decision #16, third amendment) ----
+
+  // Whether the server says the lesson is put off: plan_day's `put_off`. Only
+  // a lesson of the day (`today`) counts; an older server never says so.
+  function lessonPutOff(lesson) {
+    return !!lesson && lesson.put_off === true && laneOf(lesson) === "today";
+  }
+
+  // Whether „Ne šiandien“ on this task is sent to plan_put_off: a task of the
+  // day (not old, lane `today`) that has „Ne šiandien“ (canPutOff) — so never
+  // a trainer task and never lietuviu, matematika or anglu, as the server
+  // refuses. An old task stays put off on the device only.
+  function putOffOnServer(task) {
+    if (!task || task.old || !task.lesson || laneOf(task.lesson) !== "today") return false;
+    var kind = taskKind(task.lesson);
+    return kind !== "trainer" && canPutOff(task, kind);
+  }
+
+  // The tasks put off, id -> true: those put off on this visit or on the
+  // device (`visit`), and every lesson of the day the server says is put off
+  // (lessonPutOff), on every visit and device.
+  function skippedOf(lessons, visit) {
+    var out = {};
+    Object.keys(visit || {}).forEach(function (id) { if (visit[id] === true) out[id] = true; });
+    (lessons || []).forEach(function (l) { if (lessonPutOff(l)) out[String(l.id)] = true; });
+    return out;
+  }
+
+  // The day with one lesson's put_off set (`on`), as the page shows it at once
+  // before the server answers. Returns a new day object; the input is left alone.
+  function setPutOff(data, id, on) {
+    if (!data || !Array.isArray(data.lessons)) return data;
+    var hit = false;
+    var lessons = data.lessons.map(function (l) {
+      if (String(l.id) !== String(id)) return l;
+      hit = true;
+      var copy = {};
+      Object.keys(l).forEach(function (k) { copy[k] = l[k]; });
+      copy.put_off = !!on;
+      return copy;
+    });
+    if (!hit) return data;
+    var d = {};
+    Object.keys(data).forEach(function (k) { d[k] = data[k]; });
+    d.lessons = lessons;
+    return d;
+  }
+
+  // The stars once the day's ten count (`passed`) or no longer do: the day
+  // bonus added to or taken from today and the week, the day in or out of
+  // passed_days.
+  function starsPassed(stars, passed, dayIso) {
+    var s = {};
+    Object.keys(stars || {}).forEach(function (k) { s[k] = stars[k]; });
+    var now = !!passed;
+    if (now !== !!s.passed) {
+      var b = (+s.day_bonus || 0) * (now ? 1 : -1);
+      if (typeof s.today === "number") s.today += b;
+      if (typeof s.week === "number") s.week += b;
+    }
+    if (Array.isArray(s.passed_days) && dayIso) {
+      var days = s.passed_days.filter(function (x) { return String(x) !== dayIso; });
+      if (now) days.push(dayIso);
+      s.passed_days = days.sort();
+    }
+    s.passed = now;
+    return s;
+  }
+
+  // The day after the server answered one plan_put_off ({id, put_off,
+  // day_passed}): the lesson's put_off is the server's, its day_passed
+  // decides the day's ten at once, as after a tick. An answer with an error
+  // or an unknown id leaves the day as it is.
+  function putOffSaved(data, res) {
+    if (!data || !res || res.error || res.id == null || typeof res.put_off !== "boolean") return data;
+    var d = setPutOff(data, res.id, res.put_off);
+    if (d === data) return data;
+    var st = starsOf(data);
+    d.stars = starsPassed(st, typeof res.day_passed === "boolean" ? res.day_passed : st.passed, data.day);
+    return d;
+  }
+
+  // The end screen (nothing left to do on the path): `skipped` tasks put off
+  // and not done; `passed` whether the day's ten count. With nothing put off,
+  // or put off on a day whose ten count, it is the finished day (the big
+  // sticker, „Šiandienos užduotys padarytos!“, „Gavai +10 ⭐ už dieną.“ when
+  // the ten count) and the put-off tasks are listed quietly under
+  // „Atidėta:“; put off on a day whose ten do not count, it stays „Beveik
+  // viskas.“ with the list and no title. {finished, title, bonus, listTitle}.
+  var END_DONE = "Šiandienos užduotys padarytos!";
+  var END_ALMOST = "Beveik viskas.";
+  var END_PUT_OFF = "Atidėta:";
+  function endView(skipped, passed, dayBonus) {
+    var n = +skipped || 0;
+    var finished = n === 0 || !!passed;
+    return {
+      finished: finished,
+      title: finished ? END_DONE : END_ALMOST,
+      bonus: finished && passed ? "Gavai +" + (+dayBonus || DAY_BONUS) + " ⭐ už dieną." : "",
+      listTitle: finished && n > 0 ? END_PUT_OFF : "",
+    };
+  }
+
   // What a task screen shows. `opened`: one of its links (the main button,
   // the title or a small link) was opened on this visit. main/second:
   // {act: open | done, text, url}, or null for no button; second is the quiet
@@ -571,7 +674,8 @@
 
   // The day's stars: the server's, or, from a server without them, what the
   // lessons say (no week numbers then; every old task done counts the
-  // old-work bonus).
+  // old-work bonus; a lesson put off is left out of the day's ten, as
+  // plan_day_counts does).
   function starsOf(data) {
     if (data && data.stars && typeof data.stars === "object") return data.stars;
     var lessons = data && data.lessons || [];
@@ -580,7 +684,7 @@
       (l.steps || []).forEach(function (s) {
         if (!isOpen(s)) today += +s.points || 0;
         if (s.state === "ticked") waiting += +s.points || 0;
-        if (laneOf(l) === "today") { own++; if (isOpen(s)) ownOpen++; }
+        if (laneOf(l) === "today" && !lessonPutOff(l)) { own++; if (isOpen(s)) ownOpen++; }
       });
       if (oldDone(l)) today += OLD_BONUS;
     });
@@ -759,10 +863,12 @@
   // The small line of a parents' row: subject, the lesson number when there
   // is one, title, points and (in „Laukia patvirtinimo“, where `ticked` is
   // known) who marks it: „Matematika · 61 pamoka · title · +2 · vaikas
-  // pažymėjo“. Empty parts are left out.
+  // pažymėjo“; a row of a lesson the child put off today (`putOff`) ends
+  // „ne šiandien“. Empty parts are left out.
   function rowSmall(row) {
     var out = [row.subject, row.number, row.lesson, "+" + (+row.points || 0)];
     if (typeof row.ticked === "boolean") out.push(row.ticked ? "vaikas pažymėjo" : "tvirtina tėvai");
+    if (row.putOff === true) out.push("ne šiandien");
     return out.filter(function (x) { return x != null && String(x) !== ""; }).join(" · ");
   }
 
@@ -782,8 +888,10 @@
         var ticked = s.state === "ticked" && (s.confirm === "child" || s.confirm === "parent");
         var open = s.state === "open" && s.confirm === "parent";
         if (!ticked && !open) return;
-        out.push({ id: s.id, label: s.label, subject: subjectLabel(l.subject), number: number, lesson: l.title,
-          points: +s.points || 0, ticked: ticked, due: due, link: link });
+        var row = { id: s.id, label: s.label, subject: subjectLabel(l.subject), number: number, lesson: l.title,
+          points: +s.points || 0, ticked: ticked, due: due, link: link };
+        if (lessonPutOff(l)) row.putOff = true; // the child put the lesson off today
+        out.push(row);
       });
     });
     return out;
@@ -1337,7 +1445,7 @@
 
   function mockLesson(id, subject, kind, lane, minutes, no, title, extra, steps) {
     var l = { id: id, subject: subject, kind: kind, lane: lane, minutes: minutes, lesson_no: no,
-      title: title, note: "", hand_in: null, source: "classroom", links: [], steps: steps };
+      title: title, note: "", hand_in: null, source: "classroom", links: [], steps: steps, put_off: false };
     Object.keys(extra || {}).forEach(function (k) { l[k] = extra[k]; });
     return l;
   }
@@ -1427,6 +1535,21 @@
     return n;
   }
 
+  // The mock's stand-in for plan_put_off (`b`: {p_lesson, p_on}): the same
+  // rule as the server's (lane `today`, not a trainer task, not lietuviu,
+  // matematika or anglu, for putting off; taking back always), the lesson's
+  // put_off set in place, and day_passed as the lessons say (starsOf).
+  function mockPutOff(lessons, b) {
+    var l = (lessons || []).filter(function (x) { return String(x.id) === String(b && b.p_lesson); })[0];
+    if (!l) return { error: "none" };
+    var on = !!(b && b.p_on);
+    if (on && (laneOf(l) !== "today" || l.kind === "trainer" || MAIN_SUBJECTS.indexOf(l.subject) >= 0)) {
+      return { error: "not_allowed" };
+    }
+    l.put_off = on;
+    return { id: l.id, put_off: on, day_passed: starsOf({ lessons: lessons }).passed };
+  }
+
   function tickAll(lesson, nowIso) {
     lesson.steps.forEach(function (s) {
       if (s.state === "open") { s.state = "ticked"; s.ticked_at = nowIso; s.returned = false; s.returned_by = null; }
@@ -1461,6 +1584,9 @@
   // find, first; "back" the day's maths lesson ticked and one of its steps
   // given back by a parent („Grąžinti“), first; "stars" the stars screen;
   // "free" no lessons of its own; "stale" last written long ago; "empty" no plan;
+  // "skip" every task of the day done but the one that may be put off (the
+  // nature lesson), so „Ne šiandien“ on it finishes the day (decision #16,
+  // third amendment);
   // "yesterday" as "done" (the day's own and the pool done), last written the
   // evening before at 20:00 on the device's clock (brief DAY-2-page: the plan
   // not refreshed today; from 08:00 the end screen and the parents' view say
@@ -1474,6 +1600,9 @@
       var own = lessons.filter(function (l) { return l.lane === "today"; });
       if (variant === "free") {
         lessons = lessons.filter(function (l) { return l.lane !== "today"; });
+      } else if (variant === "skip") {
+        // every task of the day done but the nature lesson, which may be put off
+        own.forEach(function (l) { if (!putOffOnServer({ id: l.id, lesson: l, old: false })) tickAll(l, nowIso); });
       } else if (variant === "later" || variant === "end" || variant === "done" || variant === "stars" || variant === "yesterday") {
         own.forEach(function (l) { tickAll(l, nowIso); });
       }
@@ -2239,7 +2368,9 @@
     extraAfterPress: extraAfterPress, finIndex: finIndex,
     currentTask: currentTask, taskStates: taskStates, stopInfo: stopInfo, taskName: taskName, pathName: pathName,
     duePill: duePill, noteLong: noteLong, parentReturned: parentReturned, backLine: backLine,
-    taskView: taskView, canPutOff: canPutOff, CLASSROOM_TODO: CLASSROOM_TODO, TRAINER_WAIT: TRAINER_WAIT,
+    taskView: taskView, canPutOff: canPutOff, lessonPutOff: lessonPutOff, putOffOnServer: putOffOnServer,
+    skippedOf: skippedOf, setPutOff: setPutOff, starsPassed: starsPassed, putOffSaved: putOffSaved,
+    endView: endView, END_DONE: END_DONE, END_ALMOST: END_ALMOST, END_PUT_OFF: END_PUT_OFF, mockPutOff: mockPutOff, CLASSROOM_TODO: CLASSROOM_TODO, TRAINER_WAIT: TRAINER_WAIT,
     subjectSticker: subjectSticker, characterSticker: characterSticker, rewardSticker: rewardSticker,
     starsOf: starsOf, starsAfter: starsAfter, starCount: starCount, weekRow: weekRow,
     oldWeekCount: oldWeekCount, oldRow: oldRow,
