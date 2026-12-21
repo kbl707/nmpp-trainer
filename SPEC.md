@@ -1490,9 +1490,15 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     the task counts as opened: the main button, the title or one of the
     small link buttons. After that „Padariau“ / „Įkėliau“ is the main button
     and „Atidaryti dar kartą“ (the main link again) a quiet link under it. A
-    task with no link shows „Padariau“ at once. A hand-in's „Ne šiandien“ is
-    a small text link under the buttons, before and after, and puts the task
-    off as before. A new screen holds taps for a moment (`S.holdUntil`), so
+    task with no link shows „Padariau“ at once. „Ne šiandien“ (decision #16,
+    second amendment, brief `SKIP-1-not-today`; `PlanCore.canPutOff`) is a
+    small text link under the buttons, before and after, and puts the task
+    off as before. It stands on a lesson, an Eduka task and a hand-in whose
+    subject is not `lietuviu`, `matematika` or `anglu` (a missing or unknown
+    subject counts as not main), of the day or old, and on an old hand-in of
+    any subject, so the queue of old work still moves on; a day's own or
+    returned task of the three main subjects has none, a hand-in included,
+    and a trainer task never has one. A new screen holds taps for a moment (`S.holdUntil`), so
     a second tap never lands on a button that just appeared, the second
     button included. A child can so press „Padariau“ without opening
     anything: a parent confirms child steps, and a reader confirms or hands
@@ -1503,7 +1509,7 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   - a hand-in: the note (six lines; „Skaityti visą“ opens the rest in place)
     and its links; main button „Atidaryti Classroom“ (the `post` link, else
     the Classroom to-do list) with „Įkėliau“ beside it, and „Ne šiandien“ as
-    a link under them;
+    a link under them when the rule above allows it;
     a hand-in a reader returned shows the character and „Classroom dar nemato
     tavo darbo. Įkelk dar kartą.“;
   - a trainer task: „Pradėti“ only opens the trainer's link, before and

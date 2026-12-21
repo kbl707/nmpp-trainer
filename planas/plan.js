@@ -694,7 +694,7 @@
     }
     // a trainer task: the stop marks itself when the set is finished
     if (v.wait) box.appendChild(el("p", "qwait", v.wait));
-    // quiet links under the buttons: „Atidaryti dar kartą“, a hand-in's „Ne šiandien“
+    // quiet links under the buttons: „Atidaryti dar kartą“, „Ne šiandien“
     if (v.again || v.skip) {
       var more = el("div", "dmore");
       if (v.again) {
