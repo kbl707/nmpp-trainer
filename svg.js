@@ -80,6 +80,18 @@
     return (PAINT[name] === true || GEOMETRY[name] === true) && safeValue(value);
   }
 
+  // The page's policy allows no style attribute, and a browser reports one as
+  // soon as the markup is parsed, so it is parsed under another name. Only in
+  // tags: neither quoted values nor the picture's text are touched.
+  var STYLE = "nmpp-style";
+  function renameStyles(markup) {
+    return markup.replace(/<[\w:-]+(?:[^<>"']|"[^"]*"|'[^']*')*>/g, function (tag) {
+      return tag.replace(/"[^"]*"|'[^']*'|(\s)style(?=\s*=)/g, function (part, space) {
+        return space ? space + STYLE : part;
+      });
+    });
+  }
+
   // style="fill:red; stroke:blue" -> [["fill", "red"], ["stroke", "blue"]]:
   // the allowed declarations only.
   function styleToAttributes(style) {
@@ -95,7 +107,7 @@
   }
 
   function cleanElement(el) {
-    var style = el.getAttribute("style");
+    var style = el.getAttribute(STYLE);
     // iterate over a copy: we remove while looping
     Array.prototype.slice.call(el.attributes).forEach(function (attr) {
       if (attr.namespaceURI === XMLNS_NS) return; // xmlns, xmlns:xlink
@@ -125,7 +137,7 @@
 
     var doc;
     try {
-      doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+      doc = new DOMParser().parseFromString(renameStyles(markup), "image/svg+xml");
     } catch (e) {
       return null;
     }
@@ -133,7 +145,7 @@
     var root = doc.documentElement;
     if ((root.localName || "").toLowerCase() !== "svg" || root.namespaceURI !== SVG_NS) return null;
 
-    root.removeAttribute("style"); // the page sizes the picture
+    root.removeAttribute(STYLE); // the page sizes the picture
     cleanElement(root);
     sanitizeTree(root);
 

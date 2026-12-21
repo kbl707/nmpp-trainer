@@ -119,6 +119,16 @@ test("svg: a style becomes attributes, its allowed parts only", () => {
   );
 });
 
+test("svg: no style attribute reaches the parser; values and text keep the word", () => {
+  const seen = [];
+  const real = sandbox.DOMParser;
+  sandbox.DOMParser = class { parseFromString(s) { seen.push(s); return parse(s); } };
+  const out = inside(`<text id="a style='b'" x="1"\n style = 'fill:red'>style="x" ir style=1</text><g style="opacity:.5"/>`);
+  sandbox.DOMParser = real;
+  assert.ok(!/<[^>]*\sstyle\s*=\s*'fill|<g style/.test(seen[0]), seen[0]);
+  assert.strictEqual(out, `<text id="a style='b'" x="1" fill="red">style="x" ir style=1</text><g opacity=".5"></g>`);
+});
+
 test("svg: the outer element", () => {
   const s = build(`<svg ${NS} width="20" height="10" style="fill:red" onload="x()"><g/></svg>`, " Paveikslas ");
   assert.strictEqual(s.getAttribute("viewBox"), "0 0 20 10");

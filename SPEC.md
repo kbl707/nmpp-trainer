@@ -847,14 +847,14 @@ refused:
 |---|---|---|
 | scripts | this site; the one pinned address of `supabase-js` 2.118.0 on `cdn.jsdelivr.net` | the app; the database library (also checked by its `integrity` hash) |
 | styles | this site, `fonts.googleapis.com` | `styles.css`; the font's stylesheet |
-| style attributes | inline | `--cols` of the letter and number tables (§5.4, §5.7) |
 | fonts | `fonts.gstatic.com` | Atkinson Hyperlegible |
 | connections | `*.supabase.co` | the database |
 | pictures | this site | the stickers |
 
-No inline script. The read-aloud voice is the browser's own and loads nothing
-through the page. A new version of the library changes its address in the
-policy too.
+No inline script or style: a script that needs a style value sets it through
+`element.style`, never in a `style="…"` attribute. The read-aloud voice is the
+browser's own and loads nothing through the page. A new version of the library
+changes its address in the policy too.
 
 ### 8.4 What is published
 
