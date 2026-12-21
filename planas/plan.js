@@ -63,7 +63,7 @@
     back: "plan",     // where „Atgal“ on the stars screen goes
     cur: null,        // the id of the task on screen
     opened: {},       // task id -> its main link was opened on this visit
-    skipped: {},      // task id -> „Ne šiandien“ on this visit
+    skipped: {},      // task id -> „Ne šiandien“ on this visit (with the server's put_off: skippedNow())
     noteOpen: {},     // task id -> „Skaityti visą“ pressed
     extra: 0,         // „Dar vienas senas darbas“ presses, for this learner and day
     putOff: {},       // old task id -> „Ne šiandien“ on this day (kept on the device)
@@ -138,14 +138,46 @@
     try { localStorage.setItem(C.skipKey(P.who, P.day), JSON.stringify(Object.keys(S.putOff))); } catch (e) { /* this visit only */ }
   }
 
+  // „Ne šiandien“: put off for this visit at once; an old task also on the
+  // device for the day; a task of the day the server takes
+  // (PlanCore.putOffOnServer) also on the server, so it stays put off on every
+  // visit and device and the day's ten count without it (decision #16, third
+  // amendment).
   function putOff(task) {
     S.skipped[task.id] = true;
     if (task.old) { S.putOff[task.id] = true; savePutOff(); }
+    else if (C.putOffOnServer(task)) sendPutOff(task.id, true);
   }
 
+  // „Daryti dabar“, or a press on a put-off stop: taken back first; a lesson
+  // the server has put off is taken back there too (at once on the page).
   function takeBack(id) {
     delete S.skipped[id];
     if (S.putOff[id]) { delete S.putOff[id]; savePutOff(); }
+    var l = lessons().filter(function (x) { return String(x.id) === String(id); })[0];
+    if (l && C.lessonPutOff(l)) {
+      S.data = C.setPutOff(S.data, id, false);
+      sendPutOff(id, false);
+    }
+  }
+
+  // plan_put_off; its answer sets the lesson and the day's ten at once, as
+  // after a tick. Not in the database yet (404), refused or failed: nothing
+  // is shown, the task stays put off for the visit.
+  function sendPutOff(id, on) {
+    S.pending++;
+    call("plan_put_off", { p_token: getToken(), p_lesson: id, p_on: on }).then(function (res) {
+      S.pending--;
+      if (!res || res.error || !S.data) return;
+      var wasPassed = !!(stars() && stars().passed);
+      S.data = C.putOffSaved(S.data, res);
+      S.seq++;
+      if (!wasPassed && stars() && stars().passed) SOUNDS.day();
+      render();
+      load(); // the week's stars, as after „Padariau“
+    }, function () {
+      S.pending--;
+    });
   }
 
   // ---- sound (made in code; ?sound=0 turns it off) ----
@@ -263,6 +295,7 @@
         out.day_passed = stars().passed;
         return out;
       },
+      plan_put_off: function (b) { return C.mockPutOff(day.lessons, b); },
       plan_approve: function (b) {
         var err = codeError(b.p_parent);
         if (err) return err;
@@ -356,6 +389,8 @@
   function lessons() { return S.data ? S.data.lessons || [] : []; }
   // the day's tasks; a recording puts no lesson on the path (brief DAY-2-page)
   function tasks() { return C.dayTasks(lessons(), P.day, S.extra, S.putOff); }
+  // the tasks put off: on this visit or the device, and the server's put_off
+  function skippedNow() { return C.skippedOf(lessons(), S.skipped); }
 
   function findTask(id) {
     var hit = null;
@@ -393,7 +428,7 @@
     dots.hidden = S.screen !== "task" || !ts.length;
     if (dots.hidden) return;
     dots.textContent = "";
-    var states = C.taskStates(ts, S.skipped);
+    var states = C.taskStates(ts, skippedNow());
     ts.forEach(function (t, i) {
       var cls = states[i] === "done" ? "done" : t.id === S.cur ? "now" : "";
       dots.appendChild(hidden(el("i", cls)));
@@ -428,8 +463,9 @@
   }
 
   function planScreen(box, ts) {
-    var states = C.taskStates(ts, S.skipped);
-    var cur = C.currentTask(ts, S.skipped);
+    var sk = skippedNow();
+    var states = C.taskStates(ts, sk);
+    var cur = C.currentTask(ts, sk);
     var head = el("div", "dhead");
     head.appendChild(sticker(C.characterSticker(P.who, "hello"), "big"));
     var ht = el("div");
@@ -515,15 +551,19 @@
   }
 
   function endScreen(box, ts) {
-    var skipped = ts.filter(function (t) { return S.skipped[t.id] && !C.taskDone(t.lesson); });
-    var head = el("div", "dhead");
-    if (!skipped.length) head.appendChild(sticker(C.characterSticker(P.who, "end"), "big"));
-    head.appendChild(el("h1", "qtitle", skipped.length ? "Beveik viskas." : "Šiandienos užduotys padarytos!"));
-    box.appendChild(head);
+    var sk = skippedNow();
+    var skipped = ts.filter(function (t) { return sk[t.id] && !C.taskDone(t.lesson); });
     var st = stars();
-    if (!skipped.length && st && st.passed) box.appendChild(el("p", "dsub", "Gavai +" + (st.day_bonus || 10) + " ⭐ už dieną."));
+    // put off on a day whose ten count: the finished day, the list quiet under „Atidėta:“
+    var v = C.endView(skipped.length, !!(st && st.passed), st && st.day_bonus);
+    var head = el("div", "dhead");
+    if (v.finished) head.appendChild(sticker(C.characterSticker(P.who, "end"), "big"));
+    head.appendChild(el("h1", "qtitle", v.title));
+    box.appendChild(head);
+    if (v.bonus) box.appendChild(el("p", "dsub", v.bonus));
     if (skipped.length) {
-      var rest = el("ul", "qrest");
+      if (v.listTitle) box.appendChild(el("h2", "qrest-title", v.listTitle));
+      var rest = el("ul", v.listTitle ? "qrest quiet" : "qrest");
       skipped.forEach(function (t) {
         var li = el("li", "row");
         li.appendChild(el("b", null, C.taskName(t.lesson)));
@@ -1002,7 +1042,7 @@
       if (t) { taskScreen(box, t); return; }
       S.screen = "plan";
     }
-    if (C.currentTask(ts, S.skipped) < 0 && S.screen !== "path") endScreen(box, ts);
+    if (C.currentTask(ts, skippedNow()) < 0 && S.screen !== "path") endScreen(box, ts);
     else planScreen(box, ts);
   }
 
