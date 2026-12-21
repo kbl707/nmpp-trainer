@@ -13,6 +13,7 @@
 //   NMPPGames.pickChangeTimes(n, dur)    -> n sorted onset times (s), >= 3 s apart
 //   NMPPGames.scoreEyeTrack(on, taps)    -> { hits, misses, false_taps, rt_ms }
 //   NMPPGames.huntOutcome(...) / flashOutcome(...) / traceStats(...)
+//   NMPPGames.sticker(kind, who, arg)    -> { file, emoji } of a planas/stickers/ picture
 (function (global) {
   "use strict";
 
@@ -675,7 +676,44 @@
     }
   }
 
+  // ---- stickers (brief LOOK-1) ---------------------------------------------
+  // The plan page's pictures in planas/stickers/, and the emoji that stands in
+  // for one that does not load. The same files as PlanCore's helpers; the
+  // trainer does not load plan-core.js. No 🎉 or 🎵 among the stand-ins: the
+  // trainer shows neither.
+  var STICKER_SUBJECTS = ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene",
+    "daile", "muzika", "technologijos", "fizinis", "informatika", "tikyba", "klase", "kita"];
+  var SUBJECT_EMOJI = {
+    matematika: "🔢", lietuviu: "📖", anglu: "🔤", gamta: "🌱", pasaulis: "🌍",
+    visuomene: "🏛️", daile: "🎨", muzika: "🎶", technologijos: "🔧", fizinis: "⚽",
+    informatika: "💻", tikyba: "🕊️", etika: "🤝", klase: "👥", kita: "📌",
+  };
+  var CHARACTER = { h: "👽", l: "💍" }; // the children's own marks
+  var CHARACTER_POSES = ["hello", "end", "stars", "back"];
+  var REWARD_EMOJI = ["🌟", "✨", "👏", "🚀", "🏅"];
+
+  // sticker("character", who, pose) -> "h-end.png" …, the child's mark (⭐ for "stars")
+  // sticker("reward", who, n)       -> the n-th (0, 1, 2, …) of <who>-rew-1 … -5, round
+  // sticker("subject", who, code)   -> "s-<code>.png" (etika: tikyba's; unknown: kita's)
+  // Each returns { file, emoji }.
+  function sticker(kind, who, arg) {
+    var w = who === "l" ? "l" : "h";
+    if (kind === "subject") {
+      var s = arg === "etika" ? "tikyba" : arg;
+      var known = STICKER_SUBJECTS.indexOf(s) >= 0;
+      return { file: "s-" + (known ? s : "kita") + ".png", emoji: SUBJECT_EMOJI[arg] || "📘" };
+    }
+    if (kind === "reward") {
+      var n = REWARD_EMOJI.length;
+      var k = ((Math.floor(+arg || 0) % n) + n) % n;
+      return { file: w + "-rew-" + (k + 1) + ".png", emoji: REWARD_EMOJI[k] };
+    }
+    var p = CHARACTER_POSES.indexOf(arg) >= 0 ? arg : "hello";
+    return { file: w + "-" + p + ".png", emoji: p === "stars" ? "⭐" : CHARACTER[w] };
+  }
+
   global.NMPPGames = {
+    sticker: sticker,
     isScoredType: isScoredType,
     validSteps: validSteps,
     itemSteps: itemSteps,
