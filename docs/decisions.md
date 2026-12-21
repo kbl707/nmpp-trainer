@@ -777,3 +777,27 @@ to be removed.
   the squared paper.
 - The operator sees the new screens before they go live. Brief
   `LOOK-1-trainer-look`.
+
+## #21 — New sets are written through a chain of three models, on trial · 2026-12-21 · decided by operator
+
+The operator saw a short video on working with several AI models at once and
+wanted it applied. One set for L (what multiplication means) was written both
+ways; he compared the two without knowing which was which, saw little
+difference and chose the chain's. His word: go with it, and tell him in two to
+three weeks whether it is worth it.
+
+- New trainer sets are written through a chain: Gemini writes the first
+  version from the advisor's brief, DeepSeek criticises it, the advisor
+  (Claude) writes the final set from both.
+- It applies to every new set from 2026-12-21 (the advisor's reading of "go
+  with this"); sets already in the database are not rewritten.
+- The three-maker check (decision #17) stays as it is and runs on the final
+  set. Whether DeepSeek takes OpenAI's place in the check is not decided and
+  not tested.
+- Only the task text and the child's age and grade go to the models: no names,
+  no recordings, nothing about the family.
+- On trial: every set written this way is logged (cost, time, what the critic
+  changed, what the check found), and the advisor gives a verdict on
+  2027-01-11: keep it for every set, keep it only for sets that teach a new
+  idea, or drop it. The first trial cost about $0.22 and 7 minutes for one set.
+- The chain script, its prompts and the log are private, outside this repo.

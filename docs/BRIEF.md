@@ -216,6 +216,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   and chest stars together) and the score; no chest, total or streak line
   (the operator's word on the first screens). Not yet seen on the children's
   devices.
+- #21 New sets are written through a chain, on trial: Gemini writes, DeepSeek
+  criticises, the advisor writes the final set; the three-maker check stays
+  as it is (operator, 2026-12-21). Every such set is logged privately; verdict
+  due 2027-01-11 (scheduled task `chain-writing-verdict`). No set written this
+  way is in the plan yet.
 
 ## Open items
 | Item | Owner | Due | Where |
