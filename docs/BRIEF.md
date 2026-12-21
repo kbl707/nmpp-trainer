@@ -224,6 +224,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   In the check DeepSeek's model takes OpenAI's place (decision #17, third
   amendment, operator 2026-12-21; brief `CHECK-3-deepseek-for-openai`, being
   built, not installed: the check still runs with OpenAI and Google).
+- #22 Act on the outside review of 2026-12-21 (operator: fix all): page fixes
+  (brief `REVIEW-1-small-fixes`), two security changes (briefs kept private
+  until live), and new rules for how sets are written (older topics mixed in,
+  mistakes returning, hints, varied texts). All being built; nothing live.
 
 ## Open items
 | Item | Owner | Due | Where |

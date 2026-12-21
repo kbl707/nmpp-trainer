@@ -809,3 +809,31 @@ three weeks whether it is worth it.
   2027-01-11: keep it for every set, keep it only for sets that teach a new
   idea, or drop it. The first trial cost about $0.22 and 7 minutes for one set.
 - The chain script, its prompts and the log are private, outside this repo.
+
+## #22 — Act on the outside review of the app · 2026-12-21 · decided by operator (selection by advisor)
+
+On the operator's word two outside models (Google's and DeepSeek's) each read
+the public code, the spec and screenshots with made-up tasks, on four topics:
+security, teaching, the screens, growing to about ten families. The advisor
+compared it with the research of 2026-12-15. The operator: fix all.
+
+- Pages: brief `REVIEW-1-small-fixes` (the line after a wrong try follows the
+  subject; one try on a question with two or three choices; the rule card stays
+  within reach; the week card no longer names the fastest day; larger buttons).
+- Security: two changes are being built, one for how the trainer reads and
+  writes and one for the pages and the publishing. Their briefs and the review
+  itself stay outside this public repository until the changes are live.
+- How sets are written, from the next sets on: about half of a set is the
+  current topic and half older ones; a mistake comes back after about a day, a
+  week and a month; every task with solution steps also has a hint; H's reading
+  texts vary (notices, instructions, tables, texts that inform); a set's length
+  is checked against the minutes the children really take; the day after a
+  practice test is built from its mistakes; L reads the same text twice in a
+  week.
+- Not taken: dropping the adult from L's reading aloud (the research says the
+  adult's correcting is what helps); changing the waiting lock (the two models
+  disagree); the chest, the score on the test's result screen and how many days
+  make a topic known wait for the operator's word.
+- Growing to other families is not part of this: it is the path of the
+  research, and the first security change is its first technical step.
+- Every change is shown to the operator and goes live only on his yes.
