@@ -622,7 +622,8 @@ press just advances, it doesn't check anything further.
 **The rule card stays within reach.** When a set opens with a rule card (its
 first item is an `open_schema` without `answer.value`, `NMPPGames.ruleCard`),
 every later item and similar task has a small „Taisyklė“ button at the top. It
-shows the same card (text, instruction, picture, hint) in place of the task;
+shows the same card (text, instruction, picture; no hint link) in place of the
+task, whose hint and retry line are hidden with it;
 „Grįžti“ (or Enter) goes back to the task as it was left, with what was typed
 or chosen. Nothing is saved or counted for it; the clock of the task runs on.
 Not in test mode.

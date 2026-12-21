@@ -904,9 +904,7 @@
       view.innerHTML = `
         ${schemaTextHtml(rule)}
         <button type="button" class="btn" data-primary>Grįžti</button>
-        ${renderHintBlock(rule)}
       `;
-      wireHint(view, rule);
       attachItemSvg(view, rule);
       card.hidden = true;
       screenEl.insertBefore(view, card); // before the task: Enter finds „Grįžti“ first
