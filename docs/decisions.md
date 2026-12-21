@@ -641,6 +641,19 @@ the most important; Lithuanian, maths and English cannot be put off.
   for the operator: whether a day with a lesson put off still earns its ten.
 Brief `SKIP-1-not-today`.
 
+**Amendment 2026-12-21 (operator, third) — a day with a lesson put off still earns its ten.**
+SKIP-1 went live the same day; a day with a task put off earned no ten, as
+before. Asked whether it should, the operator said: "Stars anyway, change it".
+- The server knows that a lesson of the day was put off (it is no longer only
+  on the page, for the visit), and the day's ten count without that lesson.
+  Only what SKIP-1 allows can be put off, and the server keeps that rule too.
+- Taken back („Daryti dabar“), the lesson counts again until it is done. Left
+  open, it comes back on a later day as the plan builder places it.
+- No limit on how many lessons of the other subjects are put off; the parents'
+  view shows a put-off lesson as such (the advisor's addition).
+- Old work stays put off on the device only, as before.
+Brief `SKIP-2-stars-anyway`.
+
 
 ## #17 — A fixed amount of study every day, whatever the school posts · 2026-12-16 · decided by operator (design by advisor)
 

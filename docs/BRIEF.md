@@ -174,8 +174,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   school timetable, the next open lesson of every timetabled subject, one per
   slot; second amendment 2026-12-21: „Ne šiandien“ on tasks of the other
   subjects, never on Lithuanian, maths or English (brief `SKIP-1-not-today`,
-  PR 34, live 2026-12-21; a day with a task put off earns no ten, as before;
-  open: whether it should)
+  PR 34, live 2026-12-21); third amendment the same day: a day with a lesson
+  put off still earns its ten (brief `SKIP-2-stars-anyway`, not built yet;
+  until then such a day earns no ten)
 - #17 A fixed amount of study a day, H 90 and L 60 minutes, also when the
   school posts nothing new: maths and Lithuanian every day, English three times
   a week, social studies and nature science once, one small subject when there
