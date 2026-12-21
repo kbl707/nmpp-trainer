@@ -200,6 +200,19 @@ input[type="number"]:focus {
   outline-offset: 1px;
 }
 
+/* no small up and down arrows in a number field; type="number" keeps the
+   tablet's number keyboard */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* the main button: the plan page's chunky .dbtn, as wide as the column */
 .btn {
   font-family: inherit;
@@ -445,6 +458,8 @@ a.btn:focus-visible,
 
 .hint-btn {
   display: block;
+  min-height: 44px; /* L: 56px */
+  padding: 0 16px;
   margin: 18px auto 0;
   background: none;
   border: none;
@@ -452,6 +467,22 @@ a.btn:focus-visible,
   font-family: inherit;
   font-size: 17px;
   text-decoration: underline;
+  cursor: pointer;
+}
+
+/* „Taisyklė“ on the later tasks of a set that opens with a rule card */
+.rule-btn {
+  display: block;
+  min-height: 44px; /* L: 56px */
+  padding: 0 16px;
+  margin: 0 0 16px auto;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -1115,6 +1146,13 @@ body.learner-l .pair-undo,
 body.learner-l .difficulty-btn,
 body.learner-l .speak-btn {
   min-height: 64px;
+}
+
+/* the small quiet buttons */
+body.learner-l .hint-btn,
+body.learner-l .rule-btn,
+body.learner-l .passage-toggle {
+  min-height: 56px;
 }
 
 /* Optional inline SVG on an item (SPEC.md §5.3) */

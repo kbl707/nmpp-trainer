@@ -388,7 +388,8 @@ Single-family app, no auth, but the anon key is public in the page source:
   `match`): pressing it checks the answer. Correct → praise flash and
   advance at once. Wrong → the anti-guessing retry flow in §7.3 (an item with
   `steps`: 2 attempts, then the solution in steps and a similar task; without:
-  up to 4 attempts, no answer reveal until the 4th). It stays disabled until there
+  up to 4 attempts, no answer reveal until the 4th; a `choice` of two or three
+  options: 1 attempt). It stays disabled until there
   is something to check (a typed value, a selected option, all pairs made);
   Enter on an empty numeric field shows „Įrašyk atsakymą“ and never records
   anything. Self-marked items (`open_schema`, `printable`) keep their single
@@ -426,9 +427,13 @@ Single-family app, no auth, but the anon key is public in the page source:
   (`NMPPGames.flushPending`), then calls `record_progress` (a chest it rolls
   is shown by the pending-chest path). A reload while the row is still
   unsaved reopens the retry screen; the set is never restarted over it. No red X-marks during solving; a wrong auto-checked answer follows
-  the anti-guessing retry flow (§7.3) — 2 attempts with `steps`, otherwise up
-  to 4, before the answer is ever shown, then move on and record as
+  the anti-guessing retry flow (§7.3) — 1 attempt for a `choice` of two or
+  three options, 2 with `steps`, otherwise up to 4, before the answer is ever shown, then move on and record as
   incorrect.
+- Number fields show no small up and down arrows; they stay
+  `type="number"`, so a tablet opens its number keyboard.
+- The small quiet buttons („Užuomina“, „Taisyklė“ of §7.3) are at least 44 px
+  high on H's page and 56 px on L's.
 - Responsive: must work on a tablet and a laptop.
 
 ### Lithuanian UI strings
@@ -437,9 +442,10 @@ Single-family app, no auth, but the anon key is public in the page source:
 - No tasks today: `Šiandien užduočių nėra. Laisva diena!` (under the child's `<who>-hello` sticker)
 - Next: `Toliau`
 - Retry prompt (`word_gap`/`syllable_build`, §13.4): `Pabandyk dar kartą`
-- Retry prompt (§7.3 — quick_math/number_input/choice/compare/match), H: `Dar kartą. Skaičiuok sąsiuvinyje.`
-- Retry prompt (§7.3), L — same mechanic, reading-appropriate wording (only `choice` is reachable on her page): `Dar kartą. Paskaityk tekstą.`
-- Retry prompt (§7.3) on a set of `anglu`, `visuomene` or `gamta`, either learner: `Dar kartą. Pagalvok ramiai.`
+- Retry prompt (§7.3 — quick_math/number_input/choice/compare/match) in `matematika`, H: `Dar kartą. Skaičiuok sąsiuvinyje.`; L: `Dar kartą. Skaičiuok ant lapo.`
+- Retry prompt (§7.3) in `lietuviu` on a task that belongs to a text, either learner: `Dar kartą. Paskaityk tekstą.`
+- Retry prompt (§7.3) everywhere else, either learner: `Dar kartą. Pagalvok ramiai.`
+- The rule card again (§7.3): `Taisyklė`, closed with `Grįžti`
 - Worked solution (§7.3): `Žiūrėk, kaip sprendžiama:`
 - Similar task (§7.3): `Dabar pabandyk panašią`
 - Empty answer nudge: `Įrašyk atsakymą`
@@ -545,8 +551,9 @@ one jsonb object:
 screen also shows a „Tavo savaitė“ card (fetched alongside
 `record_progress`; if it fails or there is no data, the card is simply
 omitted). Child-friendly Lithuanian, e.g. `Išsprendei 112 užduočių`,
-`Teisingai — 81 %`, `Greičiausia diena — trečiadienis` (merged with
-`Tiksliausia diena` when they are the same day), average seconds per item,
+`Teisingai — 81 %`, `Tiksliausia diena — trečiadienis` (the fastest day is not
+named, so speed is not praised; `fastest_day` stays in the answer unused),
+average seconds per item,
 the week's stars, and accuracy per item type. Plus a plain inline-SVG bar
 chart (no library) of items solved per day, one bar per school day
 **Pr–Še** (Mon–Sat, six bars), with `role="img"` and an `aria-label` that
@@ -573,12 +580,21 @@ under the button fills over that time, no countdown numbers. `choice` and
 before an answer was given. This holds for every item of these types, old
 sets too.
 
-**First wrong try** (every item): the child stays on the item: the input is
+**A `choice` of two or three options: 1 attempt** (brief
+`REVIEW-1-small-fixes`), because a second try there is a guess. The wrong
+answer ends the item at once and leads where the last wrong try of the item
+leads below: its `steps` and the similar task, or the right answer with the
+`hint`. A similar task that is such a choice has one try too. Recorded as any
+wrong item, with `attempts: 1`. Four or more options and the other types keep
+their tries.
+
+**First wrong try** (every other item): the child stays on the item: the input is
 cleared / the selection or pairing is reset (the correct answer is never
-revealed early), and a retry line shows below — „Dar kartą. Skaičiuok
-sąsiuvinyje.“ on H's page, „Dar kartą. Paskaityk tekstą.“ on L's (only
-`choice` is reachable there), and „Dar kartą. Pagalvok ramiai.“ on a set of
-`anglu`, `visuomene` or `gamta` for either learner (`NMPPGames.retryLine`).
+revealed early), and a retry line shows below. It follows the set's subject
+(`NMPPGames.retryLine`): in `matematika` „Dar kartą. Skaičiuok sąsiuvinyje.“
+for H and „Dar kartą. Skaičiuok ant lapo.“ for L; in `lietuviu`, when the task
+belongs to a text (its `passage_ref` is on the screen), „Dar kartą. Paskaityk
+tekstą.“; everywhere else „Dar kartą. Pagalvok ramiai.“
 Locked types re-apply the 6s think-lock before the next attempt can be
 submitted.
 
@@ -588,8 +604,8 @@ item shows „Žiūrėk, kaip sprendžiama:“, the steps one under the other, t
 „Teisingas atsakymas: {the correct answer}“. „Toliau“ opens after 6 seconds
 (a thin bar fills meanwhile; both learners). When the item has a valid
 `again`, „Toliau“ then opens the similar task, headed „Dabar pabandyk
-panašią“, rendered as an item of the same type: two tries (one retry, the
-same retry line and think-lock); right → a praise flash and on; after the
+panašią“, rendered as an item of the same type: two tries (one for a choice of
+two or three options; one retry, the same retry line and think-lock); right → a praise flash and on; after the
 second wrong one its own `steps` (6 s, as above) or, without them, its answer
 („Toliau“ at once), then on. The similar task shows no stars, has no hint,
 adds no answer of its own and changes no count: its outcome is kept inside the
@@ -602,6 +618,14 @@ after the 4th wrong attempt does the item show
 „Teisingas atsakymas: {the correct answer}“ plus `hint` (if the item has
 one) as a one-line explanation, and „Toliau“ unlocks immediately — one more
 press just advances, it doesn't check anything further.
+
+**The rule card stays within reach.** When a set opens with a rule card (its
+first item is an `open_schema` without `answer.value`, `NMPPGames.ruleCard`),
+every later item and similar task has a small „Taisyklė“ button at the top. It
+shows the same card (text, instruction, picture, hint) in place of the task;
+„Grįžti“ (or Enter) goes back to the task as it was left, with what was typed
+or chosen. Nothing is saved or counted for it; the clock of the task runs on.
+Not in test mode.
 
 **Reload.** The set resumes from the answers saved on the device (§4). An
 item whose answer is already saved is never shown or saved again: a reload
@@ -624,7 +648,8 @@ the answers already saved for the set (`correct === false` or `attempts > 1`),
 so reloading the page mid-set keeps it. L's page is unchanged: always 6 s.
 
 **Scoring.** Correct on attempt 1 → 2 ⭐ (unchanged from §7.1). Correct on
-a later attempt (the 2nd with `steps`, the 2nd–4th without) → 1 ⭐. Never
+a later attempt (the 2nd with `steps`, the 2nd–4th without; a choice of two or
+three has none) → 1 ⭐. Never
 correct → 0 ⭐, not shown (same "no harsh feedback" rule as everywhere else),
 and the item doesn't count toward `correct_count`. The similar task never
 changes stars, the chest, the streak, `correct_count`, `total_autochecked`,
@@ -718,7 +743,8 @@ set.
 3. **The row of numbers** 1…n above the task, a press goes to that task. Empty:
    dashed border. Answered: solid border, tinted, a dot under the number.
    Current: thick dark border, bold, a bar under it (`aria-current="step"`).
-   Wraps on a narrow screen; targets 44 px. A match counts as answered only
+   Wraps on a narrow screen; every number is at least 44 × 44 px, its text at
+   least 16 px. A match counts as answered only
    when every pair is made.
 4. **Time left**: „Liko 43 min“, whole minutes rounded up; in the last 5
    minutes bold, nothing flashes. Only time with the page open counts: the page
@@ -939,7 +965,8 @@ scoped to `learner = 'l'`. Both `/` and `/l/uzduotys/` load the same
 UI differences from `/` (`body.learner-l` in styles.css):
 - Base font 22px; reading text (prompts, passages, word tiles) 26px.
 - The main button (`.btn`) ≥ 76px tall (brief `LOOK-1-trainer-look`); all
-  other buttons/tiles ≥ 64px.
+  other buttons/tiles ≥ 64px, except the small quiet ones („Užuomina“,
+  „Taisyklė“, „Rodyti tekstą“ / „Suslėpti tekstą“): ≥ 56px.
 - One item per screen (already true of `/`).
 - The elapsed-time clock in the topbar is hidden (`#timer` stays `hidden`
   in the markup) — L's page shows no timer at all; `read_aloud` times
@@ -1537,7 +1564,8 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
     task with no link shows „Padariau“ at once. „Ne šiandien“ (decision #16,
     second amendment, brief `SKIP-1-not-today`; `PlanCore.canPutOff`) is a
     small text link under the buttons, before and after, and puts the task
-    off as before. It stands on a lesson, an Eduka task and a hand-in whose
+    off as before; its tap area is at least 44 px high and at least 16 px
+    below „Padariau“ / „Įkėliau“, so a press does not land on the wrong one. It stands on a lesson, an Eduka task and a hand-in whose
     subject is not `lietuviu`, `matematika` or `anglu` (a missing or unknown
     subject counts as not main), of the day or old, and on an old hand-in of
     any subject, so the queue of old work still moves on; a day's own or
