@@ -229,13 +229,14 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 - #22 Act on the outside review of 2026-12-21 (operator: fix all): page fixes
   (brief `REVIEW-1-small-fixes`), two security changes (briefs kept private
   until live), and new rules for how sets are written (older topics mixed in,
-  mistakes returning, hints, varied texts). Built and reviewed 2026-12-21,
-  nothing live: PR #38 (page fixes), PR #37 (page policy and publishing),
+  mistakes returning, hints, varied texts). Built and reviewed 2026-12-21.
+  Live since 2026-12-22: PR #38 (page fixes) and PR #37 (page policy and
+  publishing). Not live:
   PR #39 (the trainer behind the signed-in device; its migration A passed a
   rolled-back run on the live project, 101 cases; a single-change security
   review on 2026-12-22 found nothing blocking, two small tightenings went in
-  as commit e021740, and the rolled-back run was repeated, 106 cases). Order on the operator's
-  yes: #38, #37, then migration A and #39; migration B later, separately.
+  as commit e021740, and the rolled-back run was repeated, 106 cases). Next, on the operator's
+  yes: migration A, then #39; migration B later, separately.
 
 ## Open items
 | Item | Owner | Due | Where |
