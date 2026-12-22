@@ -2748,9 +2748,21 @@
     endScreen.appendChild(stickerCredit());
   }
 
-  // The stickers' licence asks for a visible credit on a page that shows them.
+  // The stickers' licence asks for a visible credit, to Flaticon and to each
+  // author, on a page that shows them (planas/stickers/CREDITS.md; the same
+  // line is in planas/plan.js).
   function stickerCredit() {
-    return el(`<p class="credit">Lipdukai: <a href="https://www.flaticon.com/" target="_blank" rel="noopener">Flaticon.com</a></p>`);
+    const link = (name, page) => `<a href="https://www.flaticon.com/${page}" target="_blank" rel="noopener">${name}</a>`;
+    const authors = [
+      link("Surfsup.Vector", "authors/surfsupvector"),
+      link("stickerfolio", "authors/stickerfolio"),
+      link("MEDZ", "authors/medz"),
+      link("Stickers", "authors/stickers"),
+      link("DinosoftLabs", "authors/dinosoftlabs"),
+      link("Valueinvestor", "authors/valueinvestor"),
+    ];
+    const last = authors.pop();
+    return el(`<p class="credit">Lipdukų autoriai: ${authors.join(", ")} ir ${last}, ${link("www.flaticon.com", "")}</p>`);
   }
 
   // Finish screen after a resumed chest: the set's stats were already shown

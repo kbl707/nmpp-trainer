@@ -460,8 +460,11 @@ sections below name those where they say how the numbers are worked out. Writing
   replay sentence in its place; „Dviguba diena ×2“ small under it on a
   doubled day only); one quiet line with the correct count for auto-checked
   items (a test: its points line). No chest line, no total (the header shows
-  it), no streak line. It ends with the stickers' credit „Lipdukai:
-  Flaticon.com“. On a day with more than one set it says „{Dalykas} — atlikta!“ and
+  it), no streak line. It ends with the stickers' credit „Lipdukų
+  autoriai: Surfsup.Vector, stickerfolio, MEDZ, Stickers, DinosoftLabs ir
+  Valueinvestor, www.flaticon.com“ (each author's name links to the author's
+  Flaticon page, listed in `planas/stickers/CREDITS.md`). On a day with more
+  than one set it says „{Dalykas} — atlikta!“ and
   shows „Dar liko:“ with a button per unfinished set (server `week_status`,
   falling back to this device's saved sets offline); „Šiandien — atlikta!“
   only once none is left. The end screen appears only after the `results`
@@ -1776,8 +1779,11 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   without the title. „Daryti dabar“ takes the task back (an old task off the
   stored put-off list, a task of the day on the server too) and opens it.
 - **„Mano žvaigždutės“**: „⭐ N šią savaitę“, the week row Pr A T K Pn Š from
-  `stars.passed_days`, the old row, „Atgal“, and a small grey line „Lipdukai:
-  Flaticon.com“ linking to `https://www.flaticon.com/`.
+  `stars.passed_days`, the old row, „Atgal“, and a small grey line „Lipdukų
+  autoriai: Surfsup.Vector, stickerfolio, MEDZ, Stickers, DinosoftLabs ir
+  Valueinvestor, www.flaticon.com“: each author's name links to the author's
+  Flaticon page (`planas/stickers/CREDITS.md`), „www.flaticon.com“ to
+  `https://www.flaticon.com/`, all in a new tab.
 - The day's ten depend on the day's own work only, as the server counts them;
   a task of the day put off on the server is left out (14.2).
   **The old-work bonus** (brief `UNIFY-3-old-work-bonus`): an old task done
@@ -1799,8 +1805,9 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   `/l/uzduotys/`) uses the same pictures since 2026-12-21 (brief
   `LOOK-1-trainer-look`): the character on the end screen and the empty day,
   the reward sticker in the praise band, `<who>-stars` with a new badge and
-  the subject's sticker on the subject buttons, with the credit „Lipdukai:
-  Flaticon.com“ at the end of its end screen. It finds them from the address
+  the subject's sticker on the subject buttons, with the credit „Lipdukų
+  autoriai: Surfsup.Vector, stickerfolio, MEDZ, Stickers, DinosoftLabs ir
+  Valueinvestor, www.flaticon.com“ at the end of its end screen. It finds them from the address
   `app.js` was loaded from and picks them with `NMPPGames.sticker` (it does
   not load `plan-core.js`).
 - After every screen change taps on the day are ignored for 600 ms, so a
