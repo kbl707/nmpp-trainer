@@ -247,7 +247,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   withdrawn and the trial's ledger lives there. Until it has a database of its
   own, its objects will sit in this project's database, prefixed `trial_`
   and not listed in this repo's `schema.sql`; applied 2026-12-22 (migration
-  `trial_1_class_link`: 7 tables and 15 functions, no rows yet).
+  `trial_1_class_link`: 7 tables and 15 functions, no rows yet; and
+  `trial_fix_1_nicknames`, which changed one of those functions).
 
 ## Open items
 | Item | Owner | Due | Where |
