@@ -1345,10 +1345,15 @@
         ${renderHintBlock(item)}
       `;
       wireHint(container, item);
-      const printLink = el(
-        `<a class="btn" href="${escapeHtml(data.url || "#")}" target="_blank" rel="noopener">Atsispausdinti lapą</a>`
-      );
-      container.appendChild(printLink);
+      // only an https address or a path on this site; anything else: no link
+      const printUrl = window.NMPPLinks ? window.NMPPLinks.safeLink(data.url) : null;
+      if (printUrl) {
+        container.appendChild(
+          el(`<a class="btn" href="${escapeHtml(printUrl)}" target="_blank" rel="noopener">Atsispausdinti lapą</a>`)
+        );
+      } else {
+        console.warn(`item ${item.id}: data.url ignored (needs an https address or a path on this site)`);
+      }
       const doneBtn = el(`<button type="button" class="btn btn-secondary" data-action="done">Padariau ✔</button>`);
       container.appendChild(doneBtn);
       doneBtn.addEventListener(
@@ -1680,7 +1685,7 @@
         <p class="prompt">${escapeHtml(item.prompt || "")}</p>
         <div class="hunt" hidden>
           <div class="hunt-bar" aria-hidden="true"><div class="hunt-bar-fill"></div></div>
-          <div class="hunt-grid" role="group" aria-label="Raidžių lentelė" style="--cols:${cols}"></div>
+          <div class="hunt-grid" role="group" aria-label="Raidžių lentelė"></div>
           <p class="game-result" role="status" hidden></p>
         </div>
         <button type="button" class="btn" data-primary data-action="start">Pradėti</button>
@@ -1689,6 +1694,7 @@
       wireHint(container, item);
       const hunt = container.querySelector(".hunt");
       const gridEl = container.querySelector(".hunt-grid");
+      gridEl.style.setProperty("--cols", cols);
       const fill = container.querySelector(".hunt-bar-fill");
       const resultEl = container.querySelector(".game-result");
       const startBtn = container.querySelector('[data-action="start"]');
@@ -1973,7 +1979,8 @@
 
       // no row / column labels: the prompt names the row and the place
       rows.forEach((row, r) => {
-        const rowEl = el(`<div class="line-row" role="group" aria-label="Eilutė ${r + 1}" style="--cols:${cols}"></div>`);
+        const rowEl = el(`<div class="line-row" role="group" aria-label="Eilutė ${r + 1}"></div>`);
+        rowEl.style.setProperty("--cols", cols);
         row.forEach((val, c) => {
           const b = el(`<button type="button" class="line-cell" aria-pressed="false">${escapeHtml(String(val))}</button>`);
           b.addEventListener("click", () => {

@@ -22,21 +22,29 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
 
       - name: Syntax check
         run: |
-          for f in app.js games.js test-mode.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
-          python3 -m py_compile scripts/stamp-version.py scripts/verify-live.py
+          for f in app.js games.js test-mode.js svg.js links.js l/uzduotys/learner.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
+          python3 -m py_compile scripts/stamp-version.py scripts/verify-live.py scripts/build-site.py
 
       - name: Unit tests
         run: |
           node --test tests/*.test.js
           python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+      # The deploy job's build, with the example settings: every address the
+      # pages load must be among the published files.
+      - name: Build the site folder
+        run: |
+          cp config.example.js config.js
+          python3 scripts/build-site.py _site
+          python3 scripts/stamp-version.py "${{ github.sha }}" _site
 
   deploy:
     needs: check
@@ -51,35 +59,47 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # The two values come in as environment variables and are written as
+      # quoted JavaScript strings (json.dumps), never pasted into the script.
       - name: Generate config.js from repository secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          cat > config.js <<EOF
-          // Generated at deploy time from repo secrets — see config.example.js.
-          window.NMPP_CONFIG = {
-            SUPABASE_URL: "${{ secrets.SUPABASE_URL }}",
-            SUPABASE_ANON_KEY: "${{ secrets.SUPABASE_ANON_KEY }}",
-          };
-          EOF
+          python3 - <<'PY'
+          import json, os
+          with open("config.js", "w", encoding="utf-8") as f:
+              f.write("// Generated at deploy time from repo secrets — see config.example.js.\n")
+              f.write("window.NMPP_CONFIG = {\n")
+              for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY"):
+                  f.write(f"  {name}: {json.dumps(os.environ[name])},\n")
+              f.write("};\n")
+          PY
+
+      # Only the site's own files go to the published folder; the list is in
+      # the script. Fails if a page loads an address that is not among them.
+      - name: Build the site folder
+        run: python3 scripts/build-site.py _site
 
       # Cache busting: ?v=<commit> on every local script/stylesheet, the same
       # version in the page footer and in app.js. Fails the deploy if any
       # local asset could not be stamped.
       - name: Stamp asset versions
-        run: python3 scripts/stamp-version.py "${{ github.sha }}"
+        run: python3 scripts/stamp-version.py "${{ github.sha }}" _site
 
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
-          path: .
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
 
       # Compare every published file with the live site (bytes, cache
       # defeated, retried for about two minutes). Prints paths and reasons
@@ -87,14 +107,14 @@ jobs:
       - name: Check the live site
         id: verify
         continue-on-error: true
-        run: python3 scripts/verify-live.py --base "${{ steps.deployment.outputs.page_url }}" --root .
+        run: python3 scripts/verify-live.py --base "${{ steps.deployment.outputs.page_url }}" --root _site
 
       # One automatic second try: deploy the same artifact again, check again.
       - name: Deploy to GitHub Pages again (live check failed)
         id: redeploy
         if: steps.verify.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
 
       - name: Check the live site again
         if: steps.verify.outcome == 'failure'
-        run: python3 scripts/verify-live.py --base "${{ steps.redeploy.outputs.page_url || steps.deployment.outputs.page_url }}" --root .
+        run: python3 scripts/verify-live.py --base "${{ steps.redeploy.outputs.page_url || steps.deployment.outputs.page_url }}" --root _site

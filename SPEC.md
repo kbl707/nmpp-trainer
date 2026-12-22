@@ -175,7 +175,9 @@ Non-scored: `answer` null, `correct` null, excluded from `total_autochecked`
 (same as `open_schema`).
 
 `data.url` points at a static file committed under `printables/` in this
-repo, served alongside the app by GitHub Pages.
+repo, served alongside the app by GitHub Pages. Only a path on this site or a
+full `https://` address gives the button (`links.js`); with anything else the
+item shows without it.
 
 ## 5.3 Inline SVG on any item
 
@@ -202,14 +204,19 @@ number line, a diagram.
   item works exactly as before if the SVG is rejected.
 
 **Sanitising** (`svg.js`; the markup is parsed as XML and rebuilt node by node,
-never assigned with `innerHTML`). Removed: `<script>`, `<foreignObject>`,
-`<iframe>/<object>/<embed>`, `<style>` (use presentation attributes such as
-`fill`/`stroke` instead), and SMIL (`<animate>`, `<set>`, …); every `on*`
-attribute; every `href` / `xlink:href` whose value is not a same-document
-`#fragment`; any attribute value with `javascript:` or a `url(…)` that does not
-point at `#id`. Rejected outright (nothing rendered): over 4 KB, not
-well-formed XML, root not `<svg>`, or no `svg_alt`. Use only the SVG subset:
-shapes, `<path>`, `<text>`, `<g>`, `<defs>`/`<use href="#…">`, gradients.
+never assigned with `innerHTML`). Only what is on the lists in `svg.js` stays:
+
+- elements: shapes, `<path>`, `<text>`/`<tspan>`/`<textPath>`, `<g>`, `<defs>`,
+  `<symbol>`, `<use>`, gradients, `<pattern>`, `<clipPath>`, `<mask>`,
+  `<marker>`, `<title>`, `<desc>`; any other goes with everything inside it;
+- attributes: geometry and paint (`fill`, `stroke`, `font-size`, …). No `class`,
+  no `on*`, no `src`. `href` / `xlink:href` only as `#id`, on `<use>`,
+  `<textPath>`, gradients and `<pattern>`;
+- values: the only functions are `url(#id)`, colours and transforms;
+- `style="…"`: its allowed paint parts are turned into attributes, the rest goes.
+
+Nothing in a picture loads an outside address. Rejected outright (nothing
+rendered): over 4 KB, not well-formed XML, root not `<svg>`, or no `svg_alt`.
 
 ## 5.4 `letter_hunt` — find every target letter
 
@@ -843,8 +850,8 @@ returns the breakdown as `subjects: [{subject,done,correct,scored}]` per day.
 A tablet kept serving an old `app.js` for days, so every deploy stamps a
 version into the site:
 
-- `.github/workflows/deploy.yml` runs `scripts/stamp-version.py <commit sha>`
-  after `config.js` is generated. It appends `?v=<7-char sha>` to **every local
+- `.github/workflows/deploy.yml` runs `scripts/stamp-version.py <commit sha> _site`
+  on the built site folder (§8.4). It appends `?v=<7-char sha>` to **every local
   `<script src>` and `<link rel="stylesheet">`** in every `.html` (CDN/font URLs
   untouched), writes the sha into each page's footer (`data-html-version`) and
   into `app.js` (`APP_VERSION`), and **fails the deploy** if any local asset was
@@ -857,6 +864,33 @@ version into the site:
 - The footer reads „Versija abc1234“ — the version of the **`app.js` that is
   actually running**. If an old script is served next to a new page it reads
   „Versija abc1234 (puslapis def5678) — perkrauk puslapį“.
+
+### 8.3 What the trainer pages may load
+
+Both trainer pages carry a Content-Security-Policy; everything not named is
+refused:
+
+| what | from | why |
+|---|---|---|
+| scripts | this site; the one pinned address of `supabase-js` 2.118.0 on `cdn.jsdelivr.net` | the app; the database library (also checked by its `integrity` hash) |
+| styles | this site, `fonts.googleapis.com` | `styles.css`; the font's stylesheet |
+| fonts | `fonts.gstatic.com` | Atkinson Hyperlegible |
+| connections | `*.supabase.co` | the database |
+| pictures | this site | the stickers |
+
+No inline script or style: a script that needs a style value sets it through
+`element.style`, never in a `style="…"` attribute. The read-aloud voice is the
+browser's own and loads nothing through the page. A new version of the library
+changes its address in the policy too.
+
+### 8.4 What is published
+
+`scripts/build-site.py` copies the site's files into `_site/`, and only that
+folder is published. The list is in the script: a new page, script or folder is
+served only once it is added there. The build fails if a listed file is missing
+or if a page's `src`/`href` points at a file that is not published. Pull
+requests run the same build with `config.example.js`. The workflow's actions
+are pinned to full commit ids.
 
 ## 9. Repo layout & deliverables
 
@@ -960,7 +994,8 @@ is not a security boundary, `scheduled_date` still is.
 `/l/uzduotys/` (`l/uzduotys/index.html`) — same shell/behavior as `/` (today's task
 sets, one item at a time, localStorage autosave, abandoned-session flush),
 scoped to `learner = 'l'`. Both `/` and `/l/uzduotys/` load the same
-`app.js`; the page sets `window.NMPP_LEARNER = "l"` before it loads
+`app.js`; the page sets `window.NMPP_LEARNER = "l"` (`l/uzduotys/learner.js`)
+before it loads
 (default `"h"` if unset).
 
 UI differences from `/` (`body.learner-l` in styles.css):

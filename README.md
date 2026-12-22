@@ -119,9 +119,10 @@ confirmed is no longer listed under „Įkelti į Classroom“. Stickers are PNG
 Because `config.js` is gitignored, deployment uses a GitHub Actions workflow
 (`.github/workflows/deploy.yml`) instead of the plain "deploy from branch"
 option: on every push to `master` it checks out the repo, generates
-`config.js` from two repository secrets, and publishes the result to Pages.
-There is still no app build step — this only stamps in the two config
-values.
+`config.js` from two repository secrets, copies the site's files into `_site/`
+(`scripts/build-site.py`, SPEC.md §8.4) and publishes that folder to Pages.
+**A new page, script or picture folder must be added to the list in that
+script**, or it is not served. There is still no app build step.
 
 Required repo secrets (Settings → Secrets and variables → Actions), already
 set for this repo:
@@ -140,17 +141,19 @@ A `check` job runs before every deploy and on every pull request (PRs never
 deploy). Run the same checks locally; no npm install needed, Node 20+:
 
 ```
-for f in app.js games.js test-mode.js svg.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
-python3 -m py_compile scripts/stamp-version.py
+for f in app.js games.js test-mode.js svg.js links.js l/uzduotys/learner.js planas/plan-core.js planas/plan.js; do node --check "$f"; done
+python3 -m py_compile scripts/stamp-version.py scripts/verify-live.py scripts/build-site.py
 node --test tests/*.test.js
+python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 `tests/games.test.js` covers the pure scorers in `games.js`, and
 `tests/plan.test.js` the plan page's logic in `planas/plan-core.js` (dates,
 the address, what a day holds, the old pool's order, each task's buttons, the
 due pill, the week and old rows, stickers, points, the parents' lists, link
-filtering, the mock screens). `svg.js` needs a browser
-`DOMParser`, so it has no node test.
+filtering, the mock screens). `tests/svg.test.js` runs the picture cleaner on a
+small stand-in for the browser's `DOMParser`, `tests/links.test.js` the rule for
+a printable's link, and `tests/test_build_site.py` the published file list.
 
 ## The Claude feedback loop (weekly)
 
