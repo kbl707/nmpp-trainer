@@ -232,7 +232,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   mistakes returning, hints, varied texts). Built and reviewed 2026-12-21,
   nothing live: PR #38 (page fixes), PR #37 (page policy and publishing),
   PR #39 (the trainer behind the signed-in device; its migration A passed a
-  rolled-back run on the live project, 101 cases). Order on the operator's
+  rolled-back run on the live project, 101 cases; a single-change security
+  review on 2026-12-22 found nothing blocking, two small tightenings went in
+  as commit e021740, and the rolled-back run was repeated, 106 cases). Order on the operator's
   yes: #38, #37, then migration A and #39; migration B later, separately.
 
 ## Open items
