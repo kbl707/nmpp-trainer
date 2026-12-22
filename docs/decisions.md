@@ -837,3 +837,30 @@ compared it with the research of 2026-12-15. The operator: fix all.
 - Growing to other families is not part of this: it is the path of the
   research, and the first security change is its first technical step.
 - Every change is shown to the operator and goes live only on his yes.
+
+## #23 — A free trial of the test practice for one class · 2026-12-21 · decided by operator (design by advisor)
+
+The operator wants a viable case for the public part (the 4th-grade test
+practice). An outside-style review of the idea and a look at what is sold
+today said the same: nobody outside one family has used it, and nothing
+measures a before and an after. The operator can give it to one class of
+4th-graders to try for free and hear what they say.
+
+- Ready by 2027-01-04, until the national tests of 2027-03-01 and 03-03. Free.
+- No registering: one link for the class, and a child starts at once.
+- A child is known by a random ID. The database holds only hashes of secrets
+  made in the browser and a nickname picked by the server; no name, e-mail or
+  address. The operator must not be able to tell which child is which.
+- A parent sees only their own child, through a private link. The link holds
+  the child's statistics and brings the child's work back on a new device.
+- First everyone takes the same test. After it each child gets tasks of their
+  own, by their result, to practise for the next test.
+- The operator sees counts: how many got in, how many are active, how many
+  gave feedback.
+- A screen recording tool is to be connected later; parents are told first.
+- Kept apart from the family's own data and pages.
+- Briefs: `TRIAL-1-class-link` (link, first test, parent's link, counts), then
+  the practice from results, then feedback and statistics. Each goes live only
+  on the operator's yes.
+- Open: whether a child's own tasks are written new for each child (the rule
+  so far) or picked for the child from sets written once per topic.

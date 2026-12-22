@@ -238,6 +238,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   migration B (`2026-12-21-trainer-2-close.sql`), which closes the older
   access, on the operator's yes; until then the outside review's main
   finding is not closed.
+- #23 A free trial of the test practice for one class of 4th-graders, ready by
+  2027-01-04: one link, no registering, a child known only by a random ID the
+  operator cannot trace, a private parent's link with the child's statistics,
+  one common test first and then tasks by its result. First brief
+  `TRIAL-1-class-link`, written 2026-12-21, not built.
 
 ## Open items
 | Item | Owner | Due | Where |
