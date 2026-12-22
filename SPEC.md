@@ -380,7 +380,8 @@ All `security definer`, `volatile` (so POST only), jsonb answers;
 - `answers`: not an array, longer than the set's items, an entry for no item of
   the set, two entries for one item, or a field of the wrong kind that the
   statistics read (`correct`, `stars`, `seconds`, `rushed`, `words_per_minute`,
-  `error_words`);
+  `error_words`); `seconds` and `words_per_minute` take at most 9 digits and at
+  most 20 after the point (the page sends whole numbers);
 - `limit`: the set already has 20 rows from the last 24 hours. A reload writes
   no row, a half-done set writes one, and a replay means doing the whole set
   again, so 20 in a day is out of a child's reach.
@@ -1381,7 +1382,7 @@ points.
   new family code.
 - **Rate limit**: one helper, `plan_code_check`, does every code check, per kind
   of code over the last 15 minutes: 8 wrong codes from one caller lock that
-  caller, 40 from all callers together lock everybody. Locked → the answer is
+  caller, 20 from all callers together lock everybody. Locked → the answer is
   `locked` and the code is not looked at; every check writes one `plan_attempts` row and
   first deletes the rows older than 7 days; checks of one kind run one at a
   time. A caller is the address in the `cf-connecting-ip` request header, which

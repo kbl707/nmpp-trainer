@@ -67,7 +67,7 @@ $$;
 
 -- The one code check, used by every RPC that takes a code.
 -- Returns 'ok', 'bad' or 'locked'. Rate limit, per kind of code, over the last
--- 15 minutes: 8 wrong codes from one caller lock that caller; 40 wrong codes
+-- 15 minutes: 8 wrong codes from one caller lock that caller; 20 wrong codes
 -- from all callers together lock everybody. Locked = the code is not looked
 -- at. Every call writes one plan_attempts row and first deletes the rows older
 -- than 7 days (of every kind), so the table stays small. Calls of one kind run
@@ -94,7 +94,7 @@ begin
   from plan_attempts a
   where a.kind = p_kind and a.ok = false
     and a.at > now() - interval '15 minutes';
-  if v_mine >= 8 or v_all >= 40 then
+  if v_mine >= 8 or v_all >= 20 then
     insert into plan_attempts (kind, ok, caller_hash) values (p_kind, null, v_caller);
     return 'locked';
   end if;
@@ -200,7 +200,9 @@ $$;
 --              of a row that can grow);
 --   'answers'  not an array, longer than the set's items, an entry that points
 --              at no item of the set, two entries for one item, or a field the
---              statistics read that is not of its kind;
+--              statistics read that is not of its kind (seconds and
+--              words_per_minute: at most 9 digits, then at most 20 after the
+--              point);
 --   'limit'    the set already has 20 rows from the last 24 hours.
 -- correct_count and total_autochecked are counted here from the answers, by
 -- the page's own rule (right = true; checked = anything but null), and
@@ -241,8 +243,8 @@ begin
           or coalesce(jsonb_typeof(a->'correct'), 'null') not in ('boolean', 'null')
           or coalesce(jsonb_typeof(a->'rushed'), 'null') not in ('boolean', 'null')
           or coalesce(a->>'stars', '0') !~ '^[0-9]{1,3}$'
-          or coalesce(a->>'seconds', '0') !~ '^-?[0-9]{1,9}([.][0-9]+)?$'
-          or coalesce(a->'answer'->>'words_per_minute', '0') !~ '^[0-9]{1,9}([.][0-9]+)?$'
+          or coalesce(a->>'seconds', '0') !~ '^-?[0-9]{1,9}([.][0-9]{1,20})?$'
+          or coalesce(a->'answer'->>'words_per_minute', '0') !~ '^[0-9]{1,9}([.][0-9]{1,20})?$'
           or coalesce(jsonb_typeof(a->'answer'->'error_words'), 'array') <> 'array') then
     return jsonb_build_object('error', 'answers');
   end if;

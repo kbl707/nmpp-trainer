@@ -6,7 +6,7 @@
 -- without the rollback: "ALL PASSED: n cases (after step 1|2)" is the good
 -- answer; "FAILED: …" lists the cases that did not hold.
 -- Made-up rows on days in 2099 only; made-up tokens; documentation addresses.
--- Needs fewer than 25 real wrong family codes in the last 15 minutes.
+-- Needs fewer than 11 real wrong family codes in the last 15 minutes.
 do $cases$
 declare
   ok_ text[] := '{}';
@@ -82,6 +82,8 @@ begin
       ('correct not boolean', '{"error":"answers"}'::jsonb, trainer_result_put('h', s1, '[{"item_id":"a","correct":"x"}]', 60, false, d)),
       ('stars not a number', '{"error":"answers"}'::jsonb, trainer_result_put('h', s1, '[{"item_id":"a","correct":true,"stars":"many"}]', 60, false, d)),
       ('seconds not a number', '{"error":"answers"}'::jsonb, trainer_result_put('h', s1, '[{"item_id":"a","correct":true,"seconds":"x"}]', 60, false, d)),
+      ('seconds, 21 after the point', '{"error":"answers"}'::jsonb, trainer_result_put('h', s1, format('[{"item_id":"a","correct":true,"seconds":3.%s}]', repeat('1', 21))::jsonb, 60, false, d)),
+      ('words_per_minute, 21 after the point', '{"error":"answers"}'::jsonb, trainer_result_put('h', s1, format('[{"item_id":"c","correct":null,"answer":{"words_per_minute":90.%s}}]', repeat('1', 21))::jsonb, 60, false, d)),
       ('error_words not a list', '{"error":"answers"}'::jsonb, trainer_result_put('h', s1, '[{"item_id":"a","correct":null,"answer":{"error_words":null}}]', 60, false, d)),
       ('too large',         '{"error":"size"}'::jsonb,    trainer_result_put('h', s1, jsonb_build_array(jsonb_build_object('item_id', 'a', 'answer', repeat('x', 131072))), 60, false, d))
     ) v(a, b, c) loop
@@ -108,6 +110,10 @@ begin
     then ok_ := ok_ || 'written'::text; else bad_ := bad_ || ('written: ' || r || row_to_json(row_))::text; end if;
   if (select state from plan_steps where lesson_id = les) = 'auto_done' then ok_ := ok_ || 'plan stop'::text; else bad_ := bad_ || 'the plan stop is not done'::text; end if;
   if trainer_result_put('h', s2, good, 60, false, d) = '{"ok":true}' then ok_ := ok_ || 'tomorrow'::text; else bad_ := bad_ || 'tomorrow''s set refused'::text; end if;
+  if trainer_result_put('h', s2, format('[{"item_id":"a","correct":true,"seconds":3.%s}]', repeat('1', 20))::jsonb, 60, false, d) = '{"ok":true}'
+    then ok_ := ok_ || 'seconds, 20 after the point'::text; else bad_ := bad_ || 'seconds with 20 after the point refused'::text; end if;
+  if trainer_result_put('h', s2, format('[{"item_id":"c","correct":null,"answer":{"words_per_minute":90.%s}}]', repeat('1', 20))::jsonb, 60, false, d) = '{"ok":true}'
+    then ok_ := ok_ || 'words_per_minute, 20 after the point'::text; else bad_ := bad_ || 'words_per_minute with 20 after the point refused'::text; end if;
   if trainer_result_put('l', s4, good, 60, false, d) = '{"ok":true}' then ok_ := ok_ || 'l'::text; else bad_ := bad_ || 'l refused'::text; end if;
 
   -- stars, chest
@@ -156,8 +162,14 @@ begin
   perform set_config('request.headers', '{"cf-connecting-ip":"not an address"}', true); f := plan_caller_hash();
   perform set_config('request.headers', '', true);
   if f = plan_caller_hash() and f <> t then ok_ := ok_ || 'no address'::text; else bad_ := bad_ || 'callers without an address'::text; end if;
-  insert into plan_attempts (kind, ok, caller_hash) select 'family', false, 'case' || g from generate_series(1, 40) g;
+  -- all callers together: filled up to 19, a new caller is let through (its own
+  -- wrong code is the 20th); at 20 the next new caller is locked
+  select count(*) into n from plan_attempts a
+  where a.kind = 'family' and a.ok = false and a.at > now() - interval '15 minutes';
+  insert into plan_attempts (kind, ok, caller_hash) select 'family', false, 'case' || g from generate_series(1, 19 - n) g;
   perform set_config('request.headers', '{"cf-connecting-ip":"192.0.2.3"}', true);
+  if plan_login('case-wrong-code', 'case') is null then ok_ := ok_ || '19 from others'::text; else bad_ := bad_ || '19 wrong codes from others lock a new caller'::text; end if;
+  perform set_config('request.headers', '{"cf-connecting-ip":"192.0.2.4"}', true);
   if plan_login('case-wrong-code', 'case') = 'locked' then ok_ := ok_ || 'ceiling'::text; else bad_ := bad_ || 'no ceiling for all callers'::text; end if;
 
   -- who may run what -------------------------------------------------------------
