@@ -877,3 +877,11 @@ only as a keyed hash). Later the operator's own 4th-grader joins it as one of
 the children for the test practice. The brief `TRIAL-1-class-link` in this
 repo is withdrawn; the decisions and briefs of the trial live in the new
 repository from here on.
+
+**Amendment (2026-12-22, later the same day).** A database of its own has to
+wait: the free plan allows two active projects and both are in use. On the
+operator's choice the trial's tables and functions go into this project's
+database for now, every one prefixed `trial_`, defined in the trial's own
+repository and touching nothing of the family's; they move out later. So
+`supabase/schema.sql` here will not list them. 2027-01-04 means getting in
+and the first tests; tasks written from results follow.
