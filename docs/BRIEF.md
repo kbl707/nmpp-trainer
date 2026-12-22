@@ -241,8 +241,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 - #23 A free trial of the test practice for one class of 4th-graders, ready by
   2027-01-04: one link, no registering, a child known only by a random ID the
   operator cannot trace, a private parent's link with the child's statistics,
-  one common test first and then tasks by its result. First brief
-  `TRIAL-1-class-link`, written 2026-12-21, not built.
+  one common test first and then tasks written from each child's result.
+  Amended 2026-12-22: it is built as a product of its own (private repo
+  `nmpp-practice`, own database and site, no Mac); the brief in this repo is
+  withdrawn and the trial's ledger lives there.
 
 ## Open items
 | Item | Owner | Due | Where |

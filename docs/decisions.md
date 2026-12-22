@@ -864,3 +864,16 @@ measures a before and an after. The operator can give it to one class of
   on the operator's yes.
 - Open: whether a child's own tasks are written new for each child (the rule
   so far) or picked for the child from sets written once per topic.
+
+**Amendment (2026-12-22), on the operator's word.** The trial is built as a
+product of its own, not inside this repo: a private repository
+(`nmpp-practice`), its own database and its own site on a domain the operator
+owns. Nothing of it needs the operator's Mac; the Mac stays only for reading
+the family's school accounts. The open point above is settled: after the
+common test, tasks are written for each child from the result, then again
+from the new results, until the next test, and the writing runs online. A
+parent may add an e-mail to get back in by a link sent to it (optional, kept
+only as a keyed hash). Later the operator's own 4th-grader joins it as one of
+the children for the test practice. The brief `TRIAL-1-class-link` in this
+repo is withdrawn; the decisions and briefs of the trial live in the new
+repository from here on.

@@ -1,5 +1,8 @@
 # TRIAL-1 — a class gets in by one link and takes the first test
 
+> **Withdrawn 2026-12-22, not built.** The trial moved to a repository and a
+> database of its own (decision #23, amendment). Do not build from this file.
+
 **For:** an Opus builder. **Repo:** nmpp-trainer. **Branch:** `trial-1-class-link`.
 One PR, stop at PR-open. Decision #23. Pages, one migration, tests. Do not touch
 the live project: the advisor applies the migration on the operator's yes.
