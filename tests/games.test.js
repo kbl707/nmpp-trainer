@@ -163,6 +163,37 @@ test("maxAttempts: 4 without steps, 2 with steps, 2 for the similar task", () =>
   assert.strictEqual(G.maxAttempts({ type: "number_input" }, true), 2);
 });
 
+test("maxAttempts: one try for two or three choices, the others as before", () => {
+  const C = (n, more) => Object.assign({ id: "c", type: "choice", data: { options: ["a", "b", "c", "d", "e"].slice(0, n) }, answer: { index: 0 } }, more);
+  for (const n of [2, 3]) {
+    assert.strictEqual(G.maxAttempts(C(n)), 1);
+    assert.strictEqual(G.maxAttempts(C(n, { steps: ["s"] })), 1);
+    assert.strictEqual(G.maxAttempts(C(n), true), 1); // as the similar task
+  }
+  for (const n of [4, 5]) {
+    assert.strictEqual(G.maxAttempts(C(n, { steps: ["s"] })), 2);
+    assert.strictEqual(G.maxAttempts(C(n), true), 2);
+    assert.strictEqual(G.maxAttempts(C(n)), 4); // without steps: as before
+  }
+  // the one wrong answer leads where the last wrong one did
+  assert.strictEqual(G.afterWrong(1, 1, true), "steps");
+  assert.strictEqual(G.afterWrong(1, 1, false), "answer");
+  // three signs or a short match are other kinds of task
+  assert.strictEqual(G.maxAttempts({ type: "compare", data: { left: 1, right: 2 }, answer: { sign: "<" }, steps: ["s"] }), 2);
+  assert.strictEqual(G.maxAttempts({ type: "match", data: { left: ["a", "b"], right: ["1", "2"] }, steps: ["s"] }), 2);
+  assert.strictEqual(G.maxAttempts({ type: "choice" }), 4); // no options: never an error
+});
+
+test("ruleCard: only a first open_schema that asks for no number", () => {
+  const rule = { id: "r", type: "open_schema", prompt: "Taisyklė", data: {} };
+  assert.strictEqual(G.ruleCard([rule, NUM()]), rule);
+  assert.strictEqual(G.ruleCard([NUM(), rule]), null);
+  assert.strictEqual(G.ruleCard([Object.assign({}, rule, { answer: { value: 21 } })]), null);
+  assert.strictEqual(G.ruleCard([{ type: "test_start" }, rule]), null);
+  assert.strictEqual(G.ruleCard([]), null);
+  assert.strictEqual(G.ruleCard(null), null);
+});
+
 test("afterWrong: retry while tries are left, then steps or the answer", () => {
   assert.strictEqual(G.afterWrong(1, 2, true), "retry");
   assert.strictEqual(G.afterWrong(2, 2, true), "steps");
@@ -216,14 +247,17 @@ test("againFollows: only after the steps, only with a valid similar task", () =>
   assert.strictEqual(G.againFollows(NUM({ steps: ["s"], again: { prompt: "p" } }), "steps"), false);
 });
 
-test("retryLine: maths line for H, reading line for L, calm line for the three new subjects", () => {
-  assert.strictEqual(G.retryLine("h", "matematika"), "Dar kartą. Skaičiuok sąsiuvinyje.");
-  assert.strictEqual(G.retryLine("h", "lietuviu"), "Dar kartą. Skaičiuok sąsiuvinyje.");
-  assert.strictEqual(G.retryLine("l", "lietuviu"), "Dar kartą. Paskaityk tekstą.");
-  assert.strictEqual(G.retryLine("l", undefined), "Dar kartą. Paskaityk tekstą.");
-  for (const s of ["anglu", "visuomene", "gamta"]) {
-    assert.strictEqual(G.retryLine("h", s), "Dar kartą. Pagalvok ramiai.");
-    assert.strictEqual(G.retryLine("l", s), "Dar kartą. Pagalvok ramiai.");
+test("retryLine: follows the subject, and the text in Lithuanian", () => {
+  assert.strictEqual(G.retryLine("h", "matematika", false), "Dar kartą. Skaičiuok sąsiuvinyje.");
+  assert.strictEqual(G.retryLine("l", "matematika", false), "Dar kartą. Skaičiuok ant lapo.");
+  assert.strictEqual(G.retryLine("h", "matematika", true), "Dar kartą. Skaičiuok sąsiuvinyje."); // a text changes nothing in maths
+  for (const who of ["h", "l"]) {
+    assert.strictEqual(G.retryLine(who, "lietuviu", true), "Dar kartą. Paskaityk tekstą.");
+    assert.strictEqual(G.retryLine(who, "lietuviu", false), "Dar kartą. Pagalvok ramiai.");
+    for (const s of ["anglu", "visuomene", "gamta", "pratimai", undefined]) {
+      assert.strictEqual(G.retryLine(who, s, false), "Dar kartą. Pagalvok ramiai.");
+      assert.strictEqual(G.retryLine(who, s, true), "Dar kartą. Pagalvok ramiai.");
+    }
   }
 });
 

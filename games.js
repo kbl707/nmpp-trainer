@@ -283,6 +283,7 @@
   var ATTEMPTS_PLAIN = 4; // an item without steps: today's four tries
   var ATTEMPTS_WITH_STEPS = 2; // with steps: the second wrong try ends the item
   var ATTEMPTS_AGAIN = 2; // the similar task: one retry
+  var ATTEMPTS_FEW_CHOICES = 1; // two or three choices: a second try is a guess
 
   function isPlainObject(v) {
     return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -368,9 +369,17 @@
     return validSteps(item.steps);
   }
 
-  // How many tries a task gets: the similar task 2, an item with steps 2,
-  // every other item 4.
+  // A `choice` with two or three options (brief REVIEW-1).
+  function hasFewChoices(item) {
+    if (!isPlainObject(item) || item.type !== "choice" || !isPlainObject(item.data)) return false;
+    var o = item.data.options;
+    return Array.isArray(o) && (o.length === 2 || o.length === 3);
+  }
+
+  // How many tries a task gets: a choice of two or three 1 (the similar task
+  // too), the similar task 2, an item with steps 2, every other item 4.
   function maxAttempts(item, isAgain) {
+    if (hasFewChoices(item)) return ATTEMPTS_FEW_CHOICES;
     if (isAgain) return ATTEMPTS_AGAIN;
     return itemSteps(item) ? ATTEMPTS_WITH_STEPS : ATTEMPTS_PLAIN;
   }
@@ -388,12 +397,23 @@
     return outcome === "steps" && !!validAgain(item);
   }
 
-  // The retry line under a wrong try. The three newer subjects share a calm
-  // line; otherwise H gets the maths line and L the reading line.
-  var CALM_SUBJECTS = ["anglu", "visuomene", "gamta"];
-  function retryLine(learner, subject) {
-    if (CALM_SUBJECTS.indexOf(subject) !== -1) return "Dar kartą. Pagalvok ramiai.";
-    return learner === "l" ? "Dar kartą. Paskaityk tekstą." : "Dar kartą. Skaičiuok sąsiuvinyje.";
+  // The retry line under a wrong try follows the set's subject: maths sends to
+  // the notebook (H) or a sheet (L), a Lithuanian task that belongs to a text
+  // to the text, everything else gets the calm line.
+  function retryLine(learner, subject, hasText) {
+    if (subject === "matematika") {
+      return learner === "l" ? "Dar kartą. Skaičiuok ant lapo." : "Dar kartą. Skaičiuok sąsiuvinyje.";
+    }
+    if (subject === "lietuviu" && hasText) return "Dar kartą. Paskaityk tekstą.";
+    return "Dar kartą. Pagalvok ramiai.";
+  }
+
+  // The rule card a set opens with: its first item, an `open_schema` that asks
+  // for no number (one with `answer.value` is a task). Otherwise null.
+  function ruleCard(items) {
+    var it = Array.isArray(items) ? items[0] : null;
+    if (!isPlainObject(it) || it.type !== "open_schema") return null;
+    return isPlainObject(it.answer) && typeof it.answer.value === "number" ? null : it;
   }
 
   // Where a set restarts after a reload. `answers` holds one entry per
@@ -722,6 +742,7 @@
     afterWrong: afterWrong,
     againFollows: againFollows,
     retryLine: retryLine,
+    ruleCard: ruleCard,
     resumePoint: resumePoint,
     againRecord: againRecord,
     checkAnswer: checkAnswer,

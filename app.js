@@ -363,12 +363,7 @@
     if (s.accuracy_pct !== null && s.accuracy_pct !== undefined) {
       facts.push(`Teisingai — <b>${s.accuracy_pct} %</b>`);
     }
-    if (s.fastest_day && s.best_day && s.fastest_day.dow === s.best_day.dow) {
-      facts.push(`Greičiausia ir tiksliausia diena — <b>${DOW_NAMES[s.best_day.dow - 1]}</b>`);
-    } else {
-      if (s.fastest_day) facts.push(`Greičiausia diena — <b>${DOW_NAMES[s.fastest_day.dow - 1]}</b>`);
-      if (s.best_day) facts.push(`Tiksliausia diena — <b>${DOW_NAMES[s.best_day.dow - 1]}</b>`);
-    }
+    if (s.best_day) facts.push(`Tiksliausia diena — <b>${DOW_NAMES[s.best_day.dow - 1]}</b>`);
     if (s.avg_seconds_per_item !== null && s.avg_seconds_per_item !== undefined) {
       facts.push(`Vienai užduočiai skyrei vidutiniškai <b>${Math.round(s.avg_seconds_per_item)} s</b>`);
     }
@@ -635,10 +630,10 @@
   }
 
   // ---- anti-guessing retry flow (SPEC.md §7.3) -----------------------------
-  // quick_math, number_input, choice, compare, match only. Up to 4 attempts;
+  // quick_math, number_input, choice, compare, match only (tries: attemptsFor);
   // correct → advance immediately. Wrong with attempts left → caller clears
   // its own UI and (for the three locked types) re-applies the think-lock.
-  // Wrong on the 4th → recorded incorrect and reported "exhausted" so the
+  // Wrong on the last → recorded incorrect and reported "exhausted" so the
   // caller can reveal the answer + hint instead of advancing.
 
   const THINK_LOCK_MS = 6000;
@@ -656,15 +651,15 @@
     return LEARNER === "h" && !setHasWrongFirst() ? 0 : THINK_LOCK_MS;
   }
   const RUSHED_THRESHOLD_MS = 4000;
-  // Same mechanic for both learners, different wording (NMPPGames.retryLine):
-  // H gets the maths line, L the reading line (only `choice` is reachable on
-  // her page), and the newer subjects (anglu, visuomene, gamta) a calm line.
-  function scoredRetryMsg() {
-    return window.NMPPGames.retryLine(LEARNER, session && session.taskSet && session.taskSet.subject);
+  // The wording follows the subject and whether the task has its text on the
+  // screen (NMPPGames.retryLine); a similar task shares its first item's text.
+  function scoredRetryMsg(item) {
+    const ref = (session.stage === "again" ? session.againParent : item).passage_ref;
+    return window.NMPPGames.retryLine(LEARNER, session.taskSet.subject, !!(ref && findPassage(ref)));
   }
 
-  // How many tries this task gets (§7.3): 4 for an item without steps, 2 for
-  // an item with steps, 2 for the similar task.
+  // How many tries this task gets (§7.3): 1 for a choice of two or three, 4
+  // for an item without steps, 2 for one with steps and for the similar task.
   function attemptsFor(item) {
     return window.NMPPGames.maxAttempts(item, session.stage === "again");
   }
@@ -696,7 +691,7 @@
         recordAgain(answer, false);
         return "exhausted";
       }
-      retryMsg.textContent = scoredRetryMsg();
+      retryMsg.textContent = scoredRetryMsg(item);
       retryMsg.hidden = false;
       return "retry";
     }
@@ -718,7 +713,7 @@
       finalizeItem(item, answer, false, extra);
       return "exhausted";
     }
-    retryMsg.textContent = scoredRetryMsg();
+    retryMsg.textContent = scoredRetryMsg(item);
     retryMsg.hidden = false;
     revealHintAfterWrong(retryMsg.parentElement);
     return "retry";
@@ -849,15 +844,15 @@
     screenEl.innerHTML = "";
     const card = el(`<div class="card"></div>`);
     screenEl.appendChild(card);
+    const hasRule = session.index > 0 && attachRuleButton(card);
 
     let target = card;
-    if (item.passage_ref) {
-      const passage = findPassage(item.passage_ref);
-      if (passage) {
-        card.appendChild(buildPassagePanel(passage));
-        target = el(`<div class="question-wrap"></div>`);
-        card.appendChild(target);
-      }
+    const passage = item.passage_ref ? findPassage(item.passage_ref) : null;
+    if (passage) card.appendChild(buildPassagePanel(passage));
+    if (passage || hasRule) {
+      // a renderer rewrites its whole container: these two stay outside it
+      target = el(`<div class="question-wrap"></div>`);
+      card.appendChild(target);
     }
     renderer(target, item);
     attachItemSvg(target, item);
@@ -885,6 +880,7 @@
     const card = el(`<div class="card card-again"></div>`);
     card.appendChild(el(`<p class="again-title">Dabar pabandyk panašią</p>`));
     screenEl.appendChild(card);
+    attachRuleButton(card);
     if (parent.passage_ref) {
       const passage = findPassage(parent.passage_ref);
       if (passage) card.appendChild(buildPassagePanel(passage));
@@ -893,6 +889,46 @@
     card.appendChild(target);
     renderer(target, again);
     attachItemSvg(target, again);
+  }
+
+  // „Taisyklė“ (§7.3): a set that opens with a rule card keeps it within reach
+  // on its later tasks. The task is only hidden meanwhile, so what was typed or
+  // chosen stays; nothing is saved or counted for looking. True when added.
+  function attachRuleButton(card) {
+    const rule = window.NMPPGames.ruleCard && window.NMPPGames.ruleCard(session.taskSet.items);
+    if (!rule) return false;
+    const btn = el(`<button type="button" class="rule-btn">Taisyklė</button>`);
+    btn.addEventListener("click", () => {
+      const scrollY = window.scrollY;
+      const view = el(`<section class="card rule-card" aria-label="Taisyklė"></section>`);
+      view.innerHTML = `
+        ${schemaTextHtml(rule)}
+        <button type="button" class="btn" data-primary>Grįžti</button>
+      `;
+      attachItemSvg(view, rule);
+      card.hidden = true;
+      screenEl.insertBefore(view, card); // before the task: Enter finds „Grįžti“ first
+      const back = view.querySelector("[data-primary]");
+      back.addEventListener("click", () => {
+        view.remove();
+        card.hidden = false;
+        window.scrollTo(0, scrollY);
+        (card.querySelector("input:not([disabled])") || btn).focus({ preventScroll: true });
+      });
+      window.scrollTo(0, 0);
+      back.focus({ preventScroll: true });
+    });
+    card.insertBefore(btn, card.firstChild);
+    return true;
+  }
+
+  // The words of an `open_schema` card: the text and the instruction.
+  function schemaTextHtml(item) {
+    const text = item.prompt || (item.data && item.data.text) || "";
+    const instruction = item.data && item.data.instruction;
+    return `
+        <p class="prompt">${escapeHtml(text)}</p>
+        ${instruction ? `<p class="instruction">${escapeHtml(instruction)}</p>` : ""}`;
   }
 
   // Optional `data.svg` on ANY item (SPEC.md §5.3): sanitised by svg.js and put
@@ -1248,12 +1284,9 @@
     },
 
     open_schema(container, item) {
-      const text = item.prompt || (item.data && item.data.text) || "";
-      const instruction = item.data && item.data.instruction;
       const hasNumericAnswer = item.answer && typeof item.answer.value === "number";
       container.innerHTML = `
-        <p class="prompt">${escapeHtml(text)}</p>
-        ${instruction ? `<p class="instruction">${escapeHtml(instruction)}</p>` : ""}
+        ${schemaTextHtml(item)}
         ${hasNumericAnswer ? `<input type="number" inputmode="numeric" placeholder="Atsakymas" aria-label="Atsakymas" />` : ""}
         <button type="button" class="btn" data-primary data-action="done">Padariau ✔</button>
         ${renderHintBlock(item)}
