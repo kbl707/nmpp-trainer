@@ -167,6 +167,22 @@
     return "?" + pairs.join("&") + (hash && hash.charAt(0) === "#" ? hash : "");
   }
 
+  // The way back to the trainer after the sign-in, relative to /planas/, or
+  // null. The trainer sends the device here with `back=trainer`; the address is
+  // built from known parts only, so the query cannot lead anywhere else.
+  function trainerBack(search) {
+    var q = {};
+    String(search || "").replace(/^\?/, "").split("&").forEach(function (kv) {
+      var i = kv.indexOf("=");
+      if (i > 0) q[kv.slice(0, i)] = kv.slice(i + 1);
+    });
+    if (q.back !== "trainer") return null;
+    var out = [];
+    if (parseDate(q.date)) out.push("date=" + q.date);
+    if (/^[a-z]{1,20}$/.test(q.subject || "")) out.push("subject=" + q.subject);
+    return (q.who === "l" ? "../l/uzduotys/" : "../") + (out.length ? "?" + out.join("&") : "");
+  }
+
   // The parents' title: whose panel it is, and the date when it is not today.
   function parentsTitle(who, dayIso, todayIso) {
     var t = "Tėvams · " + (who === "l" ? "L" : "H");
@@ -2358,7 +2374,7 @@
   global.PlanCore = {
     isoFromDate: isoFromDate, parseDate: parseDate, shiftDate: shiftDate,
     shortDate: shortDate, dateLabel: dateLabel, mondayOf: mondayOf, plural: plural,
-    readParams: readParams, pageUrl: pageUrl, switchUrl: switchUrl, parentsTitle: parentsTitle,
+    readParams: readParams, pageUrl: pageUrl, switchUrl: switchUrl, trainerBack: trainerBack, parentsTitle: parentsTitle,
     subjectLabel: subjectLabel, subjectIcon: subjectIcon, laneOf: laneOf,
     lessonHeading: lessonHeading, safeLinks: safeLinks,
     isOpen: isOpen, isConfirmed: isConfirmed, openSteps: openSteps, isReturned: isReturned,

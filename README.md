@@ -8,7 +8,8 @@ for the full design. This file covers setup and the weekly Claude feedback loop.
 - Static site (`index.html` / `app.js` / `styles.css`), no build step, hosted on
   GitHub Pages.
 - Data lives in a dedicated Supabase project (`nmpp-trainer`), read/written
-  through `@supabase/supabase-js` with the anon key, protected by RLS
+  through `@supabase/supabase-js` with the anon key, by functions that take the
+  plan page's device token: a device signs in once on `/planas/` (SPEC.md §6)
   (see `supabase/schema.sql`).
 - The child opens the page, sees only today's task set(s), solves items one at
   a time, and a `results` row is written on completion.
@@ -31,7 +32,7 @@ this repo — committed as-is, apart from one change: each day's „Atidaryti
 užduotis →“ link appends `?date=<that day>` (a small `dayDate()` helper), which
 the trainer uses to open a missed day's set (SPEC.md §8). If the generator is
 re-run it needs the same tweak or the links fall back to today's set.
-The pages also load `../config.js` and call the read-only `week_status` RPC to
+The pages also load `../config.js` and call `trainer_week_status` with the device token to
 mark each day done / missed / unfinished (SPEC.md §8.1) — the same applies.
 
 `/?date=YYYY-MM-DD` and `/l/uzduotys/?date=YYYY-MM-DD` open that day's set with a
@@ -206,7 +207,7 @@ single-row `progress` table, writable only through the
 `record_progress(set_id uuid)` RPC — it recomputes everything (clamped stars,
 streak, badges) from the just-inserted `results` row rather than trusting the
 client, and guards against being called twice via `results.stars_credited`.
-The header's `⭐ {n}` badge reads `progress` directly (anon `select` only).
+The header's `⭐ {n}` badge comes from `trainer_stars`.
 (`add_stars` is kept as a wrapper for older clients.)
 
 A set earns stars once: the first completed (non-interrupted) result that `record_progress` credits pays out, and a replay of the same set earns 0 stars, no chest and no „Dviguba diena“ multiplier (the end screen says the stars were already counted); past extra stars are not taken back.

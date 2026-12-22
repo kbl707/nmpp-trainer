@@ -387,6 +387,73 @@
     `);
   }
 
+  // ---- the server ---------------------------------------------------------
+  function deviceToken() {
+    try {
+      return window.NMPPGames.deviceToken(localStorage);
+    } catch (e) {
+      return null; // storage blocked
+    }
+  }
+
+  // Everything goes through the trainer_* functions with the plan page's device
+  // token (SPEC.md §6). Resolves to { data, error }; error.auth = no token, or
+  // the server refused it.
+  async function call(fn, args) {
+    const token = deviceToken();
+    if (!token) return { data: null, error: { code: "auth", auth: true } };
+    const answer = window.NMPPGames.serverAnswer(await client.rpc(fn, Object.assign({ p_token: token }, args)));
+    if (answer.error && answer.error.auth) dropToken(token);
+    return answer;
+  }
+
+  // A refused token is removed, as on the plan page, unless another tab has
+  // signed in anew meanwhile.
+  function dropToken(refused) {
+    try {
+      if (localStorage.getItem("plan:token") === refused) localStorage.removeItem("plan:token");
+    } catch (e) {}
+  }
+
+  // One result; `row` is the shape kept on the device (counts and learner are
+  // worked out again on the server).
+  function sendResult(row) {
+    const set = dayTaskSets.find((t) => t.id === row.task_set_id);
+    return call("trainer_save", {
+      p_learner: row.learner || LEARNER,
+      p_set: row.task_set_id,
+      p_answers: set ? window.NMPPGames.ownAnswers(row.answers, set.items) : row.answers,
+      p_duration: row.duration_seconds,
+      p_interrupted: !!row.interrupted,
+    });
+  }
+
+  // The device is not signed in: one calm screen and the way to the plan page's
+  // sign-in, which leads back here. `why`: "again" = the token was refused,
+  // "kept" = refused while saving, the answers wait on the device.
+  function renderSignIn(why) {
+    stopTimer();
+    setHeaderInTest(false);
+    topbarEl.hidden = true;
+    const text = {
+      first: ["Prijunk šį įrenginį", "Kad atsidarytų užduotys, reikia šeimos kodo. Paprašyk tėvų jį įvesti. Šiame įrenginyje jo reikės tik vieną kartą."],
+      again: ["Šį įrenginį reikia prijungti iš naujo", "Paprašyk tėvų įvesti šeimos kodą. Tada užduotys vėl atsidarys."],
+      kept: ["Šį įrenginį reikia prijungti iš naujo", "Atsakymai saugomi šiame įrenginyje, niekas nedingo. Paprašyk tėvų įvesti šeimos kodą, ir jie bus išsaugoti."],
+    }[why];
+    screenEl.innerHTML = `
+      <div class="card">
+        <p class="prompt">${text[0]}</p>
+        <p class="instruction">${text[1]}</p>
+        <button type="button" class="btn" data-primary data-action="sign-in">Įvesti kodą</button>
+      </div>
+    `;
+    screenEl.querySelector('[data-action="sign-in"]').addEventListener("click", () => {
+      // signed in meanwhile (another tab, or „Atgal“ from the plan page)
+      if (deviceToken()) location.reload();
+      else location.assign(new URL("../" + window.NMPPGames.signInQuery(LEARNER, location.search), new URL(STICKER_BASE, location.href)).href);
+    });
+  }
+
   // ---- one-time localStorage key migration (decision #8) ----------------
   // Keys used to embed the old, longer learner ids. Carry this learner's keys
   // over to the new id so a half-done set survives the switch: read the old
@@ -448,11 +515,9 @@
   // the half-done set for the next load.
   function flushAbandonedSessions(currentIds) {
     return window.NMPPGames.flushAbandoned(localStorage, PROGRESS_PREFIX, currentIds, (taskSetId, data) =>
-      client.from("results").insert({
+      sendResult({
         task_set_id: taskSetId,
         answers: data.answers,
-        correct_count: data.answers.filter((a) => a.correct === true).length,
-        total_autochecked: data.answers.filter((a) => a.correct !== null).length,
         duration_seconds: Math.round((data.lastElapsedMs || 0) / 1000),
         interrupted: true,
         learner: LEARNER,
@@ -462,12 +527,13 @@
 
   // ---- saving a finished set ---------------------------------------------
 
+  // "ok", "auth" (the device has to sign in) or "failed".
   async function insertResult(row) {
     try {
-      const { error } = await client.from("results").insert(row);
-      return !error;
+      const { error } = await sendResult(row);
+      return !error ? "ok" : error.auth ? "auth" : "failed";
     } catch (e) {
-      return false;
+      return "failed";
     }
   }
 
@@ -500,18 +566,15 @@
   async function flushUnsavedResults() {
     let saved = [];
     try {
-      saved = await window.NMPPGames.flushPending(localStorage, UNSAVED_PREFIX, (row) =>
-        client.from("results").insert(row)
-      );
+      saved = await window.NMPPGames.flushPending(localStorage, UNSAVED_PREFIX, sendResult);
     } catch (e) {
       return;
     }
     for (const id of saved) {
       markSaved(id);
       try {
-        const { data, error } = await client.rpc("record_progress", { p_set_id: id });
-        const reward = Array.isArray(data) ? data[0] : data;
-        if (!error && reward && reward.chest_ready) rememberChest(id); // init's chest block shows it
+        const { data: reward } = await call("trainer_record", { p_set: id });
+        if (reward && reward.chest_ready) rememberChest(id); // init's chest block shows it
       } catch (e) {}
     }
   }
@@ -2276,8 +2339,8 @@
   // ---- treasure chest (SPEC.md §7.4) ---------------------------------------
 
   // The three rewards are rolled server-side when the set is completed
-  // (record_progress); this screen only picks which of them to open. Nothing
-  // here decides or writes a reward — open_chest() does, and is idempotent.
+  // (trainer_record); this screen only picks which of them to open. Nothing
+  // here decides or writes a reward — trainer_chest_open() does, and is idempotent.
   const CHEST_KEY = `nmpp:chest:${LEARNER}`;
   const DOW_ACCUSATIVE = ["pirmadienį", "antradienį", "trečiadienį", "ketvirtadienį", "penktadienį", "šeštadienį", "sekmadienį"];
 
@@ -2338,7 +2401,7 @@
     return chest.reward_type === "double" ? doubleDayText(chest.double_on) : `+${chest.reward_stars} ⭐`;
   }
 
-  // Shows the chest and resolves with the open_chest() row once the child has
+  // Shows the chest and resolves with trainer_chest_open's answer once the child has
   // opened it and pressed "Toliau" — or null if opening failed and they skipped.
   function runChest(taskSetId) {
     return new Promise((resolve) => {
@@ -2377,13 +2440,12 @@
         picks.forEach((b) => (b.disabled = true));
         let chest;
         try {
-          const { data, error } = await client.rpc("open_chest", {
-            p_set_id: taskSetId,
+          const { data, error } = await call("trainer_chest_open", {
+            p_set: taskSetId,
             p_pick: Number(btn.dataset.pick),
           });
           if (error) throw error;
-          chest = Array.isArray(data) ? data[0] : data;
-          if (!chest) throw new Error("empty");
+          chest = data;
         } catch (e) {
           busy = false;
           picks.forEach((b) => (b.disabled = false));
@@ -2495,6 +2557,7 @@
     stopTimer();
     updateTopbar();
     const duration_seconds = Math.round((Date.now() - session.sessionStartMs) / 1000);
+    session.answers = window.NMPPGames.ownAnswers(session.answers, session.taskSet.items);
     const correct_count = session.answers.filter((a) => a.correct === true).length;
     const total_autochecked = session.answers.filter((a) => a.correct !== null).length;
     const setStars = session.answers.reduce((sum, a) => sum + (a.stars || 0), 0);
@@ -2513,7 +2576,12 @@
     // show "atlikta" for work that was not saved.
     keepUnsaved(row);
     clearProgress(session.taskSet.id);
-    if (!(await insertResult(row))) {
+    const saved = await insertResult(row);
+    if (saved === "auth") {
+      renderSignIn("kept");
+      return;
+    }
+    if (saved !== "ok") {
       renderSaveFailed(row, setStars);
       return;
     }
@@ -2537,7 +2605,13 @@
       busy = true;
       btn.disabled = true;
       btn.textContent = "Saugoma…";
-      if (await insertResult(row)) {
+      const saved = await insertResult(row);
+      if (saved === "auth") {
+        window.removeEventListener("online", retry);
+        renderSignIn("kept");
+        return;
+      }
+      if (saved === "ok") {
         window.removeEventListener("online", retry);
         markSaved(row.task_set_id);
         await finishSaved(row.correct_count, row.total_autochecked, setStars);
@@ -2559,11 +2633,9 @@
       (async () => {
         try {
           // The server recomputes everything from the saved results row.
-          const { data, error } = await client.rpc("record_progress", {
-            p_set_id: session.taskSet.id,
-          });
+          const { data, error } = await call("trainer_record", { p_set: session.taskSet.id });
           if (error) throw error;
-          return Array.isArray(data) ? data[0] : data;
+          return data;
         } catch (e) {
           return null;
         }
@@ -2571,7 +2643,7 @@
       (async () => {
         if (!onSaturday) return null;
         try {
-          const { data, error } = await client.rpc("weekly_stats", { p_learner: LEARNER });
+          const { data, error } = await call("trainer_week_stats", { p_learner: LEARNER });
           if (error) throw error;
           return data;
         } catch (e) {
@@ -2582,9 +2654,9 @@
         // How many of this day's sets are still unfinished (null = unknown).
         if (dayTaskSets.length < 2) return 0;
         try {
-          const { data, error } = await client.rpc("week_status", { p_learner: LEARNER });
+          const { data, error } = await call("trainer_week_status", { p_learner: LEARNER });
           if (error) throw error;
-          const day = (data || []).find((d) => d.date === session.taskSet.scheduled_date);
+          const day = (data.days || []).find((d) => d.date === session.taskSet.scheduled_date);
           return day ? Math.max(0, day.total - day.done) : null;
         } catch (e) {
           return null;
@@ -2602,7 +2674,7 @@
       if (chest && onSaturday) {
         // the week card was fetched before the chest stars existed
         try {
-          const { data, error } = await client.rpc("weekly_stats", { p_learner: LEARNER });
+          const { data, error } = await call("trainer_week_stats", { p_learner: LEARNER });
           if (!error && data) weekly = data;
         } catch (e) {}
       }
@@ -2724,15 +2796,19 @@
 
   async function loadStarsBadge() {
     try {
-      const { data, error } = await client.from("progress").select("total_stars").eq("learner", LEARNER).single();
+      const { data, error } = await call("trainer_stars", { p_learner: LEARNER });
       if (error) throw error;
-      if (data) updateStarsBadge(data.total_stars);
+      updateStarsBadge(data.total_stars);
     } catch (e) {
       /* badge just won't show a number yet — non-critical */
     }
   }
 
   async function init() {
+    if (!deviceToken()) {
+      renderSignIn("first");
+      return;
+    }
     loadStarsBadge();
     preloadRewardStickers();
     const today = todayStr();
@@ -2748,11 +2824,15 @@
     let taskSets = [];
     try {
       const [{ data, error }] = await Promise.all([
-        client.from("task_sets").select("*").eq("scheduled_date", day).eq("learner", LEARNER),
+        call("trainer_sets", { p_learner: LEARNER, p_day: day }),
         initTTS().then((v) => (ttsVoice = v)),
       ]);
+      if (error && error.auth) {
+        renderSignIn("again");
+        return;
+      }
       if (error) throw error;
-      taskSets = data || [];
+      taskSets = data.sets || [];
     } catch (e) {
       screenEl.innerHTML = `<p class="empty">Nepavyko įkelti užduočių. Patikrink interneto ryšį.</p>`;
       return;
@@ -2787,9 +2867,9 @@
       } else {
         let ready = null;
         try {
-          const { data, error } = await client.rpc("chest_ready", { p_set_id: pendingId });
+          const { data, error } = await call("trainer_chest_ready", { p_set: pendingId });
           if (error) throw error;
-          ready = data === true;
+          ready = data.ready === true;
         } catch (e) {
           /* offline: keep the marker and carry on as normal */
         }
