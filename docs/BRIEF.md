@@ -206,7 +206,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   `TEST-1-test-mode`); the parents' overview shows points, topics and every
   answer (PR 32, `TEST-2-parents-result`, migration plan-13). Live
   2026-12-18 UTC. First tests: H 2026-12-22 maths, 2026-12-23 Lithuanian; the
-  official 2025 tests are kept for February, result by photo. The trainer's
+  official 2025 tests are kept for February, result by photo. Operator,
+  2026-12-23: H's maths result of 12-22 is not counted in any review; he sits a
+  second form on 2026-12-24 (same shape, new numbers; loaded on the operator's
+  word without a preview, after the code check and the blind check). The
+  Lithuanian result of 12-23 stands (20 of 25). The trainer's
   header holds only the stars: no switch between the children, no sound
   (operator, 2026-12-17).
 - #20 The trainer takes the plan page's look (plain paper, its colours, main
