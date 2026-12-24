@@ -22,8 +22,8 @@
 //   * device token: localStorage["plan:token"], and `memToken` below while
 //     the page is open (the only copy when storage is unavailable). Removed
 //     when the server refuses it and after a successful plan_setup. The
-//     trainer (/ and /l/uzduotys/) and the timetables (/h, /l) read the same
-//     key and send the token with their calls.
+//     trainer (/ and /l/uzduotys/) reads the same key and sends the token with
+//     its calls.
 // Nothing else: no code or token goes into the address, the console, another
 // storage key or the page text. (localStorage["plan:extra:<who>:<day>"] holds
 // only a small number: how many more old tasks the child asked for that day.)

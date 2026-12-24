@@ -33,6 +33,11 @@ visitor to `/planas/?who=h` and `/planas/?who=l` (`to-plan.js`); a real
 (SPEC.md §8.1). The generator that made the timetables must not be run into
 this repo again: it would overwrite the two pages.
 
+The week's lesson times are kept as data in `timetable/h.json` and
+`timetable/l.json`: `days` (the day names) and `slots` (one list per day,
+Monday first; Vilnius times), as the old pages had them. They are not
+published. The sibling repo's `config/timetable.json` is made from them.
+
 `/?date=YYYY-MM-DD` and `/l/uzduotys/?date=YYYY-MM-DD` open that day's set with a
 „Praleista diena“ banner; results are saved normally.
 

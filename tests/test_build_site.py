@@ -37,6 +37,9 @@ class BuildSite(unittest.TestCase):
             {f for f in files if "/" not in f},
             {"index.html", "app.js", "games.js", "test-mode.js", "svg.js", "links.js", "to-plan.js", "styles.css", "config.js"},
         )
+        # the week's lesson times are data in the repo, not part of the site
+        self.assertTrue((self.root / "timetable" / "h.json").is_file())
+        self.assertFalse([f for f in files if f.startswith("timetable/") or f.endswith(".json")])
         self.assertFalse([f for f in files if f.endswith((".md", ".sql", ".py", ".yml"))])
 
     def test_the_old_timetable_addresses_only_lead_to_the_plan(self):

@@ -849,6 +849,10 @@ work:
   `<noscript>`, so it cannot overtake the script) opens the plain address of
   that child, and the page shows one link, „Atidaryti dienos planą“.
 - Their Content-Security-Policy allows scripts of this site and nothing else.
+- The week's lesson times stay in the repo as data, `timetable/h.json` and
+  `timetable/l.json` (`{note, days, slots}`, the constants of the old pages,
+  Vilnius times). They are not published (§8.4). The sibling repo's
+  `config/timetable.json` is made from them.
 
 `trainer_week_status` (§6) stays: the trainer's „Dar liko:“ (§7) reads it. It
 returns, as `days`, only `{date,total,done,correct,scored,subjects}` per day
