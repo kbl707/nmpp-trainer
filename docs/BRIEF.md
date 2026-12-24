@@ -263,7 +263,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 - #24 The weekly timetable pages (`/h/`, `/l/`) go; their addresses lead to
   the day plan of the same child; the week's lesson times stay in the repo as
   data, `timetable/h.json` and `timetable/l.json` (operator, 2026-12-24). Brief
-  `WEEK-1-timetable-pages-off`: being built, not live.
+  `WEEK-1-timetable-pages-off`: built and reviewed on a branch, not live.
+  Follow-up `WEEK-2-timetable-reader` (the sibling repo's generator reads the
+  data files): written, not started.
 
 ## Open items
 | Item | Owner | Due | Where |
