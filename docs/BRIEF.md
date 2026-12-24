@@ -260,6 +260,9 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   and not listed in this repo's `schema.sql`; applied 2026-12-22 (migration
   `trial_1_class_link`: 7 tables and 15 functions, no rows yet; and
   `trial_fix_1_nicknames`, which changed one of those functions).
+- #24 The weekly timetable pages (`/h/`, `/l/`) go; their addresses lead to
+  the day plan of the same child (operator, 2026-12-24). Brief
+  `WEEK-1-timetable-pages-off`: being built, not live.
 
 ## Open items
 | Item | Owner | Due | Where |

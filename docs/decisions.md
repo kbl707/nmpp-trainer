@@ -885,3 +885,17 @@ database for now, every one prefixed `trial_`, defined in the trial's own
 repository and touching nothing of the family's; they move out later. So
 `supabase/schema.sql` here will not list them. 2027-01-04 means getting in
 and the first tests; tasks written from results follow.
+
+## #24 — The weekly timetable pages go; their addresses lead to the day plan · 2026-12-24 · decided by operator
+
+A child's day was shown in two places: the old weekly timetable (`/h/`, `/l/`)
+and the day plan (`/planas/`). Operator, 2026-12-24: remove the old weekly
+calendar and redirect it to the day plan, nothing more.
+
+- `/h/` and `/l/` become small pages that send the visitor to the day plan of
+  the same child, carrying a `?date=` along. `l/uzduotys/` (L's trainer) stays.
+- The lesson slots that lived in those pages as data are no longer in this
+  repo. The sibling repo's `config/timetable.json`, generated from them once,
+  is from now on the only copy and is edited by hand; its generator has no
+  source any more.
+- Brief `WEEK-1-timetable-pages-off`.
