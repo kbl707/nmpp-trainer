@@ -22,18 +22,21 @@ This repo's GitHub Pages site serves more than the trainer app:
 
 - `/` — H's daily trainer (this app)
 - `/l/uzduotys/` — L's reading trainer (same app, `NMPP_LEARNER = "l"`)
-- `/h` — H's weekly school timetable
-- `/l` — L's weekly school timetable
+- `/h/`, `/l/` — the old weekly timetable addresses; they only lead to the
+  day plan of H and of L (below)
 - `/printables/` — static worksheets linked from `printable` task items
 - `/planas/` — the home-study plan for one day, behind a family code (below)
 
-`/h` and `/l` are self-contained HTML pages maintained by a generator outside
-this repo — committed as-is, apart from one change: each day's „Atidaryti
-užduotis →“ link appends `?date=<that day>` (a small `dayDate()` helper), which
-the trainer uses to open a missed day's set (SPEC.md §8). If the generator is
-re-run it needs the same tweak or the links fall back to today's set.
-The pages also load `../config.js` and call `trainer_week_status` with the device token to
-mark each day done / missed / unfinished (SPEC.md §8.1) — the same applies.
+The weekly timetables were removed on 2026-12-24. `/h/` and `/l/` send the
+visitor to `/planas/?who=h` and `/planas/?who=l` (`to-plan.js`); a real
+`?date=YYYY-MM-DD` is carried over, anything else in the address is dropped
+(SPEC.md §8.1). The generator that made the timetables must not be run into
+this repo again: it would overwrite the two pages.
+
+The week's lesson times are kept as data in `timetable/h.json` and
+`timetable/l.json`: `days` (the day names) and `slots` (one list per day,
+Monday first; Vilnius times), as the old pages had them. They are not
+published. The sibling repo's `config/timetable.json` is made from them.
 
 `/?date=YYYY-MM-DD` and `/l/uzduotys/?date=YYYY-MM-DD` open that day's set with a
 „Praleista diena“ banner; results are saved normally.
@@ -220,7 +223,7 @@ day earns 2× stars). The three rewards are rolled by `record_progress` at
 completion — seeded by the result id and stored in `results.chest_reward` — so
 a refresh can't re-roll; `open_chest(set_id, pick)` records the pick and
 applies the reward, and `anon` has no INSERT grant on the reward columns.
-H's end-screen emoji is 👽, L's 💍 (her own pick). The trainer's header shows only the `⭐ {n}` badge: no switch between the children and no sound button (the timetables keep their switch).
+H's end-screen emoji is 👽, L's 💍 (her own pick). The trainer's header shows only the `⭐ {n}` badge: no switch between the children and no sound button.
 
 ### Tap-to-advance reading (SPEC.md §13.4)
 
