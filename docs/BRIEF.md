@@ -268,9 +268,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   addresses checked on the live site). Follow-up `WEEK-2-timetable-reader`
   (the sibling repo's generator reads the data files): merged 2026-12-24
   (sibling repo PR 28, c675f4a); its output equals the lesson order in use,
-  nothing to install. One test of the sibling repo's suite fails on its
-  master, before and after this change (a date in a pipeline test); it needs
-  its own fix.
+  nothing to install. The one test of the sibling repo's suite that failed
+  on its master (it read the real date) is fixed the same day, brief
+  `FIX-focus-test-date` (sibling repo PR 29, cbbcdc1): 370 of 370 on master;
+  the installed copy gets the one-line change with the next install.
 
 ## Open items
 | Item | Owner | Due | Where |
