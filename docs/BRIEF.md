@@ -266,8 +266,11 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   data, `timetable/h.json` and `timetable/l.json` (operator, 2026-12-24). Brief
   `WEEK-1-timetable-pages-off`: live 2026-12-24 (PR 41, 993a7a4; both
   addresses checked on the live site). Follow-up `WEEK-2-timetable-reader`
-  (the sibling repo's generator reads the data files): written, not started;
-  until then that generator must not be run.
+  (the sibling repo's generator reads the data files): merged 2026-12-24
+  (sibling repo PR 28, c675f4a); its output equals the lesson order in use,
+  nothing to install. One test of the sibling repo's suite fails on its
+  master, before and after this change (a date in a pipeline test); it needs
+  its own fix.
 
 ## Open items
 | Item | Owner | Due | Where |
