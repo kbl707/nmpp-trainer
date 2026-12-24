@@ -29,9 +29,10 @@ FILES = [
     "games.js",
     "test-mode.js",
     "app.js",
-    # the timetables
+    # the old timetable addresses: they only lead to the plan page
     "h/index.html",
     "l/index.html",
+    "to-plan.js",
     # the plan page (it also loads config.js and svg.js)
     "planas/index.html",
     "planas/plan.css",

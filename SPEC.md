@@ -67,13 +67,12 @@ create table results (
 ```
 
 Notes:
-- Subjects and their Lithuanian names (the trainer's picker and end screen,
-  both timetables `/h` `/l`): `matematika` Matematika, `lietuviu` Lietuvių
-  kalba, `pratimai` Pratimai, `anglu` Anglų kalba, `visuomene` Visuomeninis
+- Subjects and their Lithuanian names (the trainer's picker and end screen):
+  `matematika` Matematika, `lietuviu` Lietuvių kalba, `pratimai` Pratimai, `anglu` Anglų kalba, `visuomene` Visuomeninis
   ugdymas, `gamta` Gamtos mokslai. The last three since 2026-12-16 (migration
   `2026-12-16-sets-more-subjects.sql`, brief `TRAIN-1-learn-from-mistake`).
   `weekly_stats` has no subject; `week_status` returns the code and the
-  timetables name it.
+  trainer names it.
 - `answers[].correct` is `null` for self-marked items (type `open_schema`).
 - `interrupted` matters: attention drop-off is a known issue; capture partial
   sessions (autosave answers to `localStorage`, flush on submit or on reload).
@@ -360,8 +359,8 @@ brief `TEST-1-test-mode`). No column and no migration: the first item decides.
 
 Single-family app. The anon key is public in the page source, so it opens
 nothing by itself: only a device signed in on the plan page (§14.3) reads sets
-and writes results. The trainer and the timetables read the device token
-(`localStorage["plan:token"]`, same origin) and send it with every call. Brief
+and writes results. The trainer reads the device token
+(`localStorage["plan:token"]`, same origin) and sends it with every call. Brief
 `SEC-1`, two migrations: `2026-12-21-trainer-1-device.sql` adds the functions
 below; `2026-12-21-trainer-2-close.sql`, applied separately once the pages that
 use them are live, takes away what the anon key had before.
@@ -447,8 +446,7 @@ sections below name those where they say how the numbers are worked out. Writing
   no pill, as the plan page's „⭐ n“. It (and the header)
   is hidden until the server has given a number, and during a test (§7.5).
   No switch between the children and no sound button (removed 2026-12-17,
-  brief `TEST-1-test-mode`); the timetables `/h` `/l` and the plan page keep
-  their own switch.
+  brief `TEST-1-test-mode`); the plan page keeps its own switch.
 - First and last items of a set should be easy (the parent/Claude curates this;
   the app just renders in array order — do not shuffle).
 - A visible but calm elapsed-time indicator (no countdown pressure), used to
@@ -718,9 +716,8 @@ keys inside the existing `answers[]` jsonb, and so is `again` (above).
 **Avatar.** Above „Šiandien — atlikta!“ the end screen shows the child's
 character sticker `<who>-end.png` (`planas/stickers/`, about 96 px for H and
 112 px for L, brief `LOOK-1-trainer-look`). Only when the picture does not
-load does the child's emoji stand in its place: H's 👽, L's 💍 (her own pick;
-the timetables `/h` `/l` show them on their switch). The `⭐ n` stars badge is the currency
-and is unchanged for both.
+load does the child's emoji stand in its place: H's 👽, L's 💍 (her own pick).
+The `⭐ n` stars badge is the currency and is unchanged for both.
 
 **Chest.** Both learners get one treasure chest after a completed set
 (shown after the final item, before the stats/end screen). It is not shown
@@ -832,56 +829,32 @@ any set.
     sets beyond tomorrow). Results are written normally (`task_set_id` links
     them to that day's set, so stars, streak and the §7.4 chest all apply). A
     catch-up load does not flush today's unfinished session as interrupted and
-    leaves a pending chest alone. The timetable pages (`/h`, `/l`) pass each
-    weekday's date to their „Atidaryti užduotis →“ link.
+    leaves a pending chest alone.
 - `/results.html` (optional, nice-to-have): parent view, reads via pasted
   service key kept only in memory — SKIP if RLS makes this awkward; parent can
   use Claude chat instead.
 
-### 8.1 Weekly status on the timetables
+### 8.1 The old timetable addresses
 
-`/h` and `/l` show, for each weekday of the current week, whether that day's
-trainer set was done: a mark on the day tab (✓ / ✗ / ◐) and a chip next to the
-NMPP tag on the task card („✓ Atlikta“, „Praleista“, „Nebaigta“) — never colour
-alone. The pages have no results access, so they call
-`trainer_week_status` with the plan page's device token (§6; no token: no
-request and no status), which returns, as `days`, only `{date,total,done,correct,scored,subjects}`
-per day (14 days back to tomorrow; `done` = sets with a non-interrupted result,
+`/h/` and `/l/` were weekly school timetables until 2026-12-24 (decision #24,
+brief `WEEK-1-timetable-pages-off`). A child's day is shown only on the plan
+page (§14); the two addresses stay so that bookmarks and home-screen icons
+work:
+
+- `/h/` → `/planas/?who=h`, `/l/` → `/planas/?who=l`. `?date=YYYY-MM-DD` is
+  carried over when it is a real calendar date; a broken date, any other
+  parameter and the `#…` part are dropped.
+- `to-plan.js` does it with `location.replace`, so the old address does not
+  stay in the history. Without scripts a `<meta http-equiv="refresh">` (inside
+  `<noscript>`, so it cannot overtake the script) opens the plain address of
+  that child, and the page shows one link, „Atidaryti dienos planą“.
+- Their Content-Security-Policy allows scripts of this site and nothing else.
+
+`trainer_week_status` (§6) stays: the trainer's „Dar liko:“ (§7) reads it. It
+returns, as `days`, only `{date,total,done,correct,scored,subjects}` per day
+(14 days back to tomorrow; `done` = sets with a non-interrupted result,
 `correct`/`scored` = `correct_count`/`total_autochecked` of each set's first
-completed result).
-Client rules: all sets done → done; a **past** day with none done → missed
-(some done → unfinished); today's and future days get no mark until done —
-today is never „missed“. A past day whose timetable has a trainer task but
-**no set in the database** counts as missed too (it can't have been done); it
-has no button, since there is nothing to open. A missed card turns light red
-with a red NMPP tag; a missed day that does have a set keeps its „Atidaryti
-užduotis →“ link, which opens the catch-up (§8). If
-`config.js` or the request fails the pages simply show no status.
-
-The status is read when the page loads and again each time the page comes back
-into view (`visibilitychange`, window `focus`, `pageshow` from the back/forward
-cache), never two requests at once and not within 3 seconds of the last
-successful read (a failed read is retried on the next return; a request is
-given up after 8 seconds): the sets open in another tab, so the
-timetable stays open while the child works and would otherwise keep showing
-the old state until a manual reload. If the answer differs from the last one,
-the cards are rebuilt from the timetable data and the status is applied again
-(the open day tab is kept); if it is the same, nothing is touched. A page left
-open past midnight reloads itself on return, because „today“ has moved —
-unless the device is offline or `config.js` is missing, when it stays as it is.
-
-A **done** card turns light green with a green NMPP tag, and the „Atidaryti
-užduotis →“ button is replaced by „Rezultatas: 15/16“ (omitted for sets with
-nothing auto-checked, e.g. a printable — the card is just green). Unfinished
-cards stay yellow with „Nebaigta“ and keep the button.
-
-A **two-subject day** (more than one set, e.g. L's reading + maths) shows one
-line per subject instead of the single button or result: a done subject is a
-green „✓ Lietuvių k. — 10/11“ line, an unfinished one is a „Matematika →“
-button that opens that set directly (`?date=…&subject=…`; the trainer skips
-the subject picker). The chip reads „Atlikta 1 iš 2“ as soon as one is done,
-today included; the card turns green only when all are done. `week_status`
-returns the breakdown as `subjects: [{subject,done,correct,scored}]` per day.
+completed result), with `subjects: [{subject,done,correct,scored}]`.
 
 ### 8.2 Cache busting and the version string
 
