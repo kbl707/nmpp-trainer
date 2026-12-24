@@ -22,8 +22,8 @@ All UI copy is Lithuanian; the child has a named diagnosis (SPEC §7).
   2026-10-18 20:33 UTC, green).
 - Shipped (git log, 2026-09-05 → 2026-10-18): daily trainer, passages,
   printables, stars/streak/badges, Saturday weekly stats, anti-guessing
-  retry flow, treasure chest, catch-up `?date=`, timetables `/h` `/l`
-  with done/missed status, L trainer with tap-to-advance reading,
+  retry flow, treasure chest, catch-up `?date=`, the old timetable addresses
+  `/h` `/l` (since 2026-12-24 they only lead to the day plan, decision #24), L trainer with tap-to-advance reading,
   adaptive think-lock, inline SVG, five eye/letter item types
   (`letter_hunt`, `letter_flash`, `eye_track`, `line_find`, `trace`),
   cache-busting version stamp.
@@ -263,9 +263,10 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 - #24 The weekly timetable pages (`/h/`, `/l/`) go; their addresses lead to
   the day plan of the same child; the week's lesson times stay in the repo as
   data, `timetable/h.json` and `timetable/l.json` (operator, 2026-12-24). Brief
-  `WEEK-1-timetable-pages-off`: built and reviewed on a branch, not live.
-  Follow-up `WEEK-2-timetable-reader` (the sibling repo's generator reads the
-  data files): written, not started.
+  `WEEK-1-timetable-pages-off`: live 2026-12-24 (PR 41, 993a7a4; both
+  addresses checked on the live site). Follow-up `WEEK-2-timetable-reader`
+  (the sibling repo's generator reads the data files): written, not started;
+  until then that generator must not be run.
 
 ## Open items
 | Item | Owner | Due | Where |
@@ -301,7 +302,7 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
 | school-sync: two tests fail on master (the digest dry-run test since 2063da0 and the focus test: real clock with October fixtures), confirmed 2026-11-26; the repo has no CI. The review of PR #3 asks to fix both | advisor | with PR #3 | school-sync `test/pipeline.test.mjs` |
 | `weekly_reviews` has no schema in any repo (the `school_*` tables are in school-sync `supabase/school.sql`) | advisor | with ANON-ids-site | `supabase/` |
 | `progress.streak` never decays after missed days (it's only recomputed on completion), and the interrupted-only path returns the stored streak (review of PR #5, low) | advisor | next sweep | `record_progress` |
-| Timetables `/h` `/l` need the `?date=` + `week_status` tweak if the external generator is re-run | operator | on regen | README "Pages" |
+| The external generator of the old timetables must not be run into this repo again: `/h/` and `/l/` are redirects since 2026-12-24 (decision #24); the lesson slots are edited in `timetable/h.json` and `timetable/l.json` | operator | standing | README "Pages" |
 
 ## Map
 - `SPEC.md` — full design; §5 item JSON contract, §6 RLS, §7 UI rules,
@@ -311,7 +312,8 @@ Read 2026-11-29 from the live DB; "this week" = scheduled 2026-11-23 → 11-28.
   (SVG sanitiser), `index.html`, `styles.css`, `<old L path>/index.html`
 - `supabase/schema.sql` — tables, RLS, RPCs (`record_progress`,
   `open_chest`, `weekly_stats`, `week_status`)
-- `h/`, `l/` — timetables (generated outside this repo); `printables/`
+- `h/`, `l/` — redirects to the day plan (`to-plan.js`); `timetable/` — the
+  week's lesson slots as data, not published; `printables/`
 - `scripts/stamp-version.py` — cache-busting stamp run at deploy;
   `tests/` — node tests run by CI; `supabase/migrations/` — applied migrations
 - Writers outside this repo: (1) weekly review in Claude Desktop chat
