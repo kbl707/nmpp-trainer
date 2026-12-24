@@ -899,3 +899,11 @@ calendar and redirect it to the day plan, nothing more.
   is from now on the only copy and is edited by hand; its generator has no
   source any more.
 - Brief `WEEK-1-timetable-pages-off`.
+
+Amended 2026-12-24 (operator, on hearing that the lesson times would leave
+this repo: the weekly plan with its times must be kept): the page goes, the
+times stay as data. `timetable/h.json` and `timetable/l.json` hold each child's
+week of lesson slots exactly as the old pages had them; they are not part of
+the published site. The sibling repo's `config/timetable.json` is made from
+these files (its generator is pointed at them in a brief of its own). The
+second point above no longer holds.
