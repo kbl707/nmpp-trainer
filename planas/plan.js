@@ -1014,14 +1014,31 @@
     b.addEventListener("click", function () { go(S.back === "task" && S.cur ? "task" : "plan"); });
     acts.appendChild(b);
     box.appendChild(acts);
+    box.appendChild(stickerCredit());
+  }
+
+  // The stickers' licence asks for a visible credit, to Flaticon and to each
+  // author (stickers/CREDITS.md; the same line is in the trainer's app.js).
+  function stickerCredit() {
     var credit = el("p", "credit");
-    credit.appendChild(document.createTextNode("Lipdukai: "));
-    var a = el("a", null, "Flaticon.com");
-    a.href = "https://www.flaticon.com/";
-    a.target = "_blank";
-    a.rel = "noopener";
-    credit.appendChild(a);
-    box.appendChild(credit);
+    [
+      // the text before the link, the link's text, its page
+      ["Lipdukų autoriai: ", "Surfsup.Vector", "authors/surfsupvector"],
+      [", ", "stickerfolio", "authors/stickerfolio"],
+      [", ", "MEDZ", "authors/medz"],
+      [", ", "Stickers", "authors/stickers"],
+      [", ", "DinosoftLabs", "authors/dinosoftlabs"],
+      [" ir ", "Valueinvestor", "authors/valueinvestor"],
+      [", ", "www.flaticon.com", ""],
+    ].forEach(function (part) {
+      credit.appendChild(document.createTextNode(part[0]));
+      var a = el("a", null, part[1]);
+      a.href = "https://www.flaticon.com/" + part[2];
+      a.target = "_blank";
+      a.rel = "noopener";
+      credit.appendChild(a);
+    });
+    return credit;
   }
 
   // ---- the child's view ----
