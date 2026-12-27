@@ -731,6 +731,8 @@ NOTE 2026-12-27 (operator: „write a fix to include sundays“): besides today 
 
 NOTE 2026-12-27 (operator: „carry unsolved sets forward too“): a trainer set of the last 14 days that was not solved comes back onto today, one a day (the oldest, after the day's own sets, inside the day's amount); any others wait in the later list. Same brief, Amendment 1.
 
+NOTE 2026-12-27: both built and installed the same day (sibling repo PR 30, 50a6310). As built: the carried set counts in the day's amount just before the top-up, so a day that is already full goes over by it; a carried set solved on the day keeps that day's one place.
+
 ## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
 
 From three drawings with real data (kept out of this repo) the family chose the
