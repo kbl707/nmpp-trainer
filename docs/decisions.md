@@ -913,3 +913,63 @@ week of lesson slots exactly as the old pages had them; they are not part of
 the published site. The sibling repo's `config/timetable.json` is made from
 these files (its generator is pointed at them in a brief of its own). The
 second point above no longer holds.
+
+## #25 — L: a daily reading session on screen, one sentence at a time · 2026-12-27 · decided by operator (design by advisor)
+
+Operator, 2026-12-27: L needs 15 to 20 minutes of reading exercises on screen
+every day, read a sentence, then the next one; he asked for research on how
+children who already read are taught to read sentences. The research was done
+the same day and is kept, with its sources, in the private content tools (not
+in this repo). In short: a sentence alone on the screen is supported for
+understanding; reading software used alone does little, and an adult who
+listens carries most of the effect; no timers, no pictures beside the text
+being read, larger type.
+
+Decided, from his answers one question at a time and his look at the drawings
+screen by screen:
+
+- **The session.** Monday to Friday, about 16 minutes alone, built from one
+  new short story a day: the story's long words; hear a sentence, then read
+  it; read a sentence and show what it means; the story one sentence a screen
+  with two questions; a missing word. Then 5 minutes with a parent every day,
+  on her iPad: she reads the story aloud and retells it, the parent presses
+  „Perskaitėme“ and picks „lengva“, „kaip tik“ or „sunku“.
+- **It replaces L's present Lithuanian trainer sets.** Maths sets and school
+  work stay. The letter and eye games (`letter_flash`, `letter_hunt`,
+  `eye_track`, `line_find`, `trace`) are no longer written into her sets.
+- **Voice.** The recorded voice of the lessons (decision #15), not the
+  device's own. No player: one link replays the whole sentence, and each
+  replay is counted.
+- **Pictures as answers.** Ready pictures side by side first; drawn scenes are
+  decided later.
+- **The check of meaning.** On level 1 the sentence, the question in large
+  type and the answers are on one screen. From level 2 the sentence comes
+  first and the question follows without it, with a link back to the sentence.
+  After a wrong pick among three she has one second try, then the answer with
+  its reason. On the story questions she may open the text; each opening is
+  counted.
+- **How hard it is** is measured without asking her: the share of checks right
+  at the first try, the time on sentences answered right, replays and looks
+  back. The writer of the sets moves the level: up after three sessions at
+  85 % or more, down under 70 % (a rule of thumb). The screen gives no speed
+  figure; decision #12 stands, the parent-timed read on Saturday is the only
+  one. Sunday is free.
+- **Saturday's sheets by email.** They can't be printed for now, so each
+  Saturday's sheets go to the operator's own mail in the morning (scheduled
+  task `saturday-reading-mail`, ops log 2026-12-27); she reads from a screen.
+- **A check by the parents** was prepared the same day (a story heard against
+  a matched story read, four questions each). If the heard one is weak too,
+  the question is one for a specialist; that is the parents' decision.
+- **Briefs** `READ-7` to `READ-11`, one PR each: `READ-7` the sentence screens
+  with text answers (the thinnest whole path), `READ-8` picture answers,
+  `READ-9` the recorded voice and hear-then-read, `READ-10` the part with a
+  parent, `READ-11` the parents' figures. `READ-5` and `READ-6` of decision
+  #12, never built, are replaced by `READ-7` and `READ-9`.
+
+Why: the tablet reading of decision #12 proved nothing about reading (a tap a
+word), and the present sets spend most of their time on games with no evidence
+as reading practice. What is built here has support only from single sittings
+in other languages; no Lithuanian study exists, so it is a trial.
+Verdict / revisit: with decision #12's look about 2027-01-30, then after 12
+weeks of use: by the Saturday reads, not by the screen's own figures.
+Status: OPEN

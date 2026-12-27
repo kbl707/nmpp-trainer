@@ -1,5 +1,7 @@
 # READ-5 — phrase-cued layout
 
+**Replaced 2026-12-27 by decision #25 (`READ-7`). Not to be built.**
+
 Brief date: 2026-11-01 · decision #12 · Branch: `read-phrase-layout`
 Executor: Sonnet, effort medium · Size: M
 **Start only after the baseline.** Do not change tablet reading during it.

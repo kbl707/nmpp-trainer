@@ -1,5 +1,7 @@
 # READ-6 — hear a phrase, then read it
 
+**Replaced 2026-12-27 by decision #25 (`READ-9`). Not to be built.**
+
 Brief date: 2026-11-01 · decision #12 · Branch: `read-model-then-read`
 Executor: Sonnet, effort medium · Size: M
 **Hold.** It needs an operator decision on the voice, after READ-5 and the baseline.
