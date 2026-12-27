@@ -729,6 +729,8 @@ text goes to the makers, as now. Brief `CHECK-3-deepseek-for-openai`.
 
 NOTE 2026-12-27 (operator: „write a fix to include sundays“): besides today and the next study day, a day between them that holds a trainer set (a Saturday, a Sunday, a free day) is written too, with its trainer cards only, so the card is on the plan the evening before. Brief `docs/briefs/FIX-rest-day-sets.md`. Until it is installed, the advisor adds the card by hand when a set is loaded for such a day.
 
+NOTE 2026-12-27 (operator: „carry unsolved sets forward too“): a trainer set of the last 14 days that was not solved comes back onto today, one a day (the oldest, after the day's own sets, inside the day's amount); any others wait in the later list. Same brief, Amendment 1.
+
 ## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
 
 From three drawings with real data (kept out of this repo) the family chose the
