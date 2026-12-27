@@ -973,3 +973,15 @@ in other languages; no Lithuanian study exists, so it is a trial.
 Verdict / revisit: with decision #12's look about 2027-01-30, then after 12
 weeks of use: by the Saturday reads, not by the screen's own figures.
 Status: OPEN
+
+NOTE 2026-12-27 (operator, on reading the brief `READ-7`):
+- The sentence screens are built in the new shared look, not in the trainer's
+  present one. `READ-7` is on hold until the trainer has that look; the
+  shared-look work comes first.
+- `READ-5` and `READ-6` are not dropped. They were never built and are kept for
+  later reuse; the point above that calls them replaced no longer holds.
+- L's sets follow the reading plan from 2026-12-28, with the item types the
+  trainer has today: the story's long words (`syllable_build`), sentences with
+  „Taip“ / „Ne“ (`choice`), the story (`passage`) with two questions, a missing
+  word (`word_gap`), then the story read aloud with a parent (`read_aloud`).
+  The letter and eye games are left out from that day.

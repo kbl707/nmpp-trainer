@@ -1,6 +1,6 @@
 # READ-6 — hear a phrase, then read it
 
-**Replaced 2026-12-27 by decision #25 (`READ-9`). Not to be built.**
+**On hold, kept for later reuse (operator, 2026-12-27). Decision #25's `READ-9` covers the same ground for now.**
 
 Brief date: 2026-11-01 · decision #12 · Branch: `read-model-then-read`
 Executor: Sonnet, effort medium · Size: M

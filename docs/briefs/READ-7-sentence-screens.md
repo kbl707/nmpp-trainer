@@ -4,6 +4,10 @@ Repo: this repo, one branch (`read-7-sentence-screens`), one PR. Decision #25.
 Executor: Opus. Asked for by the operator on 2026-12-27 („Yes, write the brief“),
 after he went through the drawings screen by screen.
 
+**On hold (operator, 2026-12-27, on reading this brief): these screens are built
+in the new shared look, so this brief waits until the trainer has that look (the
+shared-look work). Do not start it before the advisor lifts this line.**
+
 Read `docs/BRIEF.md`, decision #25, SPEC §5, §5.1, §7.3 and §13, then this file.
 This file is the whole task. It is the first of five briefs (READ-7 to READ-11);
 it builds the thinnest whole path: a set made of the new item plays from the
@@ -105,10 +109,10 @@ question); each press is counted.
 - One column, at most 660 px wide. The sentence block sits at about the middle
   of the screen's height; the main button sits at the bottom of the card, full
   width of the column.
-- The colours, fonts, the main button and the option buttons are the trainer's
-  own as they are today (`styles.css`). No new colour is written; if a token is
-  missing for the soft panel or the greyed option, reuse the nearest existing
-  one and say which in the PR.
+- The colours, fonts, the main button and the option buttons are those of the
+  shared look, which the trainer has by the time this brief starts. No new
+  colour is written; if a token is missing for the soft panel or the greyed
+  option, reuse the nearest existing one and say which in the PR.
 - H's page gets the same item at its own base sizes; nothing is designed for
   it and no set of his uses it.
 
@@ -201,8 +205,8 @@ The sample story (made up, no names):
   whoever writes the set.
 - Any change to `read_aloud`, `passage`, `word_gap`, `syllable_build`, the end
   screen, the plan page or the database.
-- The look of the practice product (Figtree, its tokens): the trainer keeps its
-  own look until the shared-look work.
+- Bringing the shared look into the trainer: that is the shared-look work,
+  which comes first.
 - Real sets for L. The advisor writes them after this is live.
 
 ## Tests
