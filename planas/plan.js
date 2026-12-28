@@ -87,7 +87,13 @@
     testsState: null, // ok | failed | missing (PlanCore.testsOutcome)
     testsLoading: false,
     testOpen: {},     // "ts-<i>" -> the test unfolded
-    taskOpen: {},     // "ts-<i>-<j>" -> the task unfolded
+    taskOpen: {},     // "ts-<i>-<j>" -> the task unfolded (practice: "pr-<set>-s<j>", "pr-<set>-a<j>")
+    // the practice sets on the overview (plan_practice; kept apart, like the tests)
+    prac: null,       // {first, asked, older, sets} (PlanCore.practiceAdd)
+    pracState: null,  // ok | failed | missing (PlanCore.practiceOutcome)
+    pracAsked: null,  // the p_day of the last call, for a retry
+    pracLoading: false,
+    pracOpen: {},     // "pr-<set>" -> the set unfolded, "pr-<set>-all" -> „Visos užduotys“
     earlierOpen: false, // „Iš ankstesnių dienų“ unfolded; folded each time the panel opens
     busy: false,      // an approval or an undo is on its way
     // lessons with voice (plan_media_day; kept apart from the day, so a failed
@@ -355,6 +361,7 @@
       },
       plan_overview: function () { return C.mockOverview(P.who, P.day, P.mock); },
       plan_tests: function () { return C.mockTests(P.who, P.day, P.mock); },
+      plan_practice: function (b) { return C.mockPractice(P.day, b.p_day, P.mock); },
       plan_setup: function (b) {
         var code = String(b.p_setup).trim().toLowerCase();
         var family = String(b.p_family).trim();
@@ -1496,6 +1503,7 @@
 
   function loadOverview() {
     loadTests();
+    loadPractice(P.day);
     if (S.ovLoading) return;
     var token = mock ? "mock" : getToken();
     if (!token) return;
@@ -1534,6 +1542,32 @@
       if (S.panelOpen && S.tab === "overview") renderParents();
     };
     call("plan_tests", { p_token: token, p_learner: P.who })
+      .then(function (res) { done(res, null); }, function (e) { done(null, e || new Error("failed")); });
+  }
+
+  // The practice sets (brief PROGRESS-4-practice-days): the seven days up to
+  // `day`, read with the overview; `after` runs once the rows are drawn. A
+  // database without plan_practice (404) shows no card and no error.
+  function loadPractice(day, after) {
+    if (S.pracLoading) return;
+    var token = mock ? "mock" : getToken();
+    if (!token) return;
+    S.pracLoading = true;
+    S.pracAsked = day;
+    var who = P.who, first = P.day;
+    var done = function (res, err) {
+      S.pracLoading = false;
+      if (who !== P.who || first !== P.day) return;
+      var out = C.practiceOutcome(res, err);
+      if (out === "auth") { toGate(true); return; }
+      if (out === "ok") S.prac = C.practiceAdd(S.prac, res, day, first);
+      S.pracState = out;
+      if (S.panelOpen && S.tab === "overview") {
+        renderParents();
+        if (after) after();
+      }
+    };
+    call("plan_practice", { p_token: token, p_learner: P.who, p_day: day })
       .then(function (res) { done(res, null); }, function (e) { done(null, e || new Error("failed")); });
   }
 
@@ -1666,7 +1700,9 @@
     tc.appendChild(table);
     box.appendChild(tc);
 
-    // 2a. the practice tests (only once one is finished)
+    // 2a. the practice sets day by day, then the practice tests (each only
+    // once there is a finished one)
+    renderPractice(box);
     renderTests(box, ov);
 
     // 2b. what is left of this week (none: the older function, no card)
@@ -1771,7 +1807,8 @@
     var m = el("span", "ts-mark ts-" + task.mark);
     if (task.sign) {
       m.appendChild(hidden(el("span", null, task.sign)));
-      m.appendChild(el("span", "sr-only", task.markText));
+      if (task.showWord) m.appendChild(document.createTextNode(" " + task.markText));
+      else m.appendChild(el("span", "sr-only", task.markText));
     } else {
       m.textContent = task.markText;
     }
@@ -1789,7 +1826,7 @@
     b.appendChild(el("span", "ts-prompt", task.short || "—"));
     var meta = el("span", "ts-meta");
     meta.appendChild(markNode(task));
-    meta.appendChild(el("span", "ts-pts", task.pointsText));
+    if (task.pointsText) meta.appendChild(el("span", "ts-pts", task.pointsText));
     if (task.seconds) meta.appendChild(el("span", "ts-sec", task.seconds));
     b.appendChild(meta);
     b.addEventListener("click", function () { toggleAndFocus(S.taskOpen, key, b.id); });
@@ -1805,12 +1842,19 @@
       }
       d.appendChild(el("p", "ts-full", task.prompt));
       if (task.text) d.appendChild(el("p", "ts-full", task.text));
-      var dl = el("dl", "ts-ans");
-      dl.appendChild(el("dt", null, "Atsakė"));
-      dl.appendChild(el("dd", task.mark === "right" ? null : "ts-no-ok", task.given));
-      dl.appendChild(el("dt", null, "Teisingai"));
-      dl.appendChild(el("dd", null, task.right));
-      d.appendChild(dl);
+      // a practice task brings its own lines (none for a type without words)
+      var lines = task.lines || [
+        { label: "Atsakė", text: task.given, wrong: task.mark !== "right" },
+        { label: "Teisingai", text: task.right, wrong: false },
+      ];
+      if (lines.length) {
+        var dl = el("dl", "ts-ans");
+        lines.forEach(function (l) {
+          dl.appendChild(el("dt", null, l.label));
+          dl.appendChild(el("dd", l.wrong ? "ts-no-ok" : null, l.text));
+        });
+        d.appendChild(dl);
+      }
       if (task.steps.length) {
         d.appendChild(el("p", "ts-steps-h", "Sprendimas"));
         var ol = el("ol", "ts-steps");
@@ -1819,6 +1863,104 @@
       }
     }
     li.appendChild(d);
+  }
+
+  // A list of tasks; `open`: each one unfolded until it is pressed.
+  function taskList(tasks, key, open) {
+    var ul = el("ul", "ts-tasks");
+    tasks.forEach(function (task) {
+      var k = key + task.no;
+      if (open && S.taskOpen[k] === undefined) S.taskOpen[k] = true;
+      var li = el("li");
+      renderTask(li, task, k);
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function renderPracticeSet(ul, s) {
+    var key = "pr-" + s.id;
+    var open = !!S.pracOpen[key];
+    var li = el("li", "ts-test");
+    var b = el("button", "ts-row");
+    b.type = "button";
+    b.id = "b-" + key;
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.setAttribute("aria-controls", key);
+    b.appendChild(el("span", "ts-date", s.date));
+    b.appendChild(el("span", "ts-subj", s.subject));
+    b.appendChild(el("span", "ts-score", s.score));
+    var br = bar(s.pct, s.score);
+    br.classList.add("ts-bar");
+    b.appendChild(br);
+    b.appendChild(el("span", "ts-min", s.minutesText));
+    b.appendChild(hidden(el("span", "ov-caret", open ? "▴" : "▾")));
+    b.addEventListener("click", function () { toggleAndFocus(S.pracOpen, key, b.id); });
+    li.appendChild(b);
+    var body = el("div", "ts-body");
+    body.id = key;
+    body.hidden = !open;
+    if (open) {
+      if (s.slips.length) {
+        body.appendChild(el("h4", "ts-h", "Suklydo"));
+        body.appendChild(el("p", "pr-line", s.slipLine));
+        body.appendChild(taskList(s.slips, key + "-s", true));
+      } else if (s.clean) {
+        body.appendChild(el("p", "pr-line", s.clean));
+      }
+      var allKey = key + "-all";
+      var allOpen = !!S.pracOpen[allKey];
+      var a = el("button", "ts-task pr-all");
+      a.type = "button";
+      a.id = "b-" + allKey;
+      a.setAttribute("aria-expanded", allOpen ? "true" : "false");
+      a.setAttribute("aria-controls", allKey);
+      a.appendChild(el("span", null, s.allText));
+      a.appendChild(hidden(el("span", "ov-caret", allOpen ? "▴" : "▾")));
+      a.addEventListener("click", function () { toggleAndFocus(S.pracOpen, allKey, a.id); });
+      body.appendChild(a);
+      var all = el("div");
+      all.id = allKey;
+      all.hidden = !allOpen;
+      if (allOpen) all.appendChild(taskList(s.tasks, key + "-a", false));
+      body.appendChild(all);
+    }
+    li.appendChild(body);
+    ul.appendChild(li);
+  }
+
+  function renderPractice(box) {
+    var list = C.practiceList(S.prac);
+    var next = C.practiceNext(S.prac);
+    var card = C.practiceCard(S.pracState, list, next != null);
+    if (!card) return;
+    var c = el("div", "ov-card ts-card pr-card");
+    c.appendChild(el("h3", null, "Treniruotės"));
+    if (card.line) c.appendChild(el("p", "ov-small ts-line", card.line));
+    if (card.retry) {
+      var r = el("button", "btn small", "Bandyti dar kartą");
+      r.type = "button";
+      r.addEventListener("click", function () { loadPractice(S.pracAsked || P.day); });
+      c.appendChild(r);
+    }
+    var ul = el("ul", "ts-list");
+    card.show.forEach(function (s) { renderPracticeSet(ul, s); });
+    c.appendChild(ul);
+    if (card.older) {
+      var m = el("button", "pr-older", "Rodyti senesnes");
+      m.type = "button";
+      m.id = "pr-older";
+      m.addEventListener("click", function () {
+        loadPractice(next, function () {
+          // the keyboard stays where it was: the link, or the last row once it is gone
+          var rows = document.querySelectorAll(".pr-card .ts-row");
+          var at = document.getElementById("pr-older") || rows[rows.length - 1];
+          if (at) at.focus();
+        });
+      });
+      c.appendChild(m);
+    }
+    box.appendChild(c);
   }
 
   function renderTests(box, ov) {
@@ -1941,6 +2083,8 @@
     S.ovState = null;
     S.tests = null;
     S.testsState = null;
+    S.prac = null;
+    S.pracState = null;
     showState("");
     $("top").hidden = false;
     $("dots").hidden = true;
