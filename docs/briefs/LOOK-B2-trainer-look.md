@@ -74,7 +74,7 @@ builders of `look/results.js`. `games.js` takes the source's `answerText`.
 | Piece | What the child sees |
 |---|---|
 | right answer | the band at the top, 800 ms as today: the green ring with ✓ and the word „Teisingai“. No sticker, no changing praise word |
-| wrong, another try left | between the answer and the button: the ring with ✕ and „Neteisingai. Pabandyk dar kartą.“; the wrong answer stays in the field |
+| wrong, another try left | between the answer and the button: the ring with ✕, the word „Neteisingai.“ and then today's line for that task and child, word for word (`SPEC.md` §7.3), as „Neteisingai. Dar kartą. Skaičiuok sąsiuvinyje.“; where today's line is „Pabandyk dar kartą“, „Neteisingai. Pabandyk dar kartą.“. The wrong answer stays in the field |
 | wrong, no try left | the answer control becomes one line: the ring with ✕, the child's answer, the word „neteisingai“; then the solution panel; then „Toliau“ |
 | the solution | a soft panel with no border: „Teisingas atsakymas“ and the value; then the steps under „Žiūrėk, kaip sprendžiama:“, or the task's explanation line when it has no steps. Always before the button |
 | the place in the set | „5 užduotis iš 12“: tasks only; empty on a text to read or a rule card. The last number equals the end screen's count |
