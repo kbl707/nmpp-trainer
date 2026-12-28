@@ -3,7 +3,8 @@
 // the retry flow after a mistake (§7.3: steps, the similar task, where a set
 // resumes); right or wrong for the scored types (shared by the normal items
 // and the test mode), and the test mode's rules (§5.9, §7.5: counting,
-// scoring, time left, the row). No DOM, no session state — so it can be
+// scoring, time left, the row); and the screens of `sentence_read` (§13.8: its
+// shape, what each press leads to, what is saved). No DOM, no session state — so it can be
 // unit-tested on its own.
 // app.js holds the renderers.
 //
@@ -449,8 +450,10 @@
   }
 
   // How many tries a task gets: a choice of two or three 1 (the similar task
-  // too), the similar task 2, an item with steps 2, every other item 4.
+  // too), the similar task 2, an item with steps 2, every other item 4. A sentence's
+  // check: three answers 2, „Taip“ or „Ne“ 1.
   function maxAttempts(item, isAgain) {
+    if (isPlainObject(item) && item.type === "sentence_read") return sentenceAnswers(item).length === 3 ? 2 : 1;
     if (hasFewChoices(item)) return ATTEMPTS_FEW_CHOICES;
     if (isAgain) return ATTEMPTS_AGAIN;
     return itemSteps(item) ? ATTEMPTS_WITH_STEPS : ATTEMPTS_PLAIN;
@@ -530,6 +533,7 @@
       case "number_input":
         return typeof answer.value === "number" && !isNaN(answer.value) && answer.value === want.value;
       case "choice":
+      case "sentence_read":
         return answer.index === want.index;
       case "compare":
         return answer.sign === want.sign;
@@ -752,6 +756,10 @@
       case "word_gap":
         return Array.isArray(d.options) && isInt(answer.index) && d.options[answer.index] !== undefined
           ? String(d.options[answer.index]) : null;
+      case "sentence_read": {
+        var words = isPlainObject(d.check) ? sentenceAnswers(item)[answer.index] : undefined;
+        return words === undefined ? null : words;
+      }
       case "compare":
         return typeof answer.sign === "string" ? numText(d.left) + " " + answer.sign + " " + numText(d.right) : null;
       case "match": {
@@ -767,7 +775,217 @@
     }
   }
 
+  // ---- sentence_read (SPEC.md §13.8) --------------------------------------
+  // One sentence a screen, then an optional check of its meaning. The state `st`
+  // is never changed in place: each press gives a new one (or the same one, when
+  // the press means nothing). `now` is the clock in ms, from the caller.
+
+  var YES_NO = ["Taip", "Ne"];
+  var FAST_MS = 1000; // a pick this soon after the answers appeared
+
+  function isText(v) { return typeof v === "string" && v.trim() !== ""; }
+
+  function allTexts(list, min, max) {
+    return Array.isArray(list) && list.length >= min && list.length <= max && list.every(isText);
+  }
+
+  // Does the item have the shape its screens need? If not, it is shown as an
+  // item of an unknown type.
+  function sentenceOk(item) {
+    if (!isPlainObject(item) || item.type !== "sentence_read" || !isPlainObject(item.data)) return false;
+    var s = item.data.sentences;
+    if (!Array.isArray(s) || s.length < 1 || s.length > 12) return false;
+    if (!s.every(function (x) { return isPlainObject(x) && allTexts(x.lines, 1, 4); })) return false;
+    var c = item.data.check;
+    if (c === undefined || c === null) return true;
+    if (!isPlainObject(c)) return false;
+    if (c.kind === "options" ? !allTexts(c.options, 3, 3) || !isText(c.question) : c.kind !== "yes_no") return false;
+    return isPlainObject(item.answer) && isInt(item.answer.index) && item.answer.index >= 0 &&
+      item.answer.index < sentenceAnswers(item).length;
+  }
+
+  function sentenceCheck(item) { return item.data.check || null; }
+
+  function sentenceAnswers(item) {
+    var c = sentenceCheck(item);
+    return !c ? [] : c.kind === "yes_no" ? YES_NO : c.options;
+  }
+
+  // The sentences as plain text, one a line.
+  function sentenceText(item) {
+    return item.data.sentences.map(function (s) { return s.lines.join(" "); }).join("\n");
+  }
+
+  // The panel above a question about the story.
+  function sentencePanel(item) {
+    return { title: isText(item.data.title) ? item.data.title : "", text: sentenceText(item) };
+  }
+
+  // at: the sentence; asking: level 2's second screen; picks: every pick, in order;
+  // since: when the sentence came on the screen (null: it is not on it);
+  // askedAt: when the answers first appeared.
+  function sentenceStart(item, now) {
+    var st = { at: 0, asking: false, picks: [], over: false, ms: item.data.sentences.map(function () { return 0; }), since: now, askedAt: null, pickedAt: null, backs: 0, looks: 0 };
+    return withAnswers(item, st, now);
+  }
+
+  function isLast(item, st) { return st.at === item.data.sentences.length - 1; }
+
+  // Are the answers on the screen? On level 1 they are under the last sentence.
+  function answersShown(item, st) {
+    return !!sentenceCheck(item) && !st.over && isLast(item, st) && (item.data.level !== 2 || st.asking);
+  }
+
+  function withAnswers(item, st, now) {
+    if (st.askedAt === null && answersShown(item, st)) st.askedAt = now;
+    return st;
+  }
+
+  // The next state, with the time of the sentence on the screen added to it.
+  function sentenceStep(item, st, now, change) {
+    var next = Object.assign({}, st, { ms: st.ms.slice(), picks: st.picks.slice() });
+    if (st.since !== null) next.ms[st.at] += Math.max(0, now - st.since);
+    next.since = now;
+    change(next);
+    return withAnswers(item, next, now);
+  }
+
+  // „Toliau“ on a sentence: the next one, the question of level 2, or the end.
+  function sentenceNext(item, st, now) {
+    if (st.over || answersShown(item, st)) return st;
+    return sentenceStep(item, st, now, function (n) {
+      if (!isLast(item, st)) n.at += 1;
+      else {
+        n.since = null;
+        if (sentenceCheck(item)) n.asking = true;
+        else n.over = true;
+      }
+    });
+  }
+
+  // „Atgal“: the sentence before.
+  function sentenceBack(item, st, now) {
+    if (!sentenceView(item, st).back) return st;
+    return sentenceStep(item, st, now, function (n) {
+      n.at -= 1;
+      n.backs += 1;
+    });
+  }
+
+  // „Pažiūrėti sakinį dar kartą“ (level 2).
+  function sentenceLook(item, st, now) {
+    if (!sentenceView(item, st).look) return st;
+    return sentenceStep(item, st, now, function (n) {
+      n.asking = false;
+      n.looks += 1;
+    });
+  }
+
+  // A pick is the check. Right, or no try left: the item is over.
+  function sentencePick(item, st, index, now) {
+    if (!answersShown(item, st) || st.picks.indexOf(index) !== -1 || sentenceAnswers(item)[index] === undefined) return st;
+    return sentenceStep(item, st, now, function (n) {
+      if (n.pickedAt === null) n.pickedAt = now;
+      n.picks.push(index);
+      n.over = index === item.answer.index || n.picks.length >= maxAttempts(item);
+      if (n.over) n.since = null;
+    });
+  }
+
+  // What the screen holds. lines: the sentence, or null (level 2's question);
+  // wrong: the picked answers that are red and cannot be picked again; again: the
+  // line under a wrong pick; given: the last pick of an item that is over.
+  function sentenceView(item, st) {
+    var check = sentenceCheck(item);
+    var shown = answersShown(item, st);
+    var tried = st.picks.length > 0;
+    return {
+      lines: shown && item.data.level === 2 && !tried ? null : item.data.sentences[st.at].lines,
+      note: !!check && item.data.level === 2 && !shown && !st.over,
+      question: check && (shown || st.over) ? (isText(check.question) ? check.question : "Ar tai tiesa?") : null,
+      answers: shown ? sentenceAnswers(item) : null,
+      wrong: shown ? st.picks : [],
+      again: shown && tried,
+      given: st.over && tried ? { index: st.picks[st.picks.length - 1] } : null,
+      next: !shown,
+      back: st.at > 0 && !st.over && !tried && !st.asking,
+      look: shown && item.data.level === 2 && !tried,
+      over: st.over,
+    };
+  }
+
+  // What is saved of an item that is over. `attempt` counts the stars.
+  function sentenceEntry(item, st) {
+    var checked = !!sentenceCheck(item);
+    var words = sentenceText(item).split(/\s+/).filter(function (w) { return /[\p{L}\p{N}]/u.test(w); });
+    var extra = { word_count: words.length, sentence_ms: st.ms.map(Math.round), backs: st.backs, looks: st.looks };
+    if (!checked) return { answer: null, correct: null, attempt: 0, extra: extra };
+    var last = { index: st.picks[st.picks.length - 1] };
+    extra.attempts = st.picks.length;
+    extra.first_answer = { index: st.picks[0] };
+    if (st.pickedAt - st.askedAt < FAST_MS) extra.fast = true;
+    return { answer: last, correct: checkAnswer(item, last), attempt: st.picks.length, extra: extra };
+  }
+
+  // The item as the shared look's builders read it (look/results.js knows the task
+  // types by name, and any other type by a number in its answer): one with a check
+  // is a task, its explanation is the `hint`, its text and question are what an
+  // opened row of the end screen shows. Every other item is handed on as it is.
+  function lookItem(item) {
+    if (!sentenceOk(item)) return item;
+    var out = { id: item.id, type: item.type, prompt: sentenceText(item), data: {} };
+    var c = sentenceCheck(item);
+    if (!c) return out;
+    out.data = { check: c, text: isText(c.question) ? c.question : "Ar tai tiesa?" };
+    out.answer = { index: item.answer.index, value: item.answer.index };
+    if (isText(c.why)) out.hint = c.why;
+    return out;
+  }
+
+  // The sentence_read item a `passage_ref` of the item at `index` means, or null.
+  function sentenceRef(items, index) {
+    var it = items[index];
+    if (!isPlainObject(it) || it.passage_ref === undefined || it.passage_ref === null) return null;
+    for (var i = index - 1; i >= 0; i--) {
+      if (sentenceOk(items[i]) && items[i].id === it.passage_ref) return items[i];
+    }
+    return null;
+  }
+
+  // A quiet screen (a sentence, or a question about sentences read) has the name
+  // of the session's part in the header, "" without one. Any other task: null.
+  function quietPart(items, index) {
+    var it = items[index];
+    if (!sentenceOk(it) && !sentenceRef(items, index)) return null;
+    return isPlainObject(it.data) && isText(it.data.part) ? it.data.part : "";
+  }
+
+  // The text above a question was opened: counted in `open` until the question is
+  // saved, then in its saved entry.
+  function textOpened(open, answers, itemId) {
+    var last = answers[answers.length - 1];
+    var entry = last && last.item_id === itemId ? last : open;
+    entry.text_opens = (entry.text_opens || 0) + 1;
+  }
+
+  // 2 for a right first try, 1 for a later one, 0 for never.
+  function starsFor(correct, attempt) { return correct ? (attempt <= 1 ? 2 : 1) : 0; }
+
   global.NMPPGames = {
+    sentenceOk: sentenceOk,
+    sentenceStart: sentenceStart,
+    sentenceNext: sentenceNext,
+    sentenceBack: sentenceBack,
+    sentenceLook: sentenceLook,
+    sentencePick: sentencePick,
+    sentenceView: sentenceView,
+    sentenceEntry: sentenceEntry,
+    sentencePanel: sentencePanel,
+    sentenceRef: sentenceRef,
+    lookItem: lookItem,
+    quietPart: quietPart,
+    textOpened: textOpened,
+    starsFor: starsFor,
     isScoredType: isScoredType,
     validSteps: validSteps,
     itemSteps: itemSteps,

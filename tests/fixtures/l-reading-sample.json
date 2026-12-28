@@ -1,0 +1,86 @@
+{
+  "subject": "lietuviu",
+  "items": [
+    {
+      "id": "s1", "type": "sentence_read",
+      "data": {
+        "part": "Perskaityk ir parodyk",
+        "sentences": [{ "lines": ["Ežys ėjo", "per mišką."] }],
+        "level": 1,
+        "check": { "kind": "yes_no", "question": "Ar ežys ėjo per lauką?", "why": "Sakinyje parašyta: ežys ėjo per mišką." }
+      },
+      "answer": { "index": 1 }
+    },
+    {
+      "id": "s2", "type": "sentence_read",
+      "data": {
+        "part": "Perskaityk ir parodyk",
+        "sentences": [{ "lines": ["Po medžiu", "gulėjo obuolys."] }],
+        "level": 1,
+        "check": { "kind": "options", "question": "Kas gulėjo po medžiu?", "options": ["Grybas", "Obuolys", "Riešutas"], "why": "Sakinyje parašyta: gulėjo obuolys." }
+      },
+      "answer": { "index": 1 }
+    },
+    {
+      "id": "s3", "type": "sentence_read",
+      "data": {
+        "part": "Perskaityk ir parodyk",
+        "sentences": [{ "lines": ["Kelyje sutiko", "lapę."] }],
+        "level": 1,
+        "check": { "kind": "options", "question": "Ką ežys sutiko kelyje?", "options": ["Lapę", "Vilką", "Kiškį"], "why": "Sakinyje parašyta: sutiko lapę." }
+      },
+      "answer": { "index": 0 }
+    },
+    {
+      "id": "s4", "type": "sentence_read",
+      "data": {
+        "part": "Perskaityk ir parodyk",
+        "sentences": [{ "lines": ["Lapė norėjo", "obuolio."] }],
+        "level": 2,
+        "check": { "kind": "options", "question": "Ko norėjo lapė?", "options": ["Grybo", "Obuolio", "Riešuto"], "why": "Sakinyje parašyta: lapė norėjo obuolio." }
+      },
+      "answer": { "index": 1 }
+    },
+    {
+      "id": "s5", "type": "sentence_read",
+      "data": {
+        "part": "Perskaityk ir parodyk",
+        "sentences": [{ "lines": ["Ežys davė jai", "pusę."] }],
+        "level": 2,
+        "check": { "kind": "yes_no", "question": "Ar ežys atidavė visą obuolį?", "why": "Sakinyje parašyta: ežys davė jai pusę." }
+      },
+      "answer": { "index": 1 }
+    },
+    {
+      "id": "story", "type": "sentence_read",
+      "data": {
+        "part": "Istorija",
+        "title": "Ežys ir obuolys",
+        "sentences": [
+          { "lines": ["Ežys ėjo", "per mišką."] },
+          { "lines": ["Po medžiu", "gulėjo obuolys."] },
+          { "lines": ["Ežys labai", "apsidžiaugė."] },
+          { "lines": ["Jis nešė obuolį", "namo."] },
+          { "lines": ["Kelyje sutiko", "lapę."] },
+          { "lines": ["Lapė norėjo", "obuolio."] },
+          { "lines": ["Ežys davė jai", "pusę."] },
+          { "lines": ["Abu buvo sotūs."] }
+        ]
+      }
+    },
+    {
+      "id": "q1", "type": "choice", "passage_ref": "story",
+      "prompt": "Kur gulėjo obuolys?",
+      "data": { "part": "Istorija", "options": ["Kelyje", "Po medžiu", "Namuose"] },
+      "answer": { "index": 1 },
+      "hint": "Tekste parašyta: po medžiu gulėjo obuolys."
+    },
+    {
+      "id": "q2", "type": "choice", "passage_ref": "story",
+      "prompt": "Kodėl abu buvo sotūs?",
+      "data": { "part": "Istorija", "options": ["Ežys pasidalijo obuoliu", "Lapė rado kitą obuolį", "Ežys surado grybų"] },
+      "answer": { "index": 0 },
+      "hint": "Tekste parašyta: ežys davė lapei pusę."
+    }
+  ]
+}

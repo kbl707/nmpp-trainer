@@ -57,6 +57,14 @@
   // The header holds only the stars badge: shown once a number is known, and
   // hidden during a test (SPEC.md §7.5) so nothing but the test is on screen.
   let headerInTest = false;
+  let starsKnown = false;
+  // On a quiet screen (SPEC.md §13.8) the name of the session's part stands in the
+  // header instead of the stars ("" = none); null on every other screen.
+  let quietPart = null;
+  const partNameEl = document.createElement("span");
+  partNameEl.id = "part-name";
+  partNameEl.hidden = true;
+  headerEl.prepend(partNameEl);
 
   function todayStr() {
     const d = new Date();
@@ -168,7 +176,7 @@
   // Appends a read-aloud button next to a rendered `.prompt` element (choice/word_gap, and
   // comprehension questions after a read_aloud) — no-op with no LT voice.
   function attachSpeakToPrompt(container, text, label) {
-    if (!ttsVoice) return;
+    if (!ttsVoice || quietPart !== null) return;
     const prompt = container.querySelector(".prompt");
     if (!prompt) return;
     prompt.classList.add("prompt-with-speak");
@@ -189,7 +197,12 @@
   // ---- rewards (SPEC.md §7.1; the marks: look/results.js) ------------------
 
   function syncHeader() {
-    headerEl.hidden = headerInTest || starsBadgeEl.hidden;
+    const quiet = quietPart !== null;
+    partNameEl.textContent = quietPart || "";
+    partNameEl.hidden = !quietPart;
+    starsBadgeEl.hidden = quiet || !starsKnown;
+    if (LEARNER === "h") timerEl.hidden = quiet; // L's page never shows it
+    headerEl.hidden = headerInTest || !(quiet || starsKnown);
   }
 
   function setHeaderInTest(on) {
@@ -201,7 +214,7 @@
   function updateStarsBadge(total) {
     if (typeof total !== "number" || !isFinite(total)) return;
     starsBadgeEl.textContent = `⭐ ${total}`;
-    starsBadgeEl.hidden = false;
+    starsKnown = true;
     syncHeader();
   }
 
@@ -246,6 +259,7 @@
     letter_flash: "Raidžių blyksniai",
     eye_track: "Akių sekimas",
     line_find: "Eilučių paieška",
+    sentence_read: "Sakinių skaitymas",
   };
 
   function isSaturday(dateStr) {
@@ -535,13 +549,15 @@
   let session = null; // { taskSet, index, answers, sessionStartMs, itemStartMs, attempts }
 
   function updateTopbar() {
+    quietPart = session && !session.test ? window.NMPPGames.quietPart(session.taskSet.items, session.index) : null;
+    syncHeader();
     if (!session || session.test) {
       topbarEl.hidden = true;
       return;
     }
     topbarEl.hidden = false;
     const items = session.taskSet.items;
-    progressLabelEl.textContent = R.place(items, session.index);
+    progressLabelEl.textContent = R.place(items.map(window.NMPPGames.lookItem), session.index);
     progressFillEl.style.width = `${(session.index / items.length) * 100}%`;
   }
 
@@ -603,9 +619,10 @@
 
   function finalizeItem(item, answerValue, correct, extra) {
     const seconds = Math.round((Date.now() - session.itemStartMs) / 1000);
-    const stars = correct ? (session.attempt <= 1 ? 2 : 1) : 0;
+    const stars = window.NMPPGames.starsFor(correct, session.attempt);
     const entry = { item_id: item.id, answer: answerValue, correct: correct, seconds, stars };
     if (extra) Object.assign(entry, extra);
+    if (session.textOpens) Object.assign(entry, session.textOpens);
     session.answers.push(entry);
     persistSession();
     if (stars > 0) showPraiseToast();
@@ -834,25 +851,32 @@
     session.attempt = 0;
     session.firstAnswer = undefined;
     session.firstRushed = false;
+    session.textOpens = null;
     updateTopbar();
     const item = session.taskSet.items[session.index];
-    const type = item.type || "open_schema";
+    const isSentence = window.NMPPGames.sentenceOk(item);
+    // a sentence whose shape is wrong is shown as an unknown type is (§5)
+    const type = item.type === "sentence_read" && !isSentence ? "open_schema" : item.type || "open_schema";
     const renderer = RENDERERS[type] || RENDERERS.open_schema;
     screenEl.innerHTML = "";
     const card = el(`<div class="card"></div>`);
     screenEl.appendChild(card);
+    if (isSentence) { // nothing else on its screen: no rule card, no picture
+      renderer(card, item);
+      return;
+    }
     const hasRule = session.index > 0 && attachRuleButton(card);
 
     let target = card;
     const passage = item.passage_ref ? findPassage(item.passage_ref) : null;
-    if (passage) card.appendChild(buildPassagePanel(passage));
+    if (passage) card.appendChild(buildTextPanel(item, passage));
     if (passage || hasRule) {
       // a renderer rewrites its whole container: these two stay outside it
       target = el(`<div class="question-wrap"></div>`);
       card.appendChild(target);
     }
     renderer(target, item);
-    attachItemSvg(target, item);
+    if (quietPart === null) attachItemSvg(target, item);
   }
 
   // The similar task (§7.3): rendered by the item's own renderer as an item of
@@ -880,12 +904,12 @@
     attachRuleButton(card);
     if (parent.passage_ref) {
       const passage = findPassage(parent.passage_ref);
-      if (passage) card.appendChild(buildPassagePanel(passage));
+      if (passage) card.appendChild(buildTextPanel(parent, passage));
     }
     const target = el(`<div class="question-wrap"></div>`);
     card.appendChild(target);
     renderer(target, again);
-    attachItemSvg(target, again);
+    if (quietPart === null) attachItemSvg(target, again);
   }
 
   // „Taisyklė“ (§7.3): a set that opens with a rule card keeps it within reach
@@ -948,11 +972,13 @@
 
   // Only looks at items already shown before this one — a passage is meant
   // to precede the questions that reference it. A `read_aloud` item (§13.4)
-  // is also a valid passage_ref target, for comprehension questions after it.
+  // is also a valid passage_ref target, for comprehension questions after it, and
+  // so is a `sentence_read` (§13.8).
   function findPassage(refId) {
     for (let i = session.index - 1; i >= 0; i--) {
       const candidate = session.taskSet.items[i];
-      if ((candidate.type === "passage" || candidate.type === "read_aloud") && candidate.id === refId) return candidate;
+      const isText = candidate.type === "passage" || candidate.type === "read_aloud" || window.NMPPGames.sentenceOk(candidate);
+      if (isText && candidate.id === refId) return candidate;
     }
     return null;
   }
@@ -964,11 +990,27 @@
       .join("");
   }
 
-  // `opts.open`: start open on any screen (the test mode); otherwise open
-  // except on a phone.
+  // The panel of the text a question belongs to. Sentences read one a screen
+  // start closed, and each opening is counted in the question's answer (§13.8).
+  function buildTextPanel(item, passage) {
+    if (passage.type !== "sentence_read") return buildPassagePanel(passage);
+    session.textOpens = session.textOpens || { text_opens: 0 };
+    const panel = buildPassagePanel({ data: window.NMPPGames.sentencePanel(passage) }, {
+      open: false,
+      onOpen() {
+        window.NMPPGames.textOpened(session.textOpens, session.answers, item.id);
+        persistSession();
+      },
+    });
+    panel.querySelector(".passage-body").classList.add("sentence-lines");
+    return panel;
+  }
+
+  // `opts.open`: start open (the test mode) or closed on any screen; without it
+  // open except on a phone. `opts.onOpen`: called at each opening by hand.
   function buildPassagePanel(passage, opts) {
     const isMobile = window.matchMedia("(max-width: 559px)").matches;
-    let expanded = opts && opts.open ? true : !isMobile;
+    let expanded = opts && typeof opts.open === "boolean" ? opts.open : !isMobile;
     const panel = el(`
       <section class="passage-panel" role="region" aria-label="Tekstas">
         <div class="passage-panel-header">
@@ -988,6 +1030,7 @@
       body.hidden = !expanded;
       toggle.setAttribute("aria-expanded", String(expanded));
       toggle.textContent = expanded ? "Suslėpti tekstą" : "Rodyti tekstą";
+      if (expanded && opts && opts.onOpen) opts.onOpen();
     });
     return panel;
   }
@@ -1422,7 +1465,7 @@
             });
           }
           wrap.appendChild(tile);
-          if (ttsVoice) wrap.appendChild(speakButton(syllables[i], `Ištarti skiemenį ${syllables[i]}`));
+          if (ttsVoice && quietPart === null) wrap.appendChild(speakButton(syllables[i], `Ištarti skiemenį ${syllables[i]}`));
           tilesWrap.appendChild(wrap);
         });
         slotText.textContent = built.map((i) => syllables[i]).join("");
@@ -2194,6 +2237,76 @@
         }
       });
     },
+
+    // SPEC.md §13.8: one sentence a screen, then an optional check of its meaning.
+    // What the screen holds after each press is NMPPGames.sentenceView; this only
+    // draws it.
+    sentence_read(container, item) {
+      const G = window.NMPPGames;
+      let state = G.sentenceStart(item, Date.now());
+      container.classList.add("sentence-card");
+
+      function step(next) {
+        if (session.submitting || next === state) return;
+        state = next;
+        if (!state.over) {
+          draw();
+          return;
+        }
+        const { answer, correct, attempt, extra } = G.sentenceEntry(item, state);
+        session.attempt = attempt;
+        finalizeItem(item, answer, correct, extra); // a right one shows the band
+        if (correct === false) draw();
+        else nextItem();
+      }
+
+      function quiet(label, press) {
+        const btn = el(`<button type="button" class="quiet-btn">${label}</button>`);
+        btn.addEventListener("click", () => step(press(item, state, Date.now())));
+        return btn;
+      }
+
+      function answerButton(text, index, view) {
+        const wrong = view.wrong.includes(index);
+        const btn = el(`<button type="button" class="option-btn" aria-pressed="${wrong}">${escapeHtml(text)}</button>`);
+        btn.classList.toggle("selected", wrong);
+        btn.disabled = wrong;
+        btn.addEventListener("click", () => step(G.sentencePick(item, state, index, Date.now())));
+        return btn;
+      }
+
+      function draw() {
+        const view = G.sentenceView(item, state);
+        const body = el(`<div class="sentence-body"></div>`);
+        if (view.note) body.append(el(`<p class="sentence-note">Perskaityk:</p>`));
+        if (view.lines) body.append(el(`<p class="sentence-text">${view.lines.map((l) => `<span>${escapeHtml(l)}</span>`).join(" ")}</p>`));
+        if (view.question) body.append(el(`<p class="sentence-question">${escapeHtml(view.question)}</p>`));
+        if (view.answers) {
+          const list = el(`<div class="choice-list${view.answers.length === 2 ? " yes-no" : ""}"></div>`);
+          list.append(...view.answers.map((text, i) => answerButton(text, i, view)));
+          body.append(list, el(TRY_LINE));
+        }
+        if (view.given) body.append(R.wrong(G.answerText(item, view.given)), R.solution(G.lookItem(item), ""));
+
+        const foot = el(`<div class="btn-row"></div>`);
+        if (view.back) foot.append(quiet("Atgal", G.sentenceBack));
+        if (view.look) foot.append(quiet("Pažiūrėti sakinį dar kartą", G.sentenceLook));
+        if (view.next) {
+          const btn = el(`<button type="button" class="btn" data-primary>Toliau</button>`);
+          btn.addEventListener("click", () => {
+            if (session.submitting) return;
+            if (state.over) nextItem();
+            else step(G.sentenceNext(item, state, Date.now()));
+          });
+          foot.append(btn);
+        }
+        container.replaceChildren(body, ...(foot.children.length ? [foot] : []));
+        if (view.answers) tryLine(container, view.again ? R.again("Perskaityk sakinį dar kartą.") : null, view.again);
+        else container.classList.remove("is-wrong");
+      }
+
+      draw();
+    },
   };
 
   function renderNumericItem(container, item, promptText) {
@@ -2619,7 +2732,7 @@
     // right, which ones, the stars, what comes next, every task with its solution.
     const G = window.NMPPGames;
     const items = session.taskSet.items;
-    const done = R.tasksOf(items, session.answers);
+    const done = R.tasksOf(items.map(G.lookItem), session.answers);
     const words = G.endWords(session.taskSet.subject, leftSets.map((ts) => ts.subject));
     const chestStars = chest && chest.reward_type !== "double" ? Number(chest.reward_stars) || 0 : 0;
     const endScreen = el(`
