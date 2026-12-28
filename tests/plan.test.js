@@ -2690,26 +2690,37 @@ test("practiceTasks: only items with a boolean correct are tasks, numbered in th
   assert.deepStrictEqual(back.map((k) => [k.no, k.id]), [[1, "1"], [2, "2"]]);
 });
 
-test("practiceTasks: right, second try, wrong; a missing `attempts` is 1", () => {
+test("practiceTasks: right, a later try, wrong; without `attempts` the stars tell; the word says which try", () => {
   const mark = (answer) => { const k = pOne({ type: "number_input" }, answer); return [k.mark, k.sign, k.markText, k.showWord]; };
   assert.deepStrictEqual(mark({ correct: true, attempts: 1 }), ["right", "✓", "teisingai", false]);
   assert.deepStrictEqual(mark({ correct: true }), ["right", "✓", "teisingai", false]);
-  assert.deepStrictEqual(mark({ correct: true, attempts: 2 }), ["second", "✓", "iš antro karto", true]);
-  assert.deepStrictEqual(mark({ correct: true, attempts: 4 }), ["second", "✓", "iš antro karto", true]);
+  assert.deepStrictEqual(mark({ correct: true, stars: 2 }), ["right", "✓", "teisingai", false]);
+  assert.deepStrictEqual(mark({ correct: true, stars: 1 }), ["later", "✓", "ne iš pirmo karto", true]);
+  assert.deepStrictEqual(mark({ correct: true, attempts: null, stars: 1 }), ["later", "✓", "ne iš pirmo karto", true]);
+  // the counted tries come before the stars
+  assert.deepStrictEqual(mark({ correct: true, attempts: 1, stars: 1 }), ["right", "✓", "teisingai", false]);
+  assert.deepStrictEqual(mark({ correct: true, attempts: 2, stars: 1 }), ["later", "✓", "iš antro karto", true]);
+  assert.deepStrictEqual(mark({ correct: true, attempts: 3 }), ["later", "✓", "iš trečio karto", true]);
+  assert.deepStrictEqual(mark({ correct: true, attempts: 4 }), ["later", "✓", "iš ketvirto karto", true]);
+  assert.deepStrictEqual(mark({ correct: true, attempts: 5 }), ["later", "✓", "ne iš pirmo karto", true]);
+  assert.deepStrictEqual(mark({ correct: false, stars: 0 }), ["wrong", "✗", "neteisingai", true]);
   assert.deepStrictEqual(mark({ correct: false, attempts: 1 }), ["wrong", "✗", "neteisingai", true]);
   assert.deepStrictEqual(mark({ correct: false }), ["wrong", "✗", "neteisingai", true]);
 });
 
 test("practiceView: the slips in the set's order; a set without one says so", () => {
   const v = plain(C.practiceView(P_SET));
-  assert.deepStrictEqual(v.slips.map((k) => [k.no, k.mark]), [[1, "second"], [2, "wrong"], [4, "wrong"]]);
-  assert.strictEqual(v.slipLine, "2 užduotys neteisingai, 1 teisingai iš antro karto.");
+  assert.deepStrictEqual(v.slips.map((k) => [k.no, k.mark]), [[1, "later"], [2, "wrong"], [4, "wrong"]]);
+  assert.strictEqual(v.slipLine, "2 užduotys neteisingai, 1 teisingai ne iš pirmo karto.");
   assert.strictEqual(v.clean, null);
   assert.strictEqual(v.allText, "Visos užduotys (4)");
   assert.deepStrictEqual([v.date, v.subject, v.score, v.pct, v.minutesText], ["Sausio 5 d.", "Matematika", "teisingai 2 iš 4 užduočių", 50, "10 min"]);
   const good = Object.assign({}, P_SET, { answers: [P_ANSWERS[4]], correct_count: 1, total_autochecked: 1 });
   const g = plain(C.practiceView(good));
   assert.deepStrictEqual([g.slips, g.slipLine, g.clean], [[], "", "Visos užduotys išspręstos teisingai iš pirmo karto."]);
+  // a later try of the trainer's older flow (no `attempts`, one star) is a slip
+  const old = plain(C.practiceView(Object.assign({}, good, { answers: [Object.assign({}, P_ANSWERS[4], { stars: 1 })] })));
+  assert.deepStrictEqual([old.slips.length, old.slipLine, old.clean], [1, "1 užduotis teisingai ne iš pirmo karto.", null]);
   // never claimed when the page has no task to show, or the trainer counted a wrong one
   assert.strictEqual(C.practiceView(Object.assign({}, good, { answers: [] })).clean, null);
   assert.strictEqual(C.practiceView(Object.assign({}, good, { total_autochecked: 2 })).clean, null);
@@ -2721,18 +2732,18 @@ test("practiceScore and slipLine: the number words", () => {
   assert.strictEqual(C.practiceScore(1, 1), "teisingai 1 iš 1 užduoties");
   assert.strictEqual(C.practiceScore(8, 11), "teisingai 8 iš 11 užduočių");
   assert.strictEqual(C.practiceScore(8, 21), "teisingai 8 iš 21 užduoties");
-  assert.strictEqual(C.slipLine(1, 1), "1 užduotis neteisingai, 1 teisingai iš antro karto.");
-  assert.strictEqual(C.slipLine(2, 1), "2 užduotys neteisingai, 1 teisingai iš antro karto.");
-  assert.strictEqual(C.slipLine(11, 2), "11 užduočių neteisingai, 2 teisingai iš antro karto.");
-  assert.strictEqual(C.slipLine(21, 2), "21 užduotis neteisingai, 2 teisingai iš antro karto.");
+  assert.strictEqual(C.slipLine(1, 1), "1 užduotis neteisingai, 1 teisingai ne iš pirmo karto.");
+  assert.strictEqual(C.slipLine(2, 1), "2 užduotys neteisingai, 1 teisingai ne iš pirmo karto.");
+  assert.strictEqual(C.slipLine(11, 2), "11 užduočių neteisingai, 2 teisingai ne iš pirmo karto.");
+  assert.strictEqual(C.slipLine(21, 2), "21 užduotis neteisingai, 2 teisingai ne iš pirmo karto.");
   assert.strictEqual(C.slipLine(2, 0), "2 užduotys neteisingai.");
   // with nothing wrong the noun goes to the part that is left
-  assert.strictEqual(C.slipLine(0, 1), "1 užduotis teisingai iš antro karto.");
-  assert.strictEqual(C.slipLine(0, 12), "12 užduočių teisingai iš antro karto.");
+  assert.strictEqual(C.slipLine(0, 1), "1 užduotis teisingai ne iš pirmo karto.");
+  assert.strictEqual(C.slipLine(0, 12), "12 užduočių teisingai ne iš pirmo karto.");
   assert.strictEqual(C.slipLine(0, 0), "");
 });
 
-test("practiceTasks: „Antras bandymas“ only with a second try; which answer is the first", () => {
+test("practiceTasks: „Antras bandymas“ at two tries, „Paskutinis bandymas“ above; which answer is the first", () => {
   const num = { type: "number_input", prompt: "Kiek?", answer: { value: 5 } };
   const lines = (a) => pOne(num, a).lines.map((l) => [l.label, l.text, l.wrong]);
   assert.deepStrictEqual(lines({ answer: { value: 7 }, first_answer: { value: 6 }, attempts: 2, correct: false }),
@@ -2743,6 +2754,12 @@ test("practiceTasks: „Antras bandymas“ only with a second try; which answer 
     [["Atsakė", "7", true], ["Teisingai", "5", false]]);
   assert.deepStrictEqual(lines({ answer: { value: 7 }, correct: false }), [["Atsakė", "7", true], ["Teisingai", "5", false]]);
   assert.deepStrictEqual(lines({ answer: { value: 5 }, correct: true }), [["Atsakė", "5", false], ["Teisingai", "5", false]]);
+  assert.deepStrictEqual(lines({ answer: { value: 5 }, first_answer: { value: 6 }, attempts: 3, correct: true }),
+    [["Atsakė", "6", true], ["Paskutinis bandymas", "5", false], ["Teisingai", "5", false]]);
+  assert.deepStrictEqual(lines({ answer: { value: 7 }, first_answer: { value: 6 }, attempts: 4, correct: false }),
+    [["Atsakė", "6", true], ["Paskutinis bandymas", "7", true], ["Teisingai", "5", false]]);
+  // the older flow: neither the first answer nor the number of the last try is known
+  assert.deepStrictEqual(lines({ answer: { value: 5 }, stars: 1, correct: true }), [["Teisingai", "5", false]]);
   // two tries and the first not kept: the last answer is not passed off as the first
   assert.deepStrictEqual(lines({ answer: { value: 5 }, attempts: 2, correct: true }), [["Antras bandymas", "5", false], ["Teisingai", "5", false]]);
 });
@@ -2853,10 +2870,11 @@ test("mockPractice: three made-up sets, one more behind „Rodyti senesnes“; m
   assert.strictEqual(C.practiceOutcome(m, null), "ok");
   const v = plain(C.practiceList(m));
   assert.strictEqual(v.length, 3);
-  assert.deepStrictEqual(v[0].slips.map((k) => k.mark).sort(), ["second", "wrong", "wrong"]);
+  assert.deepStrictEqual(v[0].slips.map((k) => k.mark).sort(), ["later", "wrong", "wrong"]);
   assert.strictEqual(v[0].score, "teisingai 8 iš 10 užduočių");
   assert.ok(v[1].clean && !v[1].slips.length);
   assert.ok(v[2].slips.some((k) => !k.lines.length), "a type without words");
+  assert.deepStrictEqual(v[2].slips.map((k) => k.markText), ["neteisingai", "iš trečio karto", "ne iš pirmo karto"]);
   m.sets.forEach((s, i) => {
     assert.strictEqual(v[i].tasks.length, s.total_autochecked);
     assert.strictEqual(v[i].tasks.filter((k) => k.mark !== "wrong").length, s.correct_count);

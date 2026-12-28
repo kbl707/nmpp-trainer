@@ -869,7 +869,7 @@ body.p-wide { --col: 1000px; }
 
 /* the practice sets (brief PROGRESS-4-practice-days): the tests' own parts,
    and only what they do not have */
-.ts-mark.ts-second { color: var(--wait); }
+.ts-mark.ts-later { color: var(--wait); }
 .pr-line { padding: 4px 0; font-size: 15px; }
 .pr-all { justify-content: space-between; align-items: center; margin-top: 6px; border-top: 1px solid var(--faint); border-radius: 0; color: var(--muted); }
 .pr-older {

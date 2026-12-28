@@ -2386,8 +2386,8 @@
   // plan_practice gives the learner's finished practice sets of seven days:
   // {set_id, day, subject, title, items, answers, correct_count,
   // total_autochecked, duration_seconds, submitted_at}; an answer is
-  // {item_id, answer, first_answer, attempts, correct, seconds}. Read as
-  // defensively as the tests above.
+  // {item_id, answer, first_answer, attempts, correct, seconds, stars}. Read
+  // as defensively as the tests above.
 
   var PRACTICE_FAILED = "Treniruočių įkelti nepavyko.";
   var PRACTICE_OLD = "Nėra ryšio. Rodomos anksčiau įkeltos treniruotės.";
@@ -2405,13 +2405,13 @@
     return "teisingai " + correct + " iš " + total + " " + (a % 10 === 1 && a !== 11 ? "užduoties" : "užduočių");
   }
 
-  // „2 užduotys neteisingai, 1 teisingai iš antro karto.“ A zero part is left
-  // out; the noun stands with the first part that is there. "" with neither.
-  function slipLine(wrong, second) {
+  // „2 užduotys neteisingai, 1 teisingai ne iš pirmo karto.“ A zero part is
+  // left out; the noun stands with the first part that is there. "" with neither.
+  function slipLine(wrong, later) {
     var parts = [];
     var noun = function (n) { return n + (parts.length ? "" : " " + plural(n, ["užduotis", "užduotys", "užduočių"])); };
     if (wrong) parts.push(noun(wrong) + " neteisingai");
-    if (second) parts.push(noun(second) + " teisingai iš antro karto");
+    if (later) parts.push(noun(later) + " teisingai ne iš pirmo karto");
     return parts.length ? parts.join(", ") + "." : "";
   }
 
@@ -2430,18 +2430,30 @@
     return answerText(item, ans);
   }
 
-  // „Atsakė“, „Antras bandymas“, „Teisingai“: [{label, text, wrong}]. A line
-  // that cannot be read is left out; all of them when a wrong answer would
-  // read the same as the right one (a wrong cell with the right number).
+  // Which try the last answer was: `attempts`; without it (the trainer's older
+  // two-try flow, the games) a right answer with one star came at a later try
+  // whose number is not known (0), anything else counts as the first.
+  function lastTry(a) {
+    var n = Number(a.attempts);
+    if (isFinite(n) && n >= 1) return n;
+    return a.correct === true && a.stars === 1 ? 0 : 1;
+  }
+
+  var TRY_WORDS = { 2: "iš antro karto", 3: "iš trečio karto", 4: "iš ketvirto karto" };
+
+  // „Atsakė“, „Antras bandymas“ („Paskutinis bandymas“ above two tries),
+  // „Teisingai“: [{label, text, wrong}]. A line that cannot be read is left
+  // out; all of them when a wrong answer would read the same as the right one
+  // (a wrong cell with the right number).
   function practiceLines(item, a, mark) {
-    var again = Number(a.attempts) > 1;
+    var tries = lastTry(a);
     var right = practiceAnswer(item, item.answer);
-    // two tries and no first answer kept: the last one is not called the first
-    var first = practiceAnswer(item, a.first_answer != null ? a.first_answer : again ? null : a.answer);
+    // more tries and no first answer kept: the last one is not called the first
+    var first = practiceAnswer(item, a.first_answer != null ? a.first_answer : tries === 1 ? a.answer : null);
     var out = [];
     if (first) out.push({ label: "Atsakė", text: first, wrong: mark !== "right" });
-    var last = again ? practiceAnswer(item, a.answer) : "";
-    if (last) out.push({ label: "Antras bandymas", text: last, wrong: mark === "wrong" });
+    var last = tries > 1 ? practiceAnswer(item, a.answer) : "";
+    if (last) out.push({ label: tries === 2 ? "Antras bandymas" : "Paskutinis bandymas", text: last, wrong: mark === "wrong" });
     if (right && out.some(function (l) { return l.wrong && l.text === right; })) return [];
     if (right) out.push({ label: "Teisingai", text: right, wrong: false });
     return out;
@@ -2461,7 +2473,7 @@
   }
 
   // The tasks of a set in its order: the items whose answer has a boolean
-  // `correct`. {no, id, type, prompt, text, short, mark (right | second |
+  // `correct`. {no, id, type, prompt, text, short, mark (right | later |
   // wrong), sign, markText, showWord, seconds, lines, steps, svg, svgAlt}.
   function practiceTasks(set) {
     var items = set && Array.isArray(set.items) ? set.items : [];
@@ -2474,13 +2486,13 @@
       var a = byId[it.id];
       if (!a || typeof a.correct !== "boolean") return;
       var d = isObj(it.data) ? it.data : {};
-      var mark = !a.correct ? "wrong" : Number(a.attempts) > 1 ? "second" : "right";
+      var mark = !a.correct ? "wrong" : lastTry(a) !== 1 ? "later" : "right";
       var prompt = practicePrompt(it, d);
       out.push({
         no: out.length + 1, id: str(it.id), type: str(it.type),
         prompt: prompt, text: extraText(prompt, d.text), short: promptShort(prompt),
         mark: mark, sign: mark === "wrong" ? "✗" : "✓",
-        markText: mark === "wrong" ? "neteisingai" : mark === "second" ? "iš antro karto" : "teisingai",
+        markText: mark === "wrong" ? "neteisingai" : mark === "later" ? TRY_WORDS[lastTry(a)] || "ne iš pirmo karto" : "teisingai",
         showWord: mark !== "right",
         seconds: secondsText(a.seconds),
         lines: practiceLines(it, a, mark),
@@ -2567,7 +2579,7 @@
     if (variant === "empty") return { sets: [], older: false };
     var rect = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 110"><rect x="10" y="10" width="160" height="80" fill="#eef3ff" stroke="#335" stroke-width="2"/>' +
       '<text x="90" y="105" font-size="14" text-anchor="middle">6 cm</text><text x="185" y="55" font-size="14">3 cm</text></svg>';
-    // [type, prompt, data, the right answer, the first answer, the last answer, steps]
+    // [type, prompt, data, the right answer, the first answer, the last answer, steps, tries (2)]
     var M = [
       ["quick_math", "Apšilimas", { expr: "6 × 7" }, { value: 42 }, { value: 42 }],
       ["quick_math", "Apšilimas", { expr: "54 : 9" }, { value: 6 }, { value: 7 }, { value: 6 }, ["9 · 6 = 54, todėl 54 : 9 = 6."]],
@@ -2589,7 +2601,8 @@
     var E = [
       ["letter_flash", "Greitai: kuri raidė blykstelėjo – n ar u?", { options: ["n", "u"], sequence: ["n", "u", "u", "n"] }, { sequence: ["n", "u", "u", "n"] }, false],
       ["letter_hunt", "Raidžių medžioklė: per 30 s paliesk visas raides „b“.", { grid: ["bdpb", "dbpd"], target: "b", seconds: 30 }, { count: 3 }, true],
-      ["line_find", "Rask 2-oje eilutėje 3-ią skaičių ir paliesk jį.", { rows: [[12, 47, 90], [31, 58, 64]], row: 2, col: 3 }, { value: 64 }, { picked_row: 1, picked_col: 3 }, { picked_row: 2, picked_col: 3 }],
+      ["line_find", "Rask 2-oje eilutėje 3-ią skaičių ir paliesk jį.", { rows: [[12, 47, 90], [31, 58, 64]], row: 2, col: 3 }, { value: 64 }, { picked_row: 1, picked_col: 3 }, { picked_row: 2, picked_col: 3 }, null, 3],
+      ["syllable_build", "Sudėk žodį", { syllables: ["ve", "va", "rė"], target: "vaverė" }, { word: "vaverė" }, { word: "vevarė" }, { word: "vaverė" }],
     ];
     var O = [
       ["quick_math", "Apšilimas", { expr: "8 × 3" }, { value: 24 }, { value: 24 }],
@@ -2608,7 +2621,9 @@
         var ok = games ? r[4] : JSON.stringify(last) === JSON.stringify(r[3]) || (r[0] === "line_find" && last.picked_row === r[2].row && last.picked_col === r[2].col);
         if (ok) good++;
         var a = { item_id: it.id, answer: games ? {} : last, correct: ok, seconds: 18 + 11 * i };
-        if (!games) { a.attempts = r[5] ? 2 : 1; a.first_answer = r[4]; }
+        a.stars = !ok ? 0 : r[5] ? 1 : 2;
+        // the trainer's older flow keeps neither the tries nor the first answer
+        if (!games && r[0] !== "syllable_build" && r[0] !== "word_gap") { a.attempts = r[5] ? r[7] || 2 : 1; a.first_answer = r[4]; }
         answers.push(a);
       });
       var day = shiftDate(first, -back);

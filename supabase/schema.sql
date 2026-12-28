@@ -4238,9 +4238,9 @@ revoke execute on function record_progress(uuid), add_stars(uuid, int),
 --              total_autochecked, duration_seconds, submitted_at}],
 --    "older": true|false}
 -- sets: the learner's finished ones scheduled from p_day - 6 to p_day, newest
--- day first (then the newest result), at most 14. Each answer is cut down to
--- item_id, answer, first_answer, attempts, correct and seconds (a key it does
--- not have stays absent). older: is there a finished one before p_day - 6.
+-- day first (then the newest result), at most 40. Each answer is cut down to
+-- item_id, answer, first_answer, attempts, correct, seconds and stars (a key it
+-- does not have stays absent). older: is there a finished one before p_day - 6.
 create or replace function plan_practice(p_token text, p_learner text, p_day date)
 returns jsonb
 language plpgsql
@@ -4260,7 +4260,7 @@ begin
           select jsonb_agg((
             select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb)
             from jsonb_each(case when jsonb_typeof(a.value) = 'object' then a.value else '{}'::jsonb end) k
-            where k.key in ('item_id', 'answer', 'first_answer', 'attempts', 'correct', 'seconds')
+            where k.key in ('item_id', 'answer', 'first_answer', 'attempts', 'correct', 'seconds', 'stars')
           ) order by a.ordinality)
           from jsonb_array_elements(
             case when jsonb_typeof(f.answers) = 'array' then f.answers else '[]'::jsonb end
@@ -4283,7 +4283,7 @@ begin
           order by t.id, r.submitted_at, r.id
         ) first_done
         order by day desc, submitted_at desc, set_id
-        limit 14
+        limit 40
       ) f), '[]'::jsonb),
     'older', exists (
       select 1
