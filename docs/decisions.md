@@ -733,6 +733,8 @@ NOTE 2026-12-27 (operator: „carry unsolved sets forward too“): a trainer set
 
 NOTE 2026-12-27: both built and installed the same day (sibling repo PR 30, 50a6310). As built: the carried set counts in the day's amount just before the top-up, so a day that is already full goes over by it; a carried set solved on the day keeps that day's one place.
 
+NOTE 2026-12-28 (operator: the next day's plan should be ready the evening before): the plan is written again every evening at 21:20 on the Mac's own clock, Sundays included, by a run that only writes the plan (no sync, no mail, no day state). Reason: the plan was last written at about 18:20 and never on a Sunday, so a set that reached the database later was on the page only after the next morning's first run. Brief `docs/briefs/FIX-evening-plan.md`; not built yet.
+
 ## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
 
 From three drawings with real data (kept out of this repo) the family chose the
