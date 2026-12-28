@@ -102,3 +102,24 @@ node, a fake `date`):
 - A set written after 21:20 still waits for the next morning's run.
 - The plan page's own line about a plan not refreshed today is not changed.
 - Nothing is installed: the install is a separate step on the operator's yes.
+
+---
+
+# Amendment 1 (2026-12-28, before the build) — the open pull request 11
+
+Found when the build was about to start: the sibling repo has an open pull
+request 11 (branch `run-plan-only`, one commit `c7005a8`, brief
+`docs/briefs/RUN-plan-only.md`, 2026-12-07). It already holds
+`scripts/run-local.sh --plan` with its tests and README lines, was never
+merged, and now conflicts with master.
+
+- Start from it: bring `c7005a8` onto today's master on this brief's branch
+  (resolve the conflicts by hand), keep its tests, its README lines and its
+  refused pairs (`--plan` with `--mail`, `--mail-fallback`, `--scheduled`,
+  `--dry-run-plan` or `--dry-run-digest`: exit 64 before the log, the Keychain
+  and node). `--plan-evening` is refused with the same partners.
+- Where the two differ, this brief wins. The one known difference: meeting a
+  live run, `--plan` waits as the `--mail` run waits and only then leaves with
+  exit 75 (pull request 11 left at once). Change its test to match.
+- The new pull request says in its text that it replaces pull request 11. Do
+  not close, merge or push to pull request 11 or its branch.
