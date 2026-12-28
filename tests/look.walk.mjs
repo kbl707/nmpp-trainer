@@ -47,9 +47,9 @@ const ITEMS = [
   { id: "about", type: "choice", passage_ref: "story", prompt: "Kodėl Rokas ėmė skambinti varpu?", data: { options: ["Prasidėjo šventė", "Per rūką nesimatė šviesos", "Žibintas sudužo", "Norėjo pažadinti kaimą"] }, answer: { index: 1 } },
   { id: "word", type: "syllable_build", prompt: "Sudėk žodį", data: { syllables: ["ža", "lės", "vė"], target: "vėžalės" }, answer: { word: "vėžalės" } },
   { id: "gap", type: "word_gap", prompt: "Įrašyk žodį", data: { sentence: "Rugilė padėjo knygą ant ___.", options: ["stalo", "stalas", "stalą"] }, answer: { index: 0 } },
-  { id: "table", type: "line_find", prompt: "Rask 2-oje eilutėje 3-ią skaičių ir paliesk jį.", data: { rows: [[80, 47, 90, 89, 56], [12, 63, 35, 71, 28], [44, 19, 52, 97, 60]], row: 2, col: 3 }, answer: { value: 35 } },
-  { id: "hunt", type: "letter_hunt", prompt: "Per 30 s paliesk visas raides „h“", data: { grid: ["tnhtbk", "hklnht", "bdhnlk"], target: "h", seconds: 30 }, answer: { count: 4 } },
-  { id: "flash", type: "letter_flash", prompt: "Kuri raidė blykstelėjo: n ar h?", data: { options: ["n", "h"], sequence: ["n", "h"], show_ms: 400 }, answer: { sequence: ["n", "h"] } },
+  { id: "table", type: "line_find", prompt: "Paliesk trečią skaičių antroje eilutėje.", data: { rows: [[21, 36, 73, 58, 94], [12, 63, 35, 71, 28], [44, 19, 52, 97, 60]], row: 2, col: 3 }, answer: { value: 35 } },
+  { id: "hunt", type: "letter_hunt", prompt: "Surask visas raides „s“", data: { grid: ["aosavm", "somasv", "vaseom"], target: "s", seconds: 30 }, answer: { count: 4 } },
+  { id: "flash", type: "letter_flash", prompt: "Kokią raidę matei?", data: { options: ["m", "v"], sequence: ["m", "v"], show_ms: 400 }, answer: { sequence: ["m", "v"] } },
   { id: "eyes", type: "eye_track", prompt: "Akys seka tašką. Galva nejuda!", data: { path: "infinity", duration_s: 3, changes: 0 }, answer: { hits: 0 } },
   { id: "line", type: "trace", prompt: "Apvesk pirštu figūrą, lėtai", data: { path: "wave", laps: 2 }, answer: null },
   { id: "sheet", type: "printable", prompt: "Atsispausdink lapą ir atlik jį pieštuku.", data: { title: "Darbo lapas", url: "https://example.com/lapas.html", week_note: "Šis lapas yra visai savaitei." } },
@@ -382,9 +382,9 @@ async function everyType(p, who) {
     if (it.id in RIGHT) await p.give(it, RIGHT[it.id]);
     if (it.type === "letter_hunt") for (const n of [6, 10, 14]) await p.tap(".hunt-cell", n);
     if (it.type === "letter_flash") {
-      await p.press("n");
+      await p.press("m");
       await sleep(400);
-      await p.press("h");
+      await p.press("v");
     }
     if (it.type === "read_aloud") {
       for (let i = 0; i <= 3; i++) {
@@ -425,7 +425,7 @@ async function everyWrong(p) {
     [item("schema"), [39], null, "", "39", ["result-answers", "solution-line"]],
     [item("word"), [["ža", "vė", "lės"], ["lės", "vė", "ža"]], (v) => [v.join("")], "Pabandyk dar kartą.", "lėsvėža", ["result-answers"], "syllables"],
     [item("gap", { data: { sentence: "Benas stovi prie ___.", options: ["namo", "namas", "namą"] } }), [1, 2], (v) => [["namo", "namas", "namą"][v]], "Pabandyk dar kartą.", "namą", ["result-answers"]],
-    [item("table"), [0, 1, 2, 3], (v) => [["80", "47", "90", "89"][v]], "Dar kartą. Vesk pirštu per eilutę.", "89", ["result-answers"], "table"],
+    [item("table"), [0, 1, 2, 3], (v) => [["21", "36", "73", "58"][v]], "Dar kartą. Vesk pirštu per eilutę.", "58", ["result-answers"], "table"],
   ];
   await p.open({ sets: [set("wrong", "matematika", cases.map(([it]) => it))] });
   for (const [it, wrongs, red, line, given, panel, picture] of cases) {
@@ -456,6 +456,39 @@ async function everyWrong(p) {
   await p.end("Šiandien atlikta", ["Baigti"], "w".repeat(cases.length), ["⭐ +4"]);
   const [saved] = await p.calls("trainer_save");
   assert.deepEqual(saved.p_answers.map((a) => [a.correct, a.stars, a.attempts || null]), cases.map(([it, w]) => [false, 0, ["open_schema", "syllable_build", "word_gap"].includes(it.type) ? null : w.length]));
+}
+
+// A game that ended wrong keeps its result line, with the mark and the word under it;
+// and the similar task after a solution: tried twice, saved inside the first answer.
+async function gameAndSimilar(p) {
+  const again = { ...item("number"), id: "similar", again: { prompt: "Kiek yra 8 + 5?", data: {}, answer: { value: 13 } } };
+  await p.open({ sets: [set("g", "matematika", [item("flash"), again])] });
+  await p.press("Pradėti");
+  await p.press("v");
+  await sleep(500);
+  await p.press("m");
+  await p.sees("Atpažinta 0 iš 2.");
+  await p.wrongLast(null, null);
+  await p.shot("wrong-last-game");
+  await p.press("Toliau");
+  for (const v of [30, 31]) {
+    await p.type(v);
+    await p.go();
+  }
+  await p.press("Toliau");
+  await p.sees("Dabar pabandyk panašią");
+  await p.type(12);
+  await p.go();
+  await p.wrongTry(p.retry, "12");
+  await p.type(14);
+  await p.go();
+  await p.wrongLast("14", ["result-answers"]);
+  await p.shot("similar-task-wrong");
+  await p.press("Toliau");
+  await p.end("Šiandien atlikta", ["Baigti"], "ww", ["⭐ +4"]);
+  const [saved] = await p.calls("trainer_save");
+  const { seconds, ...kept } = saved.p_answers[1].again;
+  assert.deepEqual([saved.p_answers.length, kept], [2, { answer: { value: 14 }, correct: false, attempts: 2 }]);
 }
 
 async function answerSums(p, n, wrongAt = []) {
@@ -613,6 +646,7 @@ async function walk(who) {
 
   await everyType(p, who);
   await everyWrong(p);
+  await gameAndSimilar(p);
   await p.leave();
 }
 

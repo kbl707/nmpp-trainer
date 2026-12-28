@@ -232,7 +232,7 @@ rendered): over 4 KB, not well-formed XML, root not `<svg>`, or no `svg_alt`.
   ends when every target cell in the grid is found).
 - Flow: prompt + „Pradėti“ → the grid appears and a **countdown bar** (no
   numbers) drains over `data.seconds` (default 30). Cells are large evenly
-  spaced buttons (Atkinson Hyperlegible, 34 px, ≥ 60 px tall; ≥ 64 px on
+  spaced buttons (Atkinson Hyperlegible Next, 34 px, ≥ 60 px tall; ≥ 64 px on
   L's page). **A tap toggles a target cell** (green, `aria-pressed`) —
   tapping a found one again un-marks it. A tap on any other letter makes that
   cell shake briefly and counts as a **false tap** (it never turns green;
@@ -412,23 +412,26 @@ sections below name those where they say how the numbers are worked out. Writing
 
 ## 7. UI requirements (important — the child has handwriting and visual-motor difficulties)
 
-- Font: **Atkinson Hyperlegible** (Google Fonts), base size ≥ 17 px, generous
-  line-height and spacing.
-- Visual style: the plan page's look (decision #20, brief `LOOK-1-trainer-look`):
-  plain white paper, no grid; the plan page's colours (`planas/plan.css`
-  tokens copied into `styles.css` with the same names: ink `#21242b`, single
-  accent `#1d5fad`, `--muted`, `--soft`, `--faint`, `--accent-dark`,
-  `--accent-soft`, `--line`, `--success-soft`, `--star`); the task sits on the
-  paper without a box (options, tiles, cells, the text field, the hint, the
-  solution and a reading text keep theirs); the main button is the plan
-  page's chunky one (radius 16 px, bold, uppercase, a 5 px lower edge in
-  `--accent-dark` that goes down when pressed, at least 64 px high, as wide as
-  the column), a secondary one its quiet white one; the plan page's stickers
-  (`planas/stickers/`) stand where emoji stood. The printables keep the
-  squared paper, to match the printed sheets.
+- Two typefaces (Google Fonts): **Atkinson Hyperlegible Next** for what is part
+  of a task, **Figtree** for everything else; weights 400, 500 and 600; base
+  size ≥ 17 px, generous line-height and spacing.
+- Visual style: the **shared look** (decision #26, brief
+  `LOOK-B2-trainer-look`), a copy in `look/` that is never edited here:
+  `tokens.css` (the colours), `base.css` (buttons, circles, the sky), `tasks.css`
+  (the task screens), `results.js` (right and wrong, a set's result),
+  `animals.js` with `animals/`; its rules are in `look/RULES.md`.
+  `tests/look.test.js` holds the copy to its manifest. `styles.css` comes after
+  it and keeps only what the trainer alone has (the header, the catch-up
+  banner, the listen button, the chest, the new badge, the week card, the
+  credit) and L's sizes (§13.2): no colour but white, no weight above 600 or
+  below 400, no token set again but L's `--ctl` (`tests/styles.test.js`).
+  The main button is blue, square-cornered (16 px) with a 5 px lower edge that
+  goes down when pressed; a second one is white. A button carries words only.
+  The printables keep the squared paper, to match the printed sheets. The plan
+  page keeps its own look (§14).
 - **One primary button per item: „Toliau“** (no separate check/next pair).
   Auto-checked items (`quick_math`, `number_input`, `choice`, `compare`,
-  `match`): pressing it checks the answer. Correct → praise flash and
+  `match`): pressing it checks the answer. Correct → the band „Teisingai“ and
   advance at once. Wrong → the anti-guessing retry flow in §7.3 (an item with
   `steps`: 2 attempts, then the solution in steps and a similar task; without:
   up to 4 attempts, no answer reveal until the 4th; a `choice` of two or three
@@ -438,41 +441,68 @@ sections below name those where they say how the numbers are worked out. Writing
   anything. Self-marked items (`open_schema`, `printable`) keep their single
   „Padariau ✔“ and `passage` its single „Toliau“, which advance directly.
   Enter = the item's primary button.
-- **One task visible at a time**, progress shown as
-  `3 / 7` plus a thin progress bar. Minimal decoration overall — the only
+- **One task visible at a time**, the place in the set shown as
+  „5 užduotis iš 12“ plus a thin progress bar. Only tasks count: an item that
+  ends right or wrong (`NMPPResults.isTask`). On a text to read, a rule card, a
+  sheet to print, reading aloud and tracing the place is empty. Its last number
+  is the count on the end screen (`tests/results.test.js`). Minimal decoration overall — the only
   animation is the brief reward feedback in §7.1; the trainer makes no sound
   of its own (L's read-aloud speech, §13.3, is separate).
-- **Header**: only the `⭐ n` stars badge, on the right: plain bold 20 px text,
-  no pill, as the plan page's „⭐ n“. It (and the header)
+- **Header**: only the `⭐ n` stars badge, on the right: 17 px in the ink
+  colour; the header is at least 36 px high. It (and the header)
   is hidden until the server has given a number, and during a test (§7.5).
   No switch between the children and no sound button (removed 2026-12-17,
   brief `TEST-1-test-mode`); the plan page keeps its own switch.
 - First and last items of a set should be easy (the parent/Claude curates this;
   the app just renders in array order — do not shuffle).
-- A visible but calm elapsed-time indicator (no countdown pressure), used to
+- A visible but calm elapsed-time indicator on H's page, „Laikas 6:40“ (no
+  countdown pressure), used to
   fill `duration_seconds` and per-item `seconds`.
-- End screen (centred): under the child's character sticker (§7.4) three
-  things and no more (brief `LOOK-1-trainer-look`, amendment): „Šiandien —
-  atlikta!“ (32 px); one big line „+N ⭐“ (the number first), N = this set's
-  stars plus the chest's stars when the chest gave stars (on a replay the
-  replay sentence in its place; „Dviguba diena ×2“ small under it on a
-  doubled day only); one quiet line with the correct count for auto-checked
-  items (a test: its points line). No chest line, no total (the header shows
-  it), no streak line. It ends with the stickers' credit „Lipdukų
-  autoriai: Surfsup.Vector, stickerfolio, MEDZ, Stickers, DinosoftLabs ir
-  Valueinvestor, www.flaticon.com“ (each author's name links to the author's
-  Flaticon page, listed in `planas/stickers/CREDITS.md`). On a day with more
-  than one set it says „{Dalykas} — atlikta!“ and
-  shows „Dar liko:“ with a button per unfinished set (server `week_status`,
-  falling back to this device's saved sets offline); „Šiandien — atlikta!“
-  only once none is left. The end screen appears only after the `results`
+- End screen, the same for a practice set and a test (§7.5), in this order:
+  1. the sky with the child's animal (H's penguin, L's flamingo: the map
+     `ANIMAL` in `app.js`);
+  2. the title: „Matematika atlikta“, „Lietuvių kalba atlikta“ while sets of the
+     day are left, „Šiandien atlikta“ when none is;
+  3. „Teisingai atlikai 10 užduočių iš 12.“;
+  4. a numbered circle for every task, green when right, and their legend;
+  5. one small line „⭐ +22“: this set's stars plus the chest's when it gave
+     stars; on a replay „Šio rinkinio žvaigždutės jau įskaitytos“ in its place;
+     „Dviguba diena ×2“ small under it on a doubled day only;
+  6. one main button. Sets left (server `week_status`, falling back to this
+     device's saved sets offline): the first of them, „Pradėti matematiką“,
+     „Pradėti lietuvių kalbą“, „Pradėti anglų kalbą“, for another subject
+     „Pradėti: {its name}“; more than one left: the others are second buttons
+     under it. None left: „Baigti“, which opens the child's day plan
+     (`planas/?who=h|l`). The words are `NMPPGames.endWords`. The focus is on
+     the title and Enter presses none of them, so an Enter held from the last
+     task skips nothing;
+  7. „Tavo atsakymai“, „Paspausk užduotį ir pamatysi sprendimą.“: every task
+     with its mark and word; a press opens the task, „Tavo atsakymas“,
+     „Teisingas atsakymas“ and the steps or the explanation;
+  8. a new badge (§7.1), the week card on its day (§7.2), and the credit
+     „Gyvūnai: Fluent Emoji“, a link to `look/animals/LICENSE.txt`.
+
+  The end screen appears only after the `results`
   row is saved: a failed save shows „Atsakymai dar neišsaugoti.“ with
   „Bandyti dar kartą“, keeps the row in localStorage (`nmpp:unsaved:{learner}:{set}`)
   and retries on the button, on reconnect and on the next page load
   (`NMPPGames.flushPending`), then calls `record_progress` (a chest it rolls
   is shown by the pending-chest path). A reload while the row is still
-  unsaved reopens the retry screen; the set is never restarted over it. No red X-marks during solving; a wrong auto-checked answer follows
-  the anti-guessing retry flow (§7.3) — 1 attempt for a `choice` of two or
+  unsaved reopens the retry screen; the set is never restarted over it.
+- **Right and wrong** (`look/results.js`), never by colour alone:
+  - right: a green ring with ✓ and „Teisingai“, the band of §7.1;
+  - wrong with a try left: the answer the child gave (the field, the chosen
+    option, tile or cell, the pairs) has a soft red edge and fill until it is
+    changed; under it one line without a ring, „Neteisingai.“ in red and then
+    the line of the strings below;
+  - wrong with no try left: in place of the answer's controls one line, a soft
+    red ring with ✕, the child's answer and „neteisingai“; then the solution, a
+    soft panel without a border: „Teisingas atsakymas“ and the value, then the
+    steps under „Žiūrėk, kaip sprendžiama:“ or, without steps, the `hint` as the
+    explanation; then „Toliau“. The table of `line_find` stays, locked, with the
+    wrong and the right cell marked. A letter or eye exercise keeps its result
+    line and shows the mark and the word under it.
+- A wrong auto-checked answer follows the anti-guessing retry flow (§7.3) — 1 attempt for a `choice` of two or
   three options, 2 with `steps`, otherwise up to 4, before the answer is ever shown, then move on and record as
   incorrect.
 - Number fields show no small up and down arrows; they stay
@@ -484,9 +514,12 @@ sections below name those where they say how the numbers are worked out. Writing
 ### Lithuanian UI strings
 
 - Loading: `Kraunama…`
-- No tasks today: `Šiandien užduočių nėra. Laisva diena!` (under the child's `<who>-hello` sticker)
+- No tasks today: `Šiandien užduočių nėra. Laisva diena!` (under the sky with the child's animal, as on the end screen)
 - Next: `Toliau`
-- Retry prompt (`word_gap`/`syllable_build`, §13.4): `Pabandyk dar kartą`
+- Right answer: `Teisingai`
+- Wrong answer with a try left: `Neteisingai.` and after it, in the same line, the retry prompt:
+- Retry prompt (`word_gap`/`syllable_build`, §13.4): `Pabandyk dar kartą.`
+- Retry prompt (`line_find`, §5.7): `Dar kartą. Vesk pirštu per eilutę.`
 - Retry prompt (§7.3 — quick_math/number_input/choice/compare/match) in `matematika`, H: `Dar kartą. Skaičiuok sąsiuvinyje.`; L: `Dar kartą. Skaičiuok ant lapo.`
 - Retry prompt (§7.3) in `lietuviu` on a task that belongs to a text, either learner: `Dar kartą. Paskaityk tekstą.`
 - Retry prompt (§7.3) everywhere else, either learner: `Dar kartą. Pagalvok ramiai.`
@@ -494,10 +527,10 @@ sections below name those where they say how the numbers are worked out. Writing
 - Worked solution (§7.3): `Žiūrėk, kaip sprendžiama:`
 - Similar task (§7.3): `Dabar pabandyk panašią`
 - Empty answer nudge: `Įrašyk atsakymą`
-- Revealed answer (§7.3): `Teisingas atsakymas: {answer}`
+- Wrong answer with no try left: the answer and `neteisingai`; the solution (§7.3): `Teisingas atsakymas` and the value
 - Self-mark done: `Padariau ✔`
 - Hint: `Užuomina` (§7.3 types: only after the first wrong try)
-- Finish screen: `Šiandien — atlikta!` / `Teisingai: {n} iš {m}`
+- End screen: `{Dalykas} atlikta` or `Šiandien atlikta` / `Teisingai atlikai {n} užduočių iš {m}.`
 - Compare buttons: `<` `>` `=`
 
 ## 7.1 Rewards
@@ -506,21 +539,18 @@ Light gamification, kept calm and non-punishing — nothing here changes how
 an item is checked or scored; it only adds positive feedback on top.
 
 **Per-answer praise.** When an auto-checked or self-marked item is recorded
-correct, show a brief soft green band (as the plan page's „Puiku!“) with the
-next reward sticker (`<who>-rew-1` … `-rew-5`, one after another through a
-visit) + one random short Lithuanian praise word
-(`Puiku!`, `Taip!`, `Šaunu!`, `Tiksliai!`) for ~800ms. No sound (see
-**Sound** below).
+correct, show a brief soft green band at the top: the green ring with ✓ and the
+word „Teisingai“ (`NMPPResults.right`), for ~800ms. No sound (see **Sound**
+below).
 Stars per item: first-try correct → 2 ⭐, correct on any later retry → 1 ⭐
 (how many retries an item allows before giving up depends on its type —
 §7.3 for the five anti-guessing types, §13.4 for L's own types).
 Wrong answers never show a star count or a 0 — same "no harsh feedback"
 rule as everywhere else in the app.
 
-**End screen.** Adds, alongside the existing sticker + „Šiandien — atlikta!“ +
-`Teisingai: {n} iš {m}`:
-- total ⭐ earned in this set plus the chest's stars, as the screen's one big
-  line („+26 ⭐“; „Dviguba diena ×2“ small under it when it applies),
+**End screen.** Its order is in §7. The rewards on it:
+- total ⭐ earned in this set plus the chest's stars, as one small line
+  („⭐ +26“; „Dviguba diena ×2“ small under it when it applies),
 - a short CSS-only confetti burst (≤1.5s, skipped under
   `prefers-reduced-motion: reduce`),
 - no streak line since 2026-12-21 (brief `LOOK-1-trainer-look`, amendment);
@@ -554,9 +584,8 @@ badge's (no „Iš viso“ line on the end screen since 2026-12-21).
 A set earns stars once: the first completed (non-interrupted) result that `record_progress` credits pays out, and a replay of the same set earns 0 stars, no chest and no „Dviguba diena“ multiplier (the end screen says the stars were already counted); past extra stars are not taken back.
 
 **Badges** (Lithuanian names, stored by key in `progress.badges`, shown once
-on the end screen the set they're first earned, as a band with the child's
-`<who>-stars` sticker and „Naujas ženkliukas: {name}!“; the emoji below are
-no longer shown, since 2026-12-21, brief `LOOK-1-trainer-look`):
+on the end screen the set they're first earned, as a line of words,
+„Naujas ženkliukas: {name}!“; the emoji below are not shown):
 
 | key | name | condition |
 |---|---|---|
@@ -612,8 +641,8 @@ Applies to `quick_math`, `number_input`, `choice`, `compare`, `match` only
 `choice` when it's used as a reading-comprehension question on
 `/l/uzduotys/`). `open_schema`, `passage`, `printable` are unaffected, and so
 are L's own item types `syllable_build`/`word_gap`/`read_aloud`
-(§13.4), which keep the older one-retry flow (§7, `submitAttempt`)
-unchanged. Still one button, „Toliau“.
+(§13.4), which keep the older one-retry flow (§7, `submitAttempt`): the
+second wrong try records the item and shows the same solution. Still one button, „Toliau“.
 
 **Think time.** For `number_input`, `quick_math` and `compare` only,
 „Toliau“ is disabled for 6s after the item renders — a thin progress line
@@ -633,9 +662,11 @@ leads below: its `steps` and the similar task, or the right answer with the
 wrong item, with `attempts: 1`. Four or more options and the other types keep
 their tries.
 
-**First wrong try** (every other item): the child stays on the item: the input is
-cleared / the selection or pairing is reset (the correct answer is never
-revealed early), and a retry line shows below. It follows the set's subject
+**First wrong try** (every other item): the child stays on the item. The
+wrong answer stays where it is, in soft red, until the child changes it, and
+„Toliau“ waits for that change, so the same answer cannot be sent twice (the
+correct answer is never revealed early). Under it stands „Neteisingai.“ and a
+retry line. The retry line follows the set's subject
 (`NMPPGames.retryLine`): in `matematika` „Dar kartą. Skaičiuok sąsiuvinyje.“
 for H and „Dar kartą. Skaičiuok ant lapo.“ for L; in `lietuviu`, when the task
 belongs to a text (its `passage_ref` is on the screen), „Dar kartą. Paskaityk
@@ -645,12 +676,13 @@ submitted.
 
 **An item with `steps` (§5): 2 attempts, then the solution, then a similar
 task.** The second wrong try ends the item: it is recorded incorrect, and the
-item shows „Žiūrėk, kaip sprendžiama:“, the steps one under the other, then
-„Teisingas atsakymas: {the correct answer}“. „Toliau“ opens after 6 seconds
+item shows the child's answer marked „neteisingai“, then the solution (§7):
+„Teisingas atsakymas“ with the correct answer, then the steps under „Žiūrėk,
+kaip sprendžiama:“. „Toliau“ opens after 6 seconds
 (a thin bar fills meanwhile; both learners). When the item has a valid
 `again`, „Toliau“ then opens the similar task, headed „Dabar pabandyk
 panašią“, rendered as an item of the same type: two tries (one for a choice of
-two or three options; one retry, the same retry line and think-lock); right → a praise flash and on; after the
+two or three options; one retry, the same retry line and think-lock); right → the band and on; after the
 second wrong one its own `steps` (6 s, as above) or, without them, its answer
 („Toliau“ at once), then on. The similar task shows no stars, has no hint,
 adds no answer of its own and changes no count: its outcome is kept inside the
@@ -659,8 +691,8 @@ A correct second try on the item itself is 1 ⭐ and has no steps and no
 similar task.
 
 **An item without `steps`: up to 4 attempts** (old sets work unchanged). Only
-after the 4th wrong attempt does the item show
-„Teisingas atsakymas: {the correct answer}“ plus `hint` (if the item has
+after the 4th wrong attempt does the item show the child's answer marked
+„neteisingai“ and „Teisingas atsakymas“ with the correct answer, plus `hint` (if the item has
 one) as a one-line explanation, and „Toliau“ unlocks immediately — one more
 press just advances, it doesn't check anything further.
 
@@ -714,13 +746,9 @@ practice this can only fire on `choice`/`match`, since the three locked
 types can't submit before 6s.) No schema change: these are just additional
 keys inside the existing `answers[]` jsonb, and so is `again` (above).
 
-## 7.4 Treasure chest & avatar
+## 7.4 Treasure chest
 
-**Avatar.** Above „Šiandien — atlikta!“ the end screen shows the child's
-character sticker `<who>-end.png` (`planas/stickers/`, about 96 px for H and
-112 px for L, brief `LOOK-1-trainer-look`). Only when the picture does not
-load does the child's emoji stand in its place: H's 👽, L's 💍 (her own pick).
-The `⭐ n` stars badge is the currency and is unchanged for both.
+The `⭐ n` stars badge is the currency, the same for both learners.
 
 **Chest.** Both learners get one treasure chest after a completed set
 (shown after the final item, before the stats/end screen). It is not shown
@@ -736,7 +764,7 @@ rewarded set gives nothing.
   `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`),
   the title
   becomes „Atidaryta!“ and the reward is shown, then „Toliau“ leads to the
-  normal end screen, whose big „+N ⭐“ includes the chest's stars (no chest
+  end screen, whose „⭐ +N“ includes the chest's stars (no chest
   line; the header shows the updated total). If the
   RPC fails the child can retry, or „Praleisti“ (the chest stays unopened
   server-side).
@@ -760,8 +788,8 @@ rewarded set gives nothing.
 - **Reload.** After the final item the page stores
   `nmpp:chest:{learner}` = set id; if the page is reloaded before the chest is
   opened, `chest_ready(set_id)` says it is still unopened and the same chest
-  is shown again (then a short finish screen: the sticker, „Šiandien —
-  atlikta!“ and one big line with the chest's reward, „+3 ⭐“ or the doubled
+  is shown again (then a short finish screen: the sky with the child's animal,
+  „Šiandien atlikta“ and one big line with the chest's reward, „+3 ⭐“ or the doubled
   day's sentence; no „Iš viso“ line). Opening clears the marker.
 - **Stats.** `weekly_stats().stars_earned` = answer stars × the day's
   multiplier (`results.stars_multiplier`) + opened-chest stars.
@@ -802,12 +830,10 @@ set.
    asks „Ar baigti testą?“ with „Dar 3 užduotys be atsakymo“ (or „Atsakei į
    visas užduotis.“), „Grįžti“ and „Baigti“.
 6. **Result**: the normal save path (§7: retry, the unsaved row, then
-   `record_progress`), the chest and the stars as for any set. The end screen
-   shows „21 iš 30 taškų“ in place of „Teisingai: …“, then a list of the tasks:
-   „3 užduotis“, ✓ or „dar pasimokysim“, „2 iš 2“. A press opens the task: the
-   prompt, the picture, „Tavo atsakymas: …“ („nėra atsakymo“ when empty),
-   „Teisingas atsakymas: …“ and the steps under „Žiūrėk, kaip sprendžiama:“.
-   The „Dar liko“ buttons stay.
+   `record_progress`), the chest and the stars as for any set, then the end
+   screen of §7. It counts tasks: a task is right when it got all its points
+   (`NMPPResults.mark`), an empty one is „neatsakyta“. No points on it; they are
+   saved as below and shown to a parent on the plan page.
 
 **Saved.** One `results` row as for any set. `answers` in the items' order,
 one per task: `{item_id, answer, correct, seconds, attempts: 1, points,
@@ -857,7 +883,7 @@ work:
   Vilnius times). They are not published (§8.4). The sibling repo's
   `config/timetable.json` is made from them.
 
-`trainer_week_status` (§6) stays: the trainer's „Dar liko:“ (§7) reads it. It
+`trainer_week_status` (§6) stays: the trainer's end screen (§7) reads it. It
 returns, as `days`, only `{date,total,done,correct,scored,subjects}` per day
 (14 days back to tomorrow; `done` = sets with a non-interrupted result,
 `correct`/`scored` = `correct_count`/`total_autochecked` of each set's first
@@ -891,10 +917,10 @@ refused:
 | what | from | why |
 |---|---|---|
 | scripts | this site; the one pinned address of `supabase-js` 2.118.0 on `cdn.jsdelivr.net` | the app; the database library (also checked by its `integrity` hash) |
-| styles | this site, `fonts.googleapis.com` | `styles.css`; the font's stylesheet |
-| fonts | `fonts.gstatic.com` | Atkinson Hyperlegible |
+| styles | this site, `fonts.googleapis.com` | `look/tokens.css`, `look/base.css`, `look/tasks.css`, then `styles.css`; the fonts' stylesheet |
+| fonts | `fonts.gstatic.com` | Figtree, Atkinson Hyperlegible Next |
 | connections | `*.supabase.co` | the database |
-| pictures | this site | the stickers |
+| pictures | this site | the children's animals (`look/animals/`) |
 
 No inline script or style: a script that needs a style value sets it through
 `element.style`, never in a `style="…"` attribute. The read-aloud voice is the
@@ -916,12 +942,14 @@ are pinned to full commit ids.
 /
 ├── index.html
 ├── app.js
-├── styles.css
+├── look/                # the shared look, a copy made by a script, never edited here (§7)
+├── styles.css           # the trainer's own screens and L's sizes, after look/*.css
 ├── config.js            # SUPABASE_URL + anon key (gitignored template: config.example.js)
 ├── supabase/
 │   └── schema.sql       # tables + RLS policies from §4/§6
 ├── seed/
 │   └── week1.sql        # INSERT of week-1 task_sets (see §10)
+├── tests/               # unit tests; look.walk.mjs walks every screen in Chrome with made-up sets
 ├── SPEC.md              # this file
 └── README.md            # setup: create Supabase project, run schema.sql, fill config.js, enable GitHub Pages
 ```
@@ -1017,15 +1045,28 @@ before it loads
 (default `"h"` if unset).
 
 UI differences from `/` (`body.learner-l` in styles.css):
-- Base font 22px; reading text (prompts, passages, word tiles) 26px.
-- The main button (`.btn`) ≥ 76px tall (brief `LOOK-1-trainer-look`); all
-  other buttons/tiles ≥ 64px, except the small quiet ones („Užuomina“,
-  „Taisyklė“, „Rodyti tekstą“ / „Suslėpti tekstą“): ≥ 56px.
+- One set of sizes, in `styles.css`; H has the shared ones of `look/`:
+
+  | what | size |
+  |---|---|
+  | base text | 22px |
+  | the main button | at least 76px high (`--ctl`), label 22px; 32px between the answers and it |
+  | task text, a story's title and text, word tiles | 26px |
+  | options and syllable tiles | at least 64px high, text 24px; other tiles and cells at least 64px high |
+  | the text link, „Užuomina“, „Taisyklė“ | 19px, at least 56px high |
+  | the place in the set | 19px |
+  | the band, the hint's text, the wrong-try line | 22px |
+  | the wrong answer's value | 28px |
+  | the ring | 40px, its sign 21px; the legend's dots 16px |
+  | end: the count line | 24px |
+  | end: „Tavo atsakymai“ | 26px; a row's title 22px; words, legend, stars 19px |
+  | an opened row, a solution | answers and the steps' title 19px; steps, the explanation and the task's text 22px |
+
 - One item per screen (already true of `/`).
 - The elapsed-time clock in the topbar is hidden (`#timer` stays `hidden`
   in the markup) — L's page shows no timer at all; `read_aloud` times
   her reading silently, word by word (§13.4).
-- Praise flashes and end-screen stars/streak/badges/confetti: identical
+- The band and end-screen stars/badges/confetti: identical
   mechanism to H (§7.1), just scoped to her `progress` row.
 - The header holds only the stars badge, as on `/` (§7). The switch
   between `/` and `/l/uzduotys/` was removed on 2026-12-17 (brief
@@ -1779,14 +1820,7 @@ edge; nothing depends on hover; motion is off under `prefers-reduced-motion`.
   `-back` and `<who>-rew-1` … `-rew-5` (the band takes the next one each
   time). A picture that does not load is replaced by an emoji (an `error`
   listener), so the page works without the files. The trainer (`/` and
-  `/l/uzduotys/`) uses the same pictures since 2026-12-21 (brief
-  `LOOK-1-trainer-look`): the character on the end screen and the empty day,
-  the reward sticker in the praise band, `<who>-stars` with a new badge and
-  the subject's sticker on the subject buttons, with the credit „Lipdukų
-  autoriai: Surfsup.Vector, stickerfolio, MEDZ, Stickers, DinosoftLabs ir
-  Valueinvestor, www.flaticon.com“ at the end of its end screen. It finds them from the address
-  `app.js` was loaded from and picks them with `NMPPGames.sticker` (it does
-  not load `plan-core.js`).
+  `/l/uzduotys/`) shows none of them since brief `LOOK-B2-trainer-look` (§7).
 - After every screen change taps on the day are ignored for 600 ms, so a
   double tap cannot land on what appeared under the finger. A `plan_day`
   answer sent before a tick, or before a tick's answer came back, is dropped

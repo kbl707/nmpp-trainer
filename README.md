@@ -158,6 +158,17 @@ due pill, the week and old rows, stickers, points, the parents' lists, link
 filtering, the mock screens). `tests/svg.test.js` runs the picture cleaner on a
 small stand-in for the browser's `DOMParser`, `tests/links.test.js` the rule for
 a printable's link, and `tests/test_build_site.py` the published file list.
+`tests/look.test.js` holds `look/` to its manifest (a copy, never edited here),
+`tests/styles.test.js` the rules of `styles.css`, `tests/results.test.js` the
+place in a set against the count at its end.
+
+After a change to a screen, walk them all in a real Chrome (Node 22+, not part
+of the check job; it takes about three minutes). The sets are made up, the
+database is a stand-in, and the pictures go into the folder you name:
+
+```
+node tests/look.walk.mjs /tmp/pictures
+```
 
 ## The Claude feedback loop (weekly)
 
