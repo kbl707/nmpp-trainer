@@ -431,13 +431,11 @@ test("the test's lines", () => {
   assert.strictEqual(G.testSummary(twenty.slice(10, 11), 21), "1 užduotis · 1 taškas · 21 minutė");
   assert.strictEqual(G.taskLabel(3, 2), "3 užduotis · 2 taškai");
   assert.strictEqual(G.taskLabel(12, 1), "12 užduotis · 1 taškas");
+  assert.strictEqual(G.taskLabel(5), "5 užduotis"); // outside a test: no points
   assert.strictEqual(G.emptyLine(3), "Dar 3 užduotys be atsakymo");
   assert.strictEqual(G.emptyLine(1), "Dar 1 užduotis be atsakymo");
   assert.strictEqual(G.emptyLine(12), "Dar 12 užduočių be atsakymo");
   assert.strictEqual(G.emptyLine(0), "Atsakei į visas užduotis.");
-  assert.strictEqual(G.pointsLine(21, 30), "21 iš 30 taškų");
-  assert.strictEqual(G.pointsLine(0, 25), "0 iš 25 taškų");
-  assert.strictEqual(G.pointsLine(1, 21), "1 iš 21 taško");
 });
 
 test("timeLeft: whole minutes rounded up, the last five marked, over at zero", () => {
@@ -500,8 +498,6 @@ test("scoreTest: one answer per task in order, points only when right", () => {
   // the counts the save path reads
   assert.strictEqual(out.filter((a) => a.correct === true).length, 2); // correct_count
   assert.strictEqual(out.filter((a) => a.correct !== null).length, 5); // total_autochecked
-  assert.deepStrictEqual(plain(G.testPoints(out)), { got: 3, max: 7 });
-  assert.deepStrictEqual(plain(G.testPoints(null)), { got: 0, max: 0 });
 });
 
 test("testRow and countEmpty: current, answered, empty", () => {
@@ -523,47 +519,41 @@ test("answerText: the answers as plain text for the solutions", () => {
   const [num, ch, cmp, m] = tasks;
   assert.strictEqual(G.answerText(num, { value: 5 }), "5");
   assert.strictEqual(G.answerText(num, { value: "abc" }), "abc");
+  assert.strictEqual(G.answerText(num, { value: 0.5 }), "0,5");
   assert.strictEqual(G.answerText(ch, ch.answer), "c");
   assert.strictEqual(G.answerText(ch, { index: 9 }), null);
   assert.strictEqual(G.answerText(cmp, cmp.answer), "10 > 9");
   assert.strictEqual(G.answerText(m, m.answer), "x — 1, y — 2");
+  assert.strictEqual(G.answerText(m, { pairs: [[1, 1], [0, 0]] }), "x — 1, y — 2"); // in the order of the left side
   assert.strictEqual(G.answerText(m, { pairs: [[0, 9]] }), null);
   assert.strictEqual(G.answerText(num, null), null);
+  const of = (type, data, answer) => G.answerText({ type, data }, answer);
+  assert.strictEqual(of("quick_math", {}, { value: 42 }), "42");
+  assert.strictEqual(of("open_schema", {}, { value: 1.5 }), "1,5");
+  assert.strictEqual(of("open_schema", {}, {}), null); // the field was left empty
+  assert.strictEqual(of("word_gap", { options: ["a", "b"] }, { index: 1 }), "b");
+  assert.strictEqual(of("syllable_build", { syllables: ["ma", "ma"] }, { word: "mama", attempts: 2, errors: 0 }), "mama");
+  const rows = { rows: [[1, 2], [3, 4.5]] };
+  assert.strictEqual(of("line_find", rows, { picked_row: 2, picked_col: 2, ms: 9 }), "4,5");
+  assert.strictEqual(of("line_find", rows, { value: 3 }), "3");
+  assert.strictEqual(of("line_find", rows, { picked_row: 9, picked_col: 1 }), null);
+  // not said in one line, or no answer at all
+  assert.strictEqual(of("letter_hunt", {}, { found: 3, missed: 1, false_taps: 0, ms: 9 }), null);
+  assert.strictEqual(of("letter_flash", {}, { trials: [], accuracy: 0.5 }), null);
+  assert.strictEqual(of("eye_track", {}, { hits: 3, misses: 1, false_taps: 0, rt_ms: [] }), null);
+  assert.strictEqual(of("trace", {}, { laps_done: 3 }), null);
+  assert.strictEqual(of("read_aloud", {}, { seconds: 30 }), null);
+  for (const type of ["passage", "printable"]) assert.strictEqual(of(type, {}, null), null);
 });
 
-test("sticker: the child's character, the emoji when the picture is missing", () => {
-  assert.deepStrictEqual(plain(G.sticker("character", "h", "end")), { file: "h-end.png", emoji: "👽" });
-  assert.deepStrictEqual(plain(G.sticker("character", "l", "end")), { file: "l-end.png", emoji: "💍" });
-  assert.deepStrictEqual(plain(G.sticker("character", "l", "hello")), { file: "l-hello.png", emoji: "💍" });
-  assert.deepStrictEqual(plain(G.sticker("character", "h", "stars")), { file: "h-stars.png", emoji: "⭐" });
-  // an unknown pose is hello; an unknown child is h
-  assert.deepStrictEqual(plain(G.sticker("character", "h", "dance")), { file: "h-hello.png", emoji: "👽" });
-  assert.deepStrictEqual(plain(G.sticker("character", undefined, "end")), { file: "h-end.png", emoji: "👽" });
-});
-
-test("sticker: the reward stickers go round 1…5", () => {
-  const files = [0, 1, 2, 3, 4, 5, 6].map((n) => G.sticker("reward", "l", n).file);
-  assert.deepStrictEqual(files, ["l-rew-1.png", "l-rew-2.png", "l-rew-3.png", "l-rew-4.png", "l-rew-5.png", "l-rew-1.png", "l-rew-2.png"]);
-  assert.strictEqual(G.sticker("reward", "h", -1).file, "h-rew-5.png");
-  assert.strictEqual(G.sticker("reward", "h", "x").file, "h-rew-1.png");
-});
-
-test("sticker: a subject's picture; etika shows tikyba's, unknown ones kita's", () => {
-  assert.deepStrictEqual(plain(G.sticker("subject", "h", "matematika")), { file: "s-matematika.png", emoji: "🔢" });
-  assert.strictEqual(G.sticker("subject", "l", "lietuviu").file, "s-lietuviu.png");
-  assert.strictEqual(G.sticker("subject", "h", "etika").file, "s-tikyba.png");
-  assert.deepStrictEqual(plain(G.sticker("subject", "h", "pratimai")), { file: "s-kita.png", emoji: "📘" });
-});
-
-test("sticker: no stand-in is one the trainer does not show", () => {
-  const all = [];
-  ["h", "l"].forEach((w) => {
-    ["hello", "end", "stars", "back"].forEach((p) => all.push(G.sticker("character", w, p).emoji));
-    for (let n = 0; n < 5; n++) all.push(G.sticker("reward", w, n).emoji);
-  });
-  ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene", "daile", "muzika", "technologijos",
-    "fizinis", "informatika", "tikyba", "etika", "klase", "kita", "pratimai"].forEach((s) => all.push(G.sticker("subject", "h", s).emoji));
-  ["🎁", "🔥", "🎵", "🎉", "✅"].forEach((e) => assert.ok(!all.includes(e), e));
+test("endWords: one set left, two left, none left", () => {
+  const W = (subject, left) => plain(G.endWords(subject, left));
+  assert.deepStrictEqual(W("matematika", ["lietuviu"]), { title: "Matematika atlikta", buttons: ["Pradėti lietuvių kalbą"] });
+  assert.deepStrictEqual(W("lietuviu", ["matematika", "gamta"]), { title: "Lietuvių kalba atlikta", buttons: ["Pradėti matematiką", "Pradėti: Gamtos mokslai"] });
+  for (const s of ["matematika", "lietuviu", "naujas"]) assert.deepStrictEqual(W(s, []), { title: "Šiandien atlikta", buttons: ["Baigti"] });
+  assert.deepStrictEqual(W("anglu", ["anglu"]).buttons, ["Pradėti anglų kalbą"]);
+  // a subject the list does not know shows its code, also one with an object's own name
+  assert.deepStrictEqual(W("toString", ["constructor"]), { title: "toString atlikta", buttons: ["Pradėti: constructor"] });
 });
 
 // ---- the signed-in device (SPEC.md §6) ----------------------------------------

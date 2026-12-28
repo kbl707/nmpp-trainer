@@ -13,7 +13,6 @@
 //   NMPPGames.pickChangeTimes(n, dur)    -> n sorted onset times (s), >= 3 s apart
 //   NMPPGames.scoreEyeTrack(on, taps)    -> { hits, misses, false_taps, rt_ms }
 //   NMPPGames.huntOutcome(...) / flashOutcome(...) / traceStats(...)
-//   NMPPGames.sticker(kind, who, arg)    -> { file, emoji } of a planas/stickers/ picture
 (function (global) {
   "use strict";
 
@@ -322,6 +321,30 @@
     return fresh.length > 0 ? fresh : others;
   }
 
+  // ---- subjects, and the end of a set (SPEC.md §7) ------------------------
+  var SUBJECTS = {
+    matematika: "Matematika",
+    lietuviu: "Lietuvių kalba",
+    pratimai: "Pratimai",
+    anglu: "Anglų kalba",
+    visuomene: "Visuomeninis ugdymas",
+    gamta: "Gamtos mokslai",
+  };
+  var START = { matematika: "matematiką", lietuviu: "lietuvių kalbą", anglu: "anglų kalbą" };
+  var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+
+  function subjectName(subject) { return has(SUBJECTS, subject) ? SUBJECTS[subject] : String(subject); }
+
+  // The end screen's title and its buttons, the main one first. `left`: the
+  // subjects of the sets still to do today, in their order.
+  function endWords(subject, left) {
+    if (!left.length) return { title: "Šiandien atlikta", buttons: ["Baigti"] };
+    return {
+      title: subjectName(subject) + " atlikta",
+      buttons: left.map(function (s) { return has(START, s) ? "Pradėti " + START[s] : "Pradėti: " + subjectName(s); }),
+    };
+  }
+
   // ---- learning from a mistake (SPEC.md §7.3) ------------------------------
   // The five anti-guessing types. An item of one of them may carry `steps`
   // (the solution, 1 to 5 short texts) and `again` (a similar task of the same
@@ -619,20 +642,15 @@
       minutes + " " + ltForm(minutes, "minutė", "minutės", "minučių");
   }
 
-  // „3 užduotis · 2 taškai“ (task number three, worth two points)
+  // „3 užduotis“ (task number three), in a test „3 užduotis · 2 taškai“
   function taskLabel(n, points) {
-    return n + " užduotis · " + nTaskai(points);
+    return n + " užduotis" + (points === undefined ? "" : " · " + nTaskai(points));
   }
 
   // Before the end: how many tasks have no answer.
   function emptyLine(nEmpty) {
     if (nEmpty <= 0) return "Atsakei į visas užduotis.";
     return "Dar " + nUzduotys(nEmpty) + " be atsakymo";
-  }
-
-  // „21 iš 30 taškų“ (genitive after „iš“: 1, 21 -> taško)
-  function pointsLine(got, max) {
-    return got + " iš " + max + " " + ltForm(max, "taško", "taškų", "taškų");
   }
 
   // Time left in whole minutes, rounded up: „Liko 43 min“; the last five
@@ -708,35 +726,39 @@
     return testRow(tasks, responses, -1).filter(function (r) { return !r.answered; }).length;
   }
 
-  // Sum of the saved answers' points.
-  function testPoints(answers) {
-    var got = 0;
-    var max = 0;
-    (Array.isArray(answers) ? answers : []).forEach(function (a) {
-      if (!isPlainObject(a)) return;
-      got += Number(a.points) || 0;
-      max += Number(a.max_points) || 0;
-    });
-    return { got: got, max: max };
-  }
+  // „0,5“ for a number; a text stays as it is.
+  function numText(v) { return typeof v === "number" ? String(v).replace(".", ",") : String(v); }
 
-  // An answer as plain text for the solutions („Tavo atsakymas“), or null.
+  // An answer as plain text (a wrong one in a set, the solutions), or null: none,
+  // or a type whose answer is not said in one line (letter_hunt, letter_flash,
+  // eye_track, trace) or that has none (passage, printable, read_aloud).
   function answerText(item, answer) {
     if (!isPlainObject(item) || !isPlainObject(answer)) return null;
     var d = isPlainObject(item.data) ? item.data : {};
     switch (item.type) {
       case "quick_math":
       case "number_input":
-        return isTextOrNumber(answer.value) ? String(answer.value) : null;
+      case "open_schema":
+        return isTextOrNumber(answer.value) ? numText(answer.value) : null;
+      case "syllable_build":
+        return isTextOrNumber(answer.word) ? String(answer.word) : null;
+      case "line_find": {
+        // the picked cell, 1-based; the right one may be given by its value
+        var row = Array.isArray(d.rows) ? d.rows[answer.picked_row - 1] : null;
+        var cell = Array.isArray(row) ? row[answer.picked_col - 1] : answer.value;
+        return isTextOrNumber(cell) ? numText(cell) : null;
+      }
       case "choice":
+      case "word_gap":
         return Array.isArray(d.options) && isInt(answer.index) && d.options[answer.index] !== undefined
           ? String(d.options[answer.index]) : null;
       case "compare":
-        return typeof answer.sign === "string" ? d.left + " " + answer.sign + " " + d.right : null;
+        return typeof answer.sign === "string" ? numText(d.left) + " " + answer.sign + " " + numText(d.right) : null;
       case "match": {
         if (!Array.isArray(answer.pairs) || !Array.isArray(d.left) || !Array.isArray(d.right)) return null;
         var parts = answer.pairs
           .filter(function (p) { return Array.isArray(p) && d.left[p[0]] !== undefined && d.right[p[1]] !== undefined; })
+          .sort(function (a, b) { return a[0] - b[0]; })
           .map(function (p) { return d.left[p[0]] + " — " + d.right[p[1]]; });
         return parts.length ? parts.join(", ") : null;
       }
@@ -745,44 +767,7 @@
     }
   }
 
-  // ---- stickers (brief LOOK-1) ---------------------------------------------
-  // The plan page's pictures in planas/stickers/, and the emoji that stands in
-  // for one that does not load. The same files as PlanCore's helpers; the
-  // trainer does not load plan-core.js. No 🎉 or 🎵 among the stand-ins: the
-  // trainer shows neither.
-  var STICKER_SUBJECTS = ["matematika", "lietuviu", "anglu", "gamta", "pasaulis", "visuomene",
-    "daile", "muzika", "technologijos", "fizinis", "informatika", "tikyba", "klase", "kita"];
-  var SUBJECT_EMOJI = {
-    matematika: "🔢", lietuviu: "📖", anglu: "🔤", gamta: "🌱", pasaulis: "🌍",
-    visuomene: "🏛️", daile: "🎨", muzika: "🎶", technologijos: "🔧", fizinis: "⚽",
-    informatika: "💻", tikyba: "🕊️", etika: "🤝", klase: "👥", kita: "📌",
-  };
-  var CHARACTER = { h: "👽", l: "💍" }; // the children's own marks
-  var CHARACTER_POSES = ["hello", "end", "stars", "back"];
-  var REWARD_EMOJI = ["🌟", "✨", "👏", "🚀", "🏅"];
-
-  // sticker("character", who, pose) -> "h-end.png" …, the child's mark (⭐ for "stars")
-  // sticker("reward", who, n)       -> the n-th (0, 1, 2, …) of <who>-rew-1 … -5, round
-  // sticker("subject", who, code)   -> "s-<code>.png" (etika: tikyba's; unknown: kita's)
-  // Each returns { file, emoji }.
-  function sticker(kind, who, arg) {
-    var w = who === "l" ? "l" : "h";
-    if (kind === "subject") {
-      var s = arg === "etika" ? "tikyba" : arg;
-      var known = STICKER_SUBJECTS.indexOf(s) >= 0;
-      return { file: "s-" + (known ? s : "kita") + ".png", emoji: SUBJECT_EMOJI[arg] || "📘" };
-    }
-    if (kind === "reward") {
-      var n = REWARD_EMOJI.length;
-      var k = ((Math.floor(+arg || 0) % n) + n) % n;
-      return { file: w + "-rew-" + (k + 1) + ".png", emoji: REWARD_EMOJI[k] };
-    }
-    var p = CHARACTER_POSES.indexOf(arg) >= 0 ? arg : "hello";
-    return { file: w + "-" + p + ".png", emoji: p === "stars" ? "⭐" : CHARACTER[w] };
-  }
-
   global.NMPPGames = {
-    sticker: sticker,
     isScoredType: isScoredType,
     validSteps: validSteps,
     itemSteps: itemSteps,
@@ -805,14 +790,12 @@
     testSummary: testSummary,
     taskLabel: taskLabel,
     emptyLine: emptyLine,
-    pointsLine: pointsLine,
     timeLeft: timeLeft,
     addElapsed: addElapsed,
     isAnswered: isAnswered,
     scoreTest: scoreTest,
     testRow: testRow,
     countEmpty: countEmpty,
-    testPoints: testPoints,
     answerText: answerText,
     flushAbandoned: flushAbandoned,
     flushPending: flushPending,
@@ -821,6 +804,8 @@
     ownAnswers: ownAnswers,
     signInQuery: signInQuery,
     remainingSets: remainingSets,
+    subjectName: subjectName,
+    endWords: endWords,
     W: W, H: H,
     buildPath: buildPath, positionAt: positionAt, project: project,
     pickChangeTimes: pickChangeTimes, scoreEyeTrack: scoreEyeTrack,

@@ -15,16 +15,10 @@
   // deploy workflow — scripts/stamp-version.py. The footer shows what is really
   // RUNNING: if a stale app.js is served next to a fresh page, the two differ.
   const APP_VERSION = "__APP_VERSION__";
-  // The plan page's stickers (planas/stickers/, brief LOOK-1), found from the
-  // address this file was loaded from, so the path works from / and from
-  // /l/uzduotys/ alike.
-  const STICKER_BASE = (() => {
-    try {
-      return new URL("planas/stickers/", (document.currentScript && document.currentScript.src) || location.href).href;
-    } catch (e) {
-      return "planas/stickers/";
-    }
-  })();
+  // The site's root, found from the address this file was loaded from, so an
+  // address made from it works from / and from /l/uzduotys/ alike.
+  const SITE_BASE = new URL(".", (document.currentScript && document.currentScript.src) || location.href).href;
+  const R = window.NMPPResults; // the marks, the solution's panel, a set's result
 
   const screenEl = document.getElementById("screen");
   const topbarEl = document.getElementById("topbar");
@@ -50,17 +44,7 @@
   const UNSAVED_PREFIX = `nmpp:unsaved:${LEARNER}:`;
   // Sets this device saved, so a two-subject day can offer the other one.
   const DONE_PREFIX = `nmpp:done:${LEARNER}:`;
-  const SUBJECT_LABELS = {
-    matematika: "Matematika",
-    lietuviu: "Lietuvių kalba",
-    pratimai: "Pratimai",
-    anglu: "Anglų kalba",
-    visuomene: "Visuomeninis ugdymas",
-    gamta: "Gamtos mokslai",
-  };
-  const PRAISE_WORDS = ["Puiku!", "Taip!", "Šaunu!", "Tiksliai!"];
-  // A new badge is shown by its name with the child's stars sticker; the
-  // badges' own emoji are no longer shown (brief LOOK-1).
+  // A new badge is shown by its name.
   const BADGES = {
     pirma_savaite: { label: "Pirma savaitė" },
     daugybos_meistras: { label: "Daugybos meistras" },
@@ -191,59 +175,18 @@
     prompt.appendChild(speakButton(text, label));
   }
 
-  // ---- stickers (brief LOOK-1) ----------------------------------------------
-  // An <img alt=""> built in code; a picture that does not load is replaced by
-  // its emoji (an `error` listener, as the plan page's sticker()), and a file
-  // that failed once is not asked for again on this visit.
+  // ---- the child's animal (look/animals.js) --------------------------------
+  // The children chose them: a file name of look/animals/ for each.
 
-  const missingStickers = {};
+  const ANIMAL = { h: "penguin", l: "flamingo" };
 
-  function stickerEmoji(st, cls) {
-    const span = document.createElement("span");
-    span.className = `stk stk-emoji ${cls}`;
-    span.setAttribute("aria-hidden", "true");
-    span.textContent = st.emoji;
-    return span;
+  function sky() {
+    const A = window.NMPPAnimals;
+    const [word] = A.ANIMALS.find(([, file]) => file === `${ANIMAL[LEARNER]}.svg`) || [""];
+    return A.sky(word, "");
   }
 
-  function stickerEl(st, cls) {
-    if (!st.file || missingStickers[st.file]) return stickerEmoji(st, cls);
-    const img = document.createElement("img");
-    img.className = `stk ${cls}`;
-    img.alt = "";
-    img.addEventListener("error", () => {
-      missingStickers[st.file] = true;
-      if (img.parentNode) img.parentNode.replaceChild(stickerEmoji(st, cls), img);
-    });
-    img.src = STICKER_BASE + st.file;
-    return img;
-  }
-
-  // (A stale cached games.js without NMPPGames.sticker shows the child's mark.)
-  const sticker = (kind, arg) =>
-    window.NMPPGames.sticker
-      ? window.NMPPGames.sticker(kind, LEARNER, arg)
-      : { file: "", emoji: kind === "character" && arg !== "stars" ? (LEARNER === "l" ? "💍" : "👽") : "⭐" };
-
-  // The praise band shows for under a second: fetch its five pictures early.
-  function preloadRewardStickers() {
-    for (let n = 0; n < 5; n++) {
-      const st = sticker("reward", n);
-      if (!st.file || missingStickers[st.file]) continue;
-      const img = new Image();
-      img.addEventListener("error", () => (missingStickers[st.file] = true));
-      img.src = STICKER_BASE + st.file;
-    }
-  }
-
-  // A subject's button (the picker, „Dar liko:“): its sticker left of the label.
-  function subjectButton(subject, text) {
-    const btn = el(`<button type="button" class="btn btn-subject"><span>${escapeHtml(text)}</span></button>`);
-    btn.insertBefore(stickerEl(sticker("subject", subject), "subj"), btn.firstChild);
-    return btn;
-  }
-
-  // ---- rewards (SPEC.md §7.1) --------------------------------------------
+  // ---- rewards (SPEC.md §7.1; the marks: look/results.js) ------------------
 
   function syncHeader() {
     headerEl.hidden = headerInTest || starsBadgeEl.hidden;
@@ -262,14 +205,8 @@
     syncHeader();
   }
 
-  // The praise band takes the next reward sticker each time (round 1…5).
-  let praiseCount = 0;
-
-  function showPraiseToast(stars) {
-    const word = PRAISE_WORDS[Math.floor(Math.random() * PRAISE_WORDS.length)];
-    praiseToastEl.textContent = "";
-    praiseToastEl.appendChild(stickerEl(sticker("reward", praiseCount++), "rew"));
-    praiseToastEl.appendChild(el(`<span>${escapeHtml(word)}</span>`));
+  function showPraiseToast() {
+    praiseToastEl.replaceChildren(R.right());
     praiseToastEl.hidden = false;
     praiseToastEl.classList.remove("show");
     // restart the CSS animation even if a toast is already mid-fade
@@ -442,15 +379,15 @@
     }[why];
     screenEl.innerHTML = `
       <div class="card">
-        <p class="prompt">${text[0]}</p>
-        <p class="instruction">${text[1]}</p>
+        <p class="screen-title">${text[0]}</p>
+        <p class="screen-note">${text[1]}</p>
         <button type="button" class="btn" data-primary data-action="sign-in">Įvesti kodą</button>
       </div>
     `;
     screenEl.querySelector('[data-action="sign-in"]').addEventListener("click", () => {
       // signed in meanwhile (another tab, or „Atgal“ from the plan page)
       if (deviceToken()) location.reload();
-      else location.assign(new URL("../" + window.NMPPGames.signInQuery(LEARNER, location.search), new URL(STICKER_BASE, location.href)).href);
+      else location.assign(SITE_BASE + "planas/" + window.NMPPGames.signInQuery(LEARNER, location.search));
     });
   }
 
@@ -603,10 +540,9 @@
       return;
     }
     topbarEl.hidden = false;
-    const total = session.taskSet.items.length;
-    const current = Math.min(session.index + 1, total);
-    progressLabelEl.textContent = `${current} / ${total}`;
-    progressFillEl.style.width = `${(session.index / total) * 100}%`;
+    const items = session.taskSet.items;
+    progressLabelEl.textContent = R.place(items, session.index);
+    progressFillEl.style.width = `${(session.index / items.length) * 100}%`;
   }
 
   function startTimer() {
@@ -614,7 +550,7 @@
     timerHandle = setInterval(() => {
       if (!session) return;
       const elapsed = Date.now() - session.sessionStartMs;
-      timerEl.textContent = fmtTime(elapsed / 1000);
+      timerEl.textContent = `Laikas ${fmtTime(elapsed / 1000)}`;
     }, 1000);
   }
 
@@ -672,30 +608,42 @@
     if (extra) Object.assign(entry, extra);
     session.answers.push(entry);
     persistSession();
-    if (stars > 0) showPraiseToast(stars);
+    if (stars > 0) showPraiseToast();
+  }
+
+  // What stands between the answer and the button: the wrong line while a try is
+  // left, or a request to type. Empty (null) takes no room. While the wrong line is
+  // there the child's answer is red (.is-wrong): the two come and go together.
+  const TRY_LINE = `<div class="try-line"></div>`;
+
+  function tryLine(container, node, isWrong = false) {
+    container.classList.toggle("is-wrong", isWrong);
+    container.querySelector(".try-line").replaceChildren(...(node ? [node] : []));
   }
 
   // One "Toliau" press per attempt. Correct → record and advance at once.
-  // Wrong on the first press → stay, nudge, keep the answer editable; the
-  // second press is final (recorded correct or not) and advances.
-  function submitAttempt(item, retryMsg, evaluate) {
-    if (!session || session.submitting) return false;
+  // Wrong on the first press → stay, say so, keep the answer editable; the
+  // second press is final, and a wrong one shows the solution. Returns the same
+  // three words as submitScoredAttempt.
+  function submitAttempt(item, container, evaluate) {
+    if (!session || session.submitting || session.solutionShown) return "retry";
     session.attempt += 1;
     const { answer, correct } = evaluate();
     if (correct || session.attempt >= 2) {
       finalizeItem(item, answer, correct);
+      if (!correct) return "exhausted";
       nextItem();
-      return true;
+      return "correct";
     }
-    retryMsg.textContent = "Pabandyk dar kartą";
-    retryMsg.hidden = false;
-    return false;
+    tryLine(container, R.again("Pabandyk dar kartą."), true);
+    return "retry";
   }
 
   // ---- anti-guessing retry flow (SPEC.md §7.3) -----------------------------
   // quick_math, number_input, choice, compare, match only (tries: attemptsFor);
-  // correct → advance immediately. Wrong with attempts left → caller clears
-  // its own UI and (for the three locked types) re-applies the think-lock.
+  // correct → advance immediately. Wrong with attempts left → the wrong answer
+  // stays, the button waits until it is changed, and the caller (of the types
+  // with a lock) re-applies the think-lock.
   // Wrong on the last → recorded incorrect and reported "exhausted" so the
   // caller can reveal the answer + hint instead of advancing.
 
@@ -716,7 +664,7 @@
   const RUSHED_THRESHOLD_MS = 4000;
   // The wording follows the subject and whether the task has its text on the
   // screen (NMPPGames.retryLine); a similar task shares its first item's text.
-  function scoredRetryMsg(item) {
+  function scoredRetryLine(item) {
     const ref = (session.stage === "again" ? session.againParent : item).passage_ref;
     return window.NMPPGames.retryLine(LEARNER, session.taskSet.subject, !!(ref && findPassage(ref)));
   }
@@ -738,7 +686,7 @@
     persistSession();
   }
 
-  function submitScoredAttempt(item, retryMsg, evaluate) {
+  function submitScoredAttempt(item, container, evaluate, line = scoredRetryLine(item)) {
     if (!session || session.submitting || session.solutionShown) return "retry";
     const now = Date.now();
     session.attempt += 1;
@@ -746,7 +694,7 @@
     if (session.stage === "again") {
       if (correct) {
         recordAgain(answer, true);
-        showPraiseToast(0);
+        showPraiseToast();
         nextItem();
         return "correct";
       }
@@ -754,8 +702,7 @@
         recordAgain(answer, false);
         return "exhausted";
       }
-      retryMsg.textContent = scoredRetryMsg(item);
-      retryMsg.hidden = false;
+      tryLine(container, R.again(line), true);
       return "retry";
     }
     if (session.attempt === 1) {
@@ -776,9 +723,8 @@
       finalizeItem(item, answer, false, extra);
       return "exhausted";
     }
-    retryMsg.textContent = scoredRetryMsg(item);
-    retryMsg.hidden = false;
-    revealHintAfterWrong(retryMsg.parentElement);
+    tryLine(container, R.again(line), true);
+    revealHintAfterWrong(container);
     return "retry";
   }
 
@@ -807,15 +753,6 @@
     setTimeout(onUnlock, durationMs);
   }
 
-  function revealBlock(answerHtml, hint) {
-    return `
-      <div class="reveal">
-        <p class="reveal-answer">Teisingas atsakymas: <b>${answerHtml}</b></p>
-        ${hint ? `<p class="reveal-hint">${escapeHtml(hint)}</p>` : ""}
-      </div>
-    `;
-  }
-
   // The reveal block already shows `hint` as the explanation — hide the
   // now-redundant on-demand "Užuomina" toggle (and its text, if already open).
   function hideHintOnReveal(container) {
@@ -825,28 +762,25 @@
     if (text) text.hidden = true;
   }
 
-  // The item is over after its last wrong try (§7.3). With steps: „Žiūrėk,
-  // kaip sprendžiama:“, the steps one under the other, the answer, and
-  // „Toliau“ opens after 6 s (both learners). Without steps: today's reveal,
-  // the answer plus `hint`, „Toliau“ at once. The similar task shows its own
-  // steps or, without them, its answer; it has no hint.
-  function showSolution(container, item, answerHtml, nextBtn) {
-    const isAgain = session.stage === "again";
-    const steps = isAgain ? item.steps : window.NMPPGames.itemSteps(item);
+  // The item is over after its last wrong try (§7.3): the child's answer marked
+  // wrong stands where the answer's `controls` were, then the solution's panel, then
+  // the button. An answer that is not said in one line keeps its controls, locked.
+  // With steps „Toliau“ opens after 6 s, without them at once. (The similar task
+  // has no hint, so without steps its panel is the right answer.)
+  function showSolution(container, item, answer, nextBtn, ...controls) {
+    const given = window.NMPPGames.answerText(item, answer);
     session.solutionShown = true;
-    if (!steps) {
-      container.insertAdjacentHTML("beforeend", revealBlock(answerHtml, isAgain ? null : item.hint));
+    hideHintOnReveal(container);
+    tryLine(container, null);
+    controls.forEach((c) => {
+      if (given !== null) c.remove();
+      else [c, ...c.querySelectorAll("button, input")].forEach((b) => (b.disabled = true));
+    });
+    nextBtn.before(R.wrong(given), R.solution(item, "Žiūrėk, kaip sprendžiama:") || "");
+    if (!window.NMPPGames.validSteps(item.steps)) {
       nextBtn.disabled = false;
       return;
     }
-    nextBtn.insertAdjacentHTML(
-      "beforebegin",
-      `<div class="reveal reveal-steps">
-        <p class="steps-title">Žiūrėk, kaip sprendžiama:</p>
-        <ol class="steps">${steps.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ol>
-        <p class="reveal-answer">Teisingas atsakymas: <b>${answerHtml}</b></p>
-      </div>`
-    );
     const bar = el(`<div class="think-lock" aria-hidden="true"><div class="think-lock-fill"></div></div>`);
     nextBtn.insertAdjacentElement("afterend", bar);
     nextBtn.disabled = true;
@@ -1062,13 +996,18 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // End of a game item: show the (calm) result line, then a "Toliau" that
-  // records the answer and moves on — recorded only when the child presses it,
-  // exactly like the other item types.
+  // End of a game item: show the (calm) result line, with the mark and the word
+  // when it is wrong, then a "Toliau" that records the answer and moves on —
+  // recorded only when the child presses it, exactly like the other item types.
   function gameFinish(container, item, resultEl, text, answer, correct) {
     resultEl.textContent = text;
     resultEl.hidden = false;
     const btn = el(`<button type="button" class="btn" data-primary>Toliau</button>`);
+    if (!correct) {
+      resultEl.classList.add("wrong");
+      hideHintOnReveal(container);
+      container.append(R.wrong(null), R.solution(item, "Žiūrėk, kaip sprendžiama:") || "");
+    }
     container.appendChild(btn);
     btn.addEventListener(
       "click",
@@ -1095,20 +1034,20 @@
       container.innerHTML = `
         <p class="prompt">${escapeHtml(item.prompt)}</p>
         <div class="choice-list"></div>
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary disabled>Toliau</button>
-        <p class="retry-msg" hidden></p>
         ${renderHintBlock(item, true)}
       `;
       attachSpeakToPrompt(container, item.prompt, "Ištarti klausimą");
       const list = container.querySelector(".choice-list");
       const nextBtn = container.querySelector("[data-primary]");
-      const retryMsg = container.querySelector(".retry-msg");
       let selected = null;
       let revealed = false;
       (item.data.options || []).forEach((opt, idx) => {
         const btn = el(`<button type="button" class="option-btn" aria-pressed="false">${escapeHtml(opt)}</button>`);
         btn.addEventListener("click", () => {
-          if (revealed) return;
+          if (revealed || selected === idx) return;
+          tryLine(container, null);
           selected = idx;
           Array.from(list.children).forEach((b, i) => {
             b.classList.toggle("selected", i === idx);
@@ -1126,25 +1065,15 @@
           return;
         }
         if (selected === null) return;
-        const result = submitScoredAttempt(item, retryMsg, () => {
+        const result = submitScoredAttempt(item, container, () => {
           const answer = { index: selected };
           return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
         });
         if (result === "exhausted") {
           revealed = true;
-          hideHintOnReveal(container);
-          retryMsg.hidden = true;
-          Array.from(list.children).forEach((b) => (b.disabled = true));
-          const correctText =
-            item.data.options && item.answer ? item.data.options[item.answer.index] : "";
-          showSolution(container, item, escapeHtml(correctText), nextBtn);
+          showSolution(container, item, { index: selected }, nextBtn, list);
         } else if (result === "retry") {
-          selected = null;
           nextBtn.disabled = true;
-          Array.from(list.children).forEach((b) => {
-            b.classList.remove("selected");
-            b.setAttribute("aria-pressed", "false");
-          });
         }
       });
     },
@@ -1153,18 +1082,18 @@
       container.innerHTML = `
         <p class="prompt">${escapeHtml(item.data.left)} &nbsp;&nbsp;?&nbsp;&nbsp; ${escapeHtml(item.data.right)}</p>
         <div class="compare-row"></div>
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary disabled>Toliau</button>
         <div class="think-lock" aria-hidden="true"><div class="think-lock-fill"></div></div>
-        <p class="retry-msg" hidden></p>
         ${renderHintBlock(item, true)}
       `;
       const row = container.querySelector(".compare-row");
       const nextBtn = container.querySelector("[data-primary]");
-      const retryMsg = container.querySelector(".retry-msg");
       const lockBar = container.querySelector(".think-lock");
       const lockFill = container.querySelector(".think-lock-fill");
       let selected = null;
       let locked = true;
+      let stale = false; // the wrong answer is still there
       let revealed = false;
 
       function reapplyLock(ms = THINK_LOCK_MS) {
@@ -1172,7 +1101,7 @@
         nextBtn.disabled = true;
         startThinkLock(lockFill, () => {
           locked = false;
-          nextBtn.disabled = selected === null;
+          nextBtn.disabled = selected === null || stale;
         }, ms);
       }
 
@@ -1183,7 +1112,9 @@
           }">${sign}</button>`
         );
         btn.addEventListener("click", () => {
-          if (revealed) return;
+          if (revealed || selected === sign) return;
+          tryLine(container, null);
+          stale = false;
           selected = sign;
           Array.from(row.children).forEach((b) => {
             const on = b === btn;
@@ -1202,29 +1133,17 @@
           afterSolution(item);
           return;
         }
-        if (locked || selected === null) return;
-        const result = submitScoredAttempt(item, retryMsg, () => {
+        if (locked || stale || selected === null) return;
+        const result = submitScoredAttempt(item, container, () => {
           const answer = { sign: selected };
           return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
         });
         if (result === "exhausted") {
           revealed = true;
-          hideHintOnReveal(container);
           lockBar.hidden = true;
-          retryMsg.hidden = true;
-          Array.from(row.children).forEach((b) => (b.disabled = true));
-          showSolution(
-            container,
-            item,
-            escapeHtml(`${item.data.left} ${item.answer.sign} ${item.data.right}`),
-            nextBtn
-          );
+          showSolution(container, item, { sign: selected }, nextBtn, row);
         } else if (result === "retry") {
-          selected = null;
-          Array.from(row.children).forEach((b) => {
-            b.classList.remove("selected");
-            b.setAttribute("aria-pressed", "false");
-          });
+          stale = true;
           reapplyLock();
         }
       });
@@ -1243,8 +1162,8 @@
           <p class="paired-title">Sujungta</p>
           <div class="paired-list"></div>
         </div>
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary disabled>Toliau</button>
-        <p class="retry-msg" hidden></p>
         ${renderHintBlock(item, true)}
       `;
       const leftCol = container.querySelector('[data-side="left"]');
@@ -1252,11 +1171,11 @@
       const pairedSection = container.querySelector(".paired-section");
       const pairedList = container.querySelector(".paired-list");
       const checkBtn = container.querySelector("[data-primary]");
-      const retryMsg = container.querySelector(".retry-msg");
       wireHint(container, item);
 
       let pairs = []; // [[leftIdx, rightIdx], ...] in the order they were made
       let pendingLeft = null;
+      let stale = false; // the wrong pairs are still all there
       let revealed = false;
 
       function render() {
@@ -1295,7 +1214,7 @@
           pairedList.appendChild(row);
         });
 
-        checkBtn.disabled = pairs.length !== left.length;
+        checkBtn.disabled = stale || pairs.length !== left.length;
       }
 
       function onLeftClick(idx) {
@@ -1312,6 +1231,8 @@
 
       function onUndo(lIdx, rIdx) {
         pairs = pairs.filter((p) => !(p[0] === lIdx && p[1] === rIdx));
+        stale = false;
+        tryLine(container, null);
         render();
       }
 
@@ -1321,25 +1242,15 @@
           return;
         }
         if (pairs.length !== left.length) return;
-        const result = submitScoredAttempt(item, retryMsg, () => {
+        const result = submitScoredAttempt(item, container, () => {
           const answer = { pairs };
           return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
         });
         if (result === "exhausted") {
           revealed = true;
-          hideHintOnReveal(container);
-          retryMsg.hidden = true;
-          leftCol.querySelectorAll("button").forEach((b) => (b.disabled = true));
-          rightCol.querySelectorAll("button").forEach((b) => (b.disabled = true));
-          pairedList.querySelectorAll("button").forEach((b) => (b.disabled = true));
-          const wanted = (item.answer && item.answer.pairs) || [];
-          const correctText = wanted
-            .map(([l, r]) => `${escapeHtml(left[l])} — ${escapeHtml(right[r])}`)
-            .join(", ");
-          showSolution(container, item, correctText, checkBtn);
+          showSolution(container, item, { pairs }, checkBtn, container.querySelector(".match-cols"), pairedSection);
         } else if (result === "retry") {
-          pairs = [];
-          pendingLeft = null;
+          stale = true;
           render();
         }
       });
@@ -1351,29 +1262,37 @@
       container.innerHTML = `
         ${schemaTextHtml(item)}
         ${hasNumericAnswer ? `<input type="number" inputmode="numeric" placeholder="Atsakymas" aria-label="Atsakymas" />` : ""}
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary data-action="done">Padariau ✔</button>
         ${renderHintBlock(item)}
       `;
       wireHint(container, item);
       const input = container.querySelector("input");
       const doneBtn = container.querySelector('[data-action="done"]');
-      doneBtn.addEventListener(
-        "click",
-        () => {
-          if (session.submitting) return;
-          let correct = null;
-          let answerValue = {};
-          if (hasNumericAnswer && input && input.value.trim() !== "") {
-            const val = Number(input.value);
-            answerValue = { value: val };
-            correct = val === item.answer.value;
-          }
-          doneBtn.disabled = true;
-          finalizeItem(item, answerValue, correct);
+      let revealed = false;
+      doneBtn.addEventListener("click", () => {
+        if (session.submitting) return;
+        if (revealed) {
           nextItem();
-        },
-        { once: true }
-      );
+          return;
+        }
+        let correct = null;
+        let answerValue = {};
+        if (hasNumericAnswer && input && input.value.trim() !== "") {
+          const val = Number(input.value);
+          answerValue = { value: val };
+          correct = val === item.answer.value;
+        }
+        doneBtn.disabled = true;
+        finalizeItem(item, answerValue, correct);
+        if (correct === false) { // one try: the solution
+          revealed = true;
+          doneBtn.textContent = "Toliau";
+          showSolution(container, { ...item, type: "open_schema" }, answerValue, doneBtn, input);
+          return;
+        }
+        nextItem();
+      });
       if (input) {
         input.addEventListener("keydown", (e) => {
           if (e.key === "Enter") doneBtn.click();
@@ -1437,19 +1356,19 @@
         <p class="prompt">${escapeHtml(item.prompt || "Sudėk žodį")}</p>
         <div class="word-slot" data-action="slot" role="button" tabindex="0" aria-label="Ištrinti paskutinį skiemenį"><span></span></div>
         <div class="syllable-tiles"></div>
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary disabled>Toliau</button>
-        <p class="retry-msg" hidden></p>
         ${renderHintBlock(item)}
       `;
       const slot = container.querySelector(".word-slot");
       const slotText = slot.querySelector("span");
       const tilesWrap = container.querySelector(".syllable-tiles");
       const nextBtn = container.querySelector("[data-primary]");
-      const retryMsg = container.querySelector(".retry-msg");
       wireHint(container, item);
 
       const order = shuffle(syllables.map((s, i) => i));
       let built = []; // indices into `syllables`, in the order tapped
+      let revealed = false;
       let attempts = 0;
       let errors = 0; // tile taps that put a syllable in a wrong position
 
@@ -1495,6 +1414,7 @@
           );
           if (!used) {
             tile.addEventListener("click", () => {
+              tryLine(container, null);
               if (isWrongPosition(i)) errors += 1;
               built.push(i);
               attempts += 1;
@@ -1511,6 +1431,7 @@
 
       slot.addEventListener("click", () => {
         if (built.length === 0) return;
+        tryLine(container, null);
         built.pop();
         attempts += 1;
         render();
@@ -1524,11 +1445,19 @@
       render();
 
       nextBtn.addEventListener("click", () => {
+        if (revealed) {
+          nextItem();
+          return;
+        }
         if (built.length === 0) return;
-        submitAttempt(item, retryMsg, () => {
-          const word = built.map((i) => syllables[i]).join("");
-          return { answer: { word, attempts, errors }, correct: word === target };
-        });
+        const word = built.map((i) => syllables[i]).join("");
+        const result = submitAttempt(item, container, () => ({ answer: { word, attempts, errors }, correct: word === target }));
+        if (result === "exhausted") {
+          revealed = true;
+          showSolution(container, item, { word }, nextBtn, slot, tilesWrap);
+        } else if (result === "retry") {
+          nextBtn.disabled = true;
+        }
       });
     },
 
@@ -1667,7 +1596,7 @@
         container.innerHTML = `
           <div class="reading-text review"></div>
           <label class="parent-toggle"><input type="checkbox" /> Tėvai: pažymėti klaidas</label>
-          <p class="prompt">Ar buvo sunku?</p>
+          <p class="screen-title">Ar buvo sunku?</p>
           <div class="difficulty-row"></div>
         `;
         container.querySelector(".reading-text").appendChild(textNode);
@@ -2027,14 +1956,13 @@
       container.innerHTML = `
         <p class="prompt">${escapeHtml(item.prompt || "")}</p>
         <div class="line-grid" role="group" aria-label="Skaičių lentelė"></div>
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary disabled>Toliau</button>
-        <p class="retry-msg" hidden></p>
         ${renderHintBlock(item)}
       `;
       wireHint(container, item);
       const grid = container.querySelector(".line-grid");
       const nextBtn = container.querySelector("[data-primary]");
-      const retryMsg = container.querySelector(".retry-msg");
       const t0 = performance.now();
       const cellEls = [];
       let selected = null;
@@ -2047,7 +1975,8 @@
         row.forEach((val, c) => {
           const b = el(`<button type="button" class="line-cell" aria-pressed="false">${escapeHtml(String(val))}</button>`);
           b.addEventListener("click", () => {
-            if (revealed) return;
+            if (revealed || (selected && selected.r === r && selected.c === c)) return;
+            tryLine(container, null);
             selected = { r, c };
             cellEls.forEach((x) => {
               const on = x === b;
@@ -2075,32 +2004,24 @@
         if (!selected) return;
         const { r, c } = selected;
         const ms = Math.round(performance.now() - t0);
-        const result = submitScoredAttempt(item, retryMsg, () => ({
+        const result = submitScoredAttempt(item, container, () => ({
           answer: { picked_row: r + 1, picked_col: c + 1, ms },
           correct: isRight(r, c),
-        }));
+        }), "Dar kartą. Vesk pirštu per eilutę.");
         if (result === "exhausted") {
           revealed = true;
-          hideHintOnReveal(container);
-          retryMsg.hidden = true;
+          // the table is the question too: it stays, locked, with the wrong and the right cell marked
+          grid.querySelector(".selected").classList.add("wrong-cell");
           cellEls.forEach((b) => (b.disabled = true));
           let ar = hasPos ? d.row - 1 : rows.findIndex((row) => row.includes(item.answer && item.answer.value));
           let ac = hasPos ? d.col - 1 : ar >= 0 ? rows[ar].indexOf(item.answer.value) : -1;
-          const shown = ar >= 0 && rows[ar] ? rows[ar][ac] : item.answer && item.answer.value;
           if (ar >= 0 && ac >= 0) {
             const idx = rows.slice(0, ar).reduce((n, row) => n + row.length, 0) + ac;
             if (cellEls[idx]) cellEls[idx].classList.add("answer-cell");
           }
-          container.insertAdjacentHTML("beforeend", revealBlock(escapeHtml(String(shown ?? "")), item.hint));
-          nextBtn.disabled = false;
+          showSolution(container, item, { picked_row: r + 1, picked_col: c + 1 }, nextBtn);
         } else if (result === "retry") {
-          retryMsg.textContent = "Dar kartą. Vesk pirštu per eilutę."; // overrides the generic maths wording
-          selected = null;
           nextBtn.disabled = true;
-          cellEls.forEach((b) => {
-            b.classList.remove("selected");
-            b.setAttribute("aria-pressed", "false");
-          });
         }
       });
     },
@@ -2230,18 +2151,20 @@
       container.innerHTML = `
         <p class="prompt">${escapeHtml(item.data.sentence || item.prompt || "")}</p>
         <div class="choice-list"></div>
+        ${TRY_LINE}
         <button type="button" class="btn" data-primary disabled>Toliau</button>
-        <p class="retry-msg" hidden></p>
         ${renderHintBlock(item)}
       `;
       attachSpeakToPrompt(container, item.data.sentence || item.prompt || "", "Ištarti sakinį");
       const list = container.querySelector(".choice-list");
       const nextBtn = container.querySelector("[data-primary]");
-      const retryMsg = container.querySelector(".retry-msg");
       let selected = null;
+      let revealed = false;
       (item.data.options || []).forEach((opt, idx) => {
         const btn = el(`<button type="button" class="option-btn" aria-pressed="false">${escapeHtml(opt)}</button>`);
         btn.addEventListener("click", () => {
+          if (revealed || selected === idx) return;
+          tryLine(container, null);
           selected = idx;
           Array.from(list.children).forEach((b, i) => {
             b.classList.toggle("selected", i === idx);
@@ -2254,11 +2177,21 @@
       wireHint(container, item);
 
       nextBtn.addEventListener("click", () => {
+        if (revealed) {
+          nextItem();
+          return;
+        }
         if (selected === null) return;
-        submitAttempt(item, retryMsg, () => ({
+        const result = submitAttempt(item, container, () => ({
           answer: { index: selected },
           correct: !!(item.answer && selected === item.answer.index),
         }));
+        if (result === "exhausted") {
+          revealed = true;
+          showSolution(container, item, { index: selected }, nextBtn, list);
+        } else if (result === "retry") {
+          nextBtn.disabled = true;
+        }
       });
     },
   };
@@ -2267,20 +2200,20 @@
     container.innerHTML = `
       <p class="prompt">${escapeHtml(promptText)}</p>
       <input type="number" inputmode="numeric" autocomplete="off" aria-label="Atsakymas" />
+      ${TRY_LINE}
       <button type="button" class="btn" data-primary disabled>Toliau</button>
       <div class="think-lock" aria-hidden="true"><div class="think-lock-fill"></div></div>
-      <p class="retry-msg" hidden></p>
       ${renderHintBlock(item, true)}
     `;
     wireHint(container, item);
     const input = container.querySelector("input");
     const nextBtn = container.querySelector("[data-primary]");
-    const retryMsg = container.querySelector(".retry-msg");
     const lockBar = container.querySelector(".think-lock");
     const lockFill = container.querySelector(".think-lock-fill");
     input.focus();
 
     let locked = true;
+    let stale = false; // the wrong answer is still there
     let revealed = false;
 
     function reapplyLock(ms = THINK_LOCK_MS) {
@@ -2288,13 +2221,14 @@
       nextBtn.disabled = true;
       startThinkLock(lockFill, () => {
         locked = false;
-        nextBtn.disabled = input.value.trim() === "";
+        nextBtn.disabled = stale || input.value.trim() === "";
       }, ms);
     }
 
     input.addEventListener("input", () => {
+      stale = false;
+      tryLine(container, null);
       if (!locked) nextBtn.disabled = input.value.trim() === "";
-      if (input.value.trim() !== "") retryMsg.hidden = true;
     });
     reapplyLock(freshItemLockMs());
 
@@ -2305,26 +2239,22 @@
         afterSolution(item);
         return;
       }
-      if (locked) return;
+      if (locked || stale) return;
       const raw = input.value.trim();
       if (raw === "") {
-        retryMsg.textContent = "Įrašyk atsakymą";
-        retryMsg.hidden = false;
+        tryLine(container, el(`<p class="retry-msg">Įrašyk atsakymą</p>`));
         return;
       }
-      const result = submitScoredAttempt(item, retryMsg, () => {
+      const result = submitScoredAttempt(item, container, () => {
         const answer = window.NMPPGames.numberAnswer(raw);
         return { answer, correct: window.NMPPGames.checkAnswer(item, answer) };
       });
       if (result === "exhausted") {
         revealed = true;
-        hideHintOnReveal(container);
         lockBar.hidden = true;
-        retryMsg.hidden = true;
-        input.disabled = true;
-        showSolution(container, item, escapeHtml(String(item.answer.value)), nextBtn);
+        showSolution(container, item, window.NMPPGames.numberAnswer(raw), nextBtn, input);
       } else if (result === "retry") {
-        input.value = "";
+        stale = true;
         reapplyLock();
         input.focus();
       }
@@ -2407,7 +2337,7 @@
     return new Promise((resolve) => {
       topbarEl.hidden = true;
       screenEl.innerHTML = `
-        <div class="chest-screen">
+        <div class="end-screen chest-screen">
           <p class="end-title chest-title" tabindex="-1">Rinkis skrynią!</p>
           <div class="chest-art">${CHEST_SVG}</div>
           <div class="chest-picks" role="group" aria-label="Skrynios pasirinkimas">
@@ -2504,6 +2434,7 @@
 
   function beginSession(taskSet) {
     setHeaderInTest(false);
+    window.scrollTo(0, 0); // from an end screen that was scrolled down
     if (window.NMPPGames.isTest(taskSet.items)) {
       stopTimer();
       if (!testMode) {
@@ -2586,15 +2517,15 @@
       return;
     }
     markSaved(row.task_set_id);
-    await finishSaved(correct_count, total_autochecked, setStars);
+    await finishSaved(setStars);
   }
 
   function renderSaveFailed(row, setStars) {
     topbarEl.hidden = true;
     screenEl.innerHTML = `
       <div class="card">
-        <p class="prompt">Atsakymai dar neišsaugoti.</p>
-        <p class="instruction">Patikrink internetą ir paspausk „Bandyti dar kartą“. Atsakymai saugomi šiame įrenginyje, niekas nedingo.</p>
+        <p class="screen-title">Atsakymai dar neišsaugoti.</p>
+        <p class="screen-note">Patikrink internetą ir paspausk „Bandyti dar kartą“. Atsakymai saugomi šiame įrenginyje, niekas nedingo.</p>
         <button type="button" class="btn" data-primary data-action="retry-save">Bandyti dar kartą</button>
       </div>
     `;
@@ -2614,7 +2545,7 @@
       if (saved === "ok") {
         window.removeEventListener("online", retry);
         markSaved(row.task_set_id);
-        await finishSaved(row.correct_count, row.total_autochecked, setStars);
+        await finishSaved(setStars);
         return;
       }
       busy = false;
@@ -2625,7 +2556,7 @@
     window.addEventListener("online", retry);
   }
 
-  async function finishSaved(correct_count, total_autochecked, setStars) {
+  async function finishSaved(setStars) {
     // Both are bonuses: a failure in either must never block the finish
     // screen. They run in parallel; the results row is already saved.
     const onSaturday = isSaturday(session.taskSet.scheduled_date);
@@ -2684,123 +2615,112 @@
     const shownStars = reward && typeof reward.set_stars === "number" ? reward.set_stars : setStars;
     const isReplay = !!(reward && reward.replay);
     const totalStars = chest && typeof chest.total_stars === "number" ? chest.total_stars : reward && reward.total_stars;
-    // A test (§7.5) shows its points instead of the count, and every task below.
-    const isTest = window.NMPPGames.isTest(session.taskSet.items);
-    const testPts = window.NMPPGames.testPoints(session.answers);
-
-    // Under the character sticker three things and no more (brief LOOK-1,
-    // amendment): the title, one big „+N ⭐“ (the set's stars plus the chest's
-    // stars) and one quiet score line. The chest line, the total (the header
-    // shows it) and the streak line are not on this screen.
+    // The end of a set, a practice one and a test alike (§7): how many tasks are
+    // right, which ones, the stars, what comes next, every task with its solution.
+    const G = window.NMPPGames;
+    const items = session.taskSet.items;
+    const done = R.tasksOf(items, session.answers);
+    const words = G.endWords(session.taskSet.subject, leftSets.map((ts) => ts.subject));
     const chestStars = chest && chest.reward_type !== "double" ? Number(chest.reward_stars) || 0 : 0;
-    screenEl.innerHTML = `
+    const endScreen = el(`
       <div class="end-screen">
-        <p class="end-title">${leftSets.length > 0 ? `${escapeHtml(SUBJECT_LABELS[session.taskSet.subject] || session.taskSet.subject)} — atlikta!` : "Šiandien — atlikta!"}</p>
-        <div class="end-stars-wrap">${
-          isReplay
-            ? `<p class="end-replay">⭐ Šio rinkinio žvaigždutės jau įskaitytos</p>`
-            : `<p class="end-stars">+${shownStars + chestStars} ⭐</p>${reward && reward.doubled ? `<p class="end-double">Dviguba diena ×2</p>` : ""}`
-        }</div>
-        <p class="end-score">${isTest ? escapeHtml(window.NMPPGames.pointsLine(testPts.got, testPts.max)) : `Teisingai: ${correct_count} iš ${total_autochecked}`}</p>
+        <h1 class="end-title" tabindex="-1">${escapeHtml(words.title)}</h1>
+        <p class="end-score">${R.rightLine("atlikai", R.countRight(done), done.length)}</p>
       </div>
-    `;
-    topbarEl.hidden = true;
-
-    const endScreen = screenEl.querySelector(".end-screen");
-    endScreen.insertBefore(stickerEl(sticker("character", "end"), "char"), endScreen.firstChild);
-    if (leftSets.length > 0) {
-      // Two-subject day: the day is not done until the other set is.
-      const next = el(`<div class="next-subject"><p class="end-next">Dar liko:</p></div>`);
-      leftSets.forEach((ts) => {
-        const label = SUBJECT_LABELS[ts.subject] || ts.subject;
-        // No data-primary: a second Enter after the last item must not skip
-        // the end screen and start the next set.
-        const btn = subjectButton(ts.subject, `${label} →`);
-        btn.addEventListener("click", () => beginSession(ts));
-        next.appendChild(btn);
-      });
-      const scoreLine = endScreen.querySelector(".end-score");
-      endScreen.insertBefore(next, scoreLine ? scoreLine.nextSibling : null);
+    `);
+    endScreen.prepend(sky());
+    if (done.length) endScreen.append(R.circles(done));
+    if (isReplay) {
+      endScreen.append(el(`<p class="end-later">Šio rinkinio žvaigždutės jau įskaitytos</p>`));
+    } else {
+      endScreen.append(el(`<p class="end-later">⭐ +${shownStars + chestStars}</p>`));
+      if (reward && reward.doubled) endScreen.append(el(`<p class="end-later end-double">Dviguba diena ×2</p>`));
     }
-    if (shownStars > 0 && !isReplay) renderConfetti(endScreen);
+    // The first is the main button. No data-primary on it: a second or a held
+    // Enter after the last item must not skip the end screen.
+    words.buttons.forEach((label, i) => {
+      const btn = el(`<button type="button" class="btn${i ? " btn-secondary" : ""}">${escapeHtml(label)}</button>`);
+      btn.addEventListener("click", () => {
+        if (leftSets.length) beginSession(leftSets[i]);
+        else location.assign(`${SITE_BASE}planas/?who=${LEARNER}`); // the child's day plan
+      });
+      endScreen.append(btn);
+    });
+    if (done.length) {
+      const section = el(`
+        <section class="end-answers" aria-labelledby="answers-title">
+          <h2 id="answers-title">Tavo atsakymai</h2>
+          <p>Paspausk užduotį ir pamatysi sprendimą.</p>
+        </section>
+      `);
+      section.append(R.list(done, { given: "Tavo atsakymas", steps: "Žiūrėk, kaip sprendžiama:" }));
+      endScreen.append(section);
+    }
 
     if (reward) {
       updateStarsBadge(totalStars);
-      const newBadges = reward.new_badges || [];
+      const newBadges = (reward.new_badges || []).filter((key) => BADGES[key]);
       if (newBadges.length > 0) {
         const badgesWrap = el(`<div class="new-badges"></div>`);
-        newBadges.forEach((key) => {
-          const b = BADGES[key];
-          if (!b) return;
-          const band = el(`<p class="new-badge"><span>Naujas ženkliukas: ${escapeHtml(b.label)}!</span></p>`);
-          band.insertBefore(stickerEl(sticker("character", "stars"), "badge"), band.firstChild);
-          badgesWrap.appendChild(band);
-        });
-        endScreen.appendChild(badgesWrap);
+        newBadges.forEach((key) => badgesWrap.append(el(`<p class="new-badge">Naujas ženkliukas: ${escapeHtml(BADGES[key].label)}!</p>`)));
+        endScreen.append(badgesWrap);
       }
     }
 
-    if (isTest && testMode) endScreen.appendChild(testMode.resultSection(session.taskSet.items, session.answers));
-
     const weekCard = buildWeekCard(weekly);
-    if (weekCard) endScreen.appendChild(weekCard);
+    if (weekCard) endScreen.append(weekCard);
+    endScreen.append(credit());
 
-    endScreen.appendChild(stickerCredit());
+    showEnd(endScreen);
+    if (shownStars > 0 && !isReplay) renderConfetti(endScreen);
   }
 
-  // The stickers' licence asks for a visible credit, to Flaticon and to each
-  // author, on a page that shows them (planas/stickers/CREDITS.md; the same
-  // line is in planas/plan.js).
-  function stickerCredit() {
-    const link = (name, page) => `<a href="https://www.flaticon.com/${page}" target="_blank" rel="noopener">${name}</a>`;
-    const authors = [
-      link("Surfsup.Vector", "authors/surfsupvector"),
-      link("stickerfolio", "authors/stickerfolio"),
-      link("MEDZ", "authors/medz"),
-      link("Stickers", "authors/stickers"),
-      link("DinosoftLabs", "authors/dinosoftlabs"),
-      link("Valueinvestor", "authors/valueinvestor"),
-    ];
-    const last = authors.pop();
-    return el(`<p class="credit">Lipdukų autoriai: ${authors.join(", ")} ir ${last}, ${link("www.flaticon.com", "")}</p>`);
+  // An end screen from its top, the focus on its title (and on no button).
+  function showEnd(endScreen) {
+    topbarEl.hidden = true;
+    screenEl.replaceChildren(endScreen);
+    window.scrollTo(0, 0);
+    endScreen.querySelector(".end-title").focus({ preventScroll: true });
+  }
+
+  // Whose the animals are; the file is their licence.
+  function credit() {
+    return el(`<p class="credit"><a href="${SITE_BASE}look/animals/LICENSE.txt" target="_blank" rel="noopener">Gyvūnai: Fluent Emoji</a></p>`);
   }
 
   // Finish screen after a resumed chest: the set's stats were already shown
   // before the reload, so this is just the reward and the way out.
   function renderChestFinish(chest) {
-    topbarEl.hidden = true;
-    screenEl.innerHTML = `
+    const endScreen = el(`
       <div class="end-screen">
-        <p class="end-title">Šiandien — atlikta!</p>
-        ${chest ? `<p class="end-stars">${escapeHtml(chestRewardText(chest))}</p>` : ""}
+        <h1 class="end-title" tabindex="-1">Šiandien atlikta</h1>
+        ${chest ? `<p class="chest-reward">${escapeHtml(chestRewardText(chest))}</p>` : ""}
       </div>
-    `;
-    const endScreen = screenEl.querySelector(".end-screen");
-    endScreen.insertBefore(stickerEl(sticker("character", "end"), "char"), endScreen.firstChild);
-    endScreen.appendChild(stickerCredit());
+    `);
+    endScreen.prepend(sky());
+    endScreen.append(credit());
+    showEnd(endScreen);
   }
 
   // ---- boot ---------------------------------------------------------------
 
   function renderEmpty(catchUp) {
-    screenEl.innerHTML = `<div class="empty-day">${
-      catchUp ? `<p class="empty">Šiai dienai užduočių nėra.</p>` : `<p class="empty">Šiandien užduočių nėra. Laisva diena!</p>`
-    }</div>`;
-    const box = screenEl.querySelector(".empty-day");
-    box.insertBefore(stickerEl(sticker("character", "hello"), "char"), box.firstChild);
+    screenEl.innerHTML = `<div class="card empty-day"><p class="screen-line">${
+      catchUp ? "Šiai dienai užduočių nėra." : "Šiandien užduočių nėra. Laisva diena!"
+    }</p></div>`;
+    screenEl.firstElementChild.prepend(sky());
   }
 
   function renderSubjectPicker(taskSets) {
     screenEl.innerHTML = `
       <div class="card">
-        <p class="prompt">Šiandien du dalykai. Nuo ko pradėsi?</p>
+        <p class="screen-title">Šiandien du dalykai. Nuo ko pradėsi?</p>
         <div class="subject-list"></div>
       </div>
     `;
     const list = screenEl.querySelector(".subject-list");
-    taskSets.forEach((ts) => {
-      const label = SUBJECT_LABELS[ts.subject] || ts.subject;
-      const btn = subjectButton(ts.subject, label);
+    taskSets.forEach((ts, i) => {
+      const btn = el(`<button type="button" class="btn${i ? " btn-secondary" : ""}">${escapeHtml(window.NMPPGames.subjectName(ts.subject))}</button>`);
       btn.addEventListener("click", () => beginSession(ts));
       list.appendChild(btn);
     });
@@ -2817,12 +2737,16 @@
   }
 
   async function init() {
+    if (!R || !window.NMPPAnimals) {
+      // a stale cached page that does not load the shared look yet
+      screenEl.innerHTML = `<p class="empty">Perkrauk puslapį.</p>`;
+      return;
+    }
     if (!deviceToken()) {
       renderSignIn("first");
       return;
     }
     loadStarsBadge();
-    preloadRewardStickers();
     const today = todayStr();
     const wanted = requestedDate();
     const day = wanted || today;
