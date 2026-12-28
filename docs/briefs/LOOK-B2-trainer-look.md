@@ -204,3 +204,30 @@ The trainer has no walk of its screens. Build one, small:
 Merging, publishing, the plan page, the database, the source repo and the
 copy's content, a screen to choose an animal, `docs/BRIEF.md`,
 `docs/decisions.md`. No attribution lines in commits or in the PR text.
+
+## Amendment 1 — the chest (operator on the built pictures, 2026-12-27)
+
+The operator looked at the opened chest: too many pieces on the screen, the
+chest does not fit its picture (the lid is cut at the top), and the green ring
+round the chosen number is ugly. Same branch, same pull request.
+
+1. **The picture is whole** in both states: the open lid is not cut. Give the
+   drawing room at the top (its viewBox, or how far the lid turns). Nothing of
+   the chest is outside its box at 1280×800, 820×1180 and 375×812.
+2. **Fewer pieces when open:** the rays leave. The soft glow inside may stay.
+3. **The chosen number has no ring**, of any colour. The chosen one stays full
+   blue, the other two fade as now, and none of the three can be pressed again.
+4. **The reward line is ink, not green,** star first as on the end screen:
+   „⭐ +5“, at the title's size, weight 500. A double day stays words.
+5. **„Toliau“ shows no focus ring after a tap or a click.** The ring is for the
+   keyboard only, as the look has it. If the browser shows it anyway because
+   the focus is moved to the button, put the focus on the title instead and
+   keep „Toliau“ the main button, so Enter still works.
+6. **Titles without „!“:** „Rinkis skrynią“, „Atidaryta“.
+7. Nothing else changes: what is saved, the reward's rules, the server call,
+   „Praleisti“, the confetti.
+
+Proof: pictures of both states for H and for L, and of the open state at
+375×812. The walk checks that no part of the chest's picture is outside its
+box, that the chosen number has no outline, and that „Toliau“ has no focus ring
+after a click.
