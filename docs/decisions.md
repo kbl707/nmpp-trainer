@@ -985,3 +985,41 @@ NOTE 2026-12-27 (operator, on reading the brief `READ-7`):
   „Taip“ / „Ne“ (`choice`), the story (`passage`) with two questions, a missing
   word (`word_gap`), then the story read aloud with a parent (`read_aloud`).
   The letter and eye games are left out from that day.
+
+## #26 — The trainer takes the shared look of the practice site · 2026-12-27 · decided by operator (design by advisor)
+
+Operator, 2026-12-27: he asked how everything can have one system, not only
+the test practice but his children's pages too. He approved a plan for one
+shared look, then drawings of the children's own screens in it („taip, viskas
+dabar gerai“), and said „Write the brief“.
+
+- **One source.** The look lives in the folder `site/look/` of the repo
+  `nmpp-practice` (its decision #7). This repo holds a copy with a manifest
+  test and never edits it.
+- **What changes on the children's screens.** The shared colours, two
+  typefaces and the square main button with a 3D lower edge. Right and wrong
+  are shown by one set of marks, a ring and a word, in a task and in a list
+  alike. A solution is a soft panel with no border. The place in a set is
+  counted in tasks.
+- **The end of a set** is the practice site's: the child's animal, first the
+  count of tasks done right with the numbered circles, the stars as one small
+  line, one main button, then every task with its mark and its solution. A
+  test at home shows the count of tasks too; the points that are saved do not
+  change.
+- **An animal each**, of the child's own choice. No nickname at home.
+- **The stars stay** at home, as decided before, small.
+- **The stickers leave the trainer's screens.** The plan page keeps them
+  until its own step.
+- **L's larger sizes stay**, as one set.
+- **Amends #20.** The trainer no longer has the plan page's values. Until the
+  plan page's own step (`LOOK-C`, after its own drawings) the two differ.
+- **How it was checked.** The design brief went through the UX tools before
+  anything was drawn; the operator went through the drawings and changed
+  three things (no edge on a solution, the count of tasks first, the same
+  marks for a single task); an independent review in two passes found the
+  drawings unified. The drawings hold the children's real tasks and are kept
+  privately. The other parent's look, owed by the rule for the children's
+  screens, is still to come and is due before this is published.
+- **Briefs.** `LOOK-B1-shared-task-screens` in the source repo (the practice
+  site gets the changed task screens first), then `LOOK-B2-trainer-look`
+  here. After it `READ-7` (decision #25) can be built.
