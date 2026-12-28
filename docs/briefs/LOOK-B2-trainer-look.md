@@ -6,7 +6,7 @@ stop at PR-open. Decision #26. Asked for by the operator on 2026-12-27
 task. No database change. Touch nothing live. Never edit `docs/BRIEF.md` or
 `docs/decisions.md`. Where the repo contradicts this text, stop and report.
 
-**Start only when the advisor names the source commit.** The look's source is
+**The source commit is named: `65231e7` or later** (the advisor, 2026-12-27; `LOOK-B1` is live). The look's source is
 the folder `site/look/` of the repo `nmpp-practice`; its brief `LOOK-B1` must
 be merged there first. This repo gets a copy and never edits it.
 
@@ -120,9 +120,9 @@ practice set and for a test alike:
 - The screen after a chest that was opened on a later visit, and the empty
   day, show the same sky with the animal in place of the sticker.
 
-**The child's animal.** One small map in `app.js`: `h` → `fox`, `l` → `owl`,
-file names of `look/animals/`. The operator may name other two before the
-merge; it is one word each. No screen to choose one in this brief.
+**The child's animal.** One small map in `app.js`: `h` → `penguin`, `l` →
+`flamingo`, file names of `look/animals/`. The children chose them
+(operator, 2026-12-27). No screen to choose one in this brief.
 
 ### 6. The stickers leave the trainer's screens
 
