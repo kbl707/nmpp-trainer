@@ -302,7 +302,7 @@
       var card = h(
         "div",
         { class: "card test-confirm" },
-        h("p", { class: "prompt", tabindex: "-1" }, "Ar baigti testą?"),
+        h("p", { class: "screen-title", tabindex: "-1" }, "Ar baigti testą?"),
         h("p", { class: "test-empty-line" }, G.emptyLine(empty)),
         h("div", { class: "btn-row" }, back, end)
       );
@@ -310,7 +310,7 @@
       showTime();
       back.addEventListener("click", function () { renderTask(st.current); });
       end.addEventListener("click", function () { finish(); });
-      card.querySelector(".prompt").focus({ preventScroll: true });
+      card.querySelector(".screen-title").focus({ preventScroll: true });
     }
 
     function timeUp() {
@@ -325,7 +325,7 @@
         h(
           "div",
           { class: "card test-confirm" },
-          h("p", { class: "prompt", tabindex: "-1" }, "Laikas baigėsi"),
+          h("p", { class: "screen-title", tabindex: "-1" }, "Laikas baigėsi"),
           h("p", { class: "test-empty-line" }, "Tavo atsakymai saugomi.")
         )
       );
@@ -478,61 +478,7 @@
       },
     };
 
-    // ---- the result: every task, a press opens its solution ---------------
-
-    function resultSection(items, answers) {
-      var byId = {};
-      (items || []).forEach(function (it) {
-        if (it && it.id !== undefined && !(it.id in byId)) byId[it.id] = it;
-      });
-      var list = h("ol", { class: "test-result-list" });
-      (answers || []).forEach(function (a, i) {
-        var item = a && byId[a.item_id];
-        if (!item) return;
-        var detailId = "test-sol-" + (i + 1);
-        var right = a.correct === true;
-        var btn = h(
-          "button",
-          { type: "button", class: "test-result-row", "aria-expanded": "false", "aria-controls": detailId },
-          h("span", { class: "test-result-n" }, (i + 1) + " užduotis"),
-          h("span", { class: "test-result-mark" + (right ? " right" : "") }, right ? "✓" : "dar pasimokysim"),
-          h("span", { class: "test-result-pts" }, (Number(a.points) || 0) + " iš " + (Number(a.max_points) || G.itemPoints(item)))
-        );
-        var detail = h("div", { class: "test-solution", id: detailId, hidden: true });
-        btn.addEventListener("click", function () {
-          var open = btn.getAttribute("aria-expanded") !== "true";
-          if (open && !detail.firstChild) fillSolution(detail, item, a);
-          detail.hidden = !open;
-          btn.setAttribute("aria-expanded", String(open));
-        });
-        list.appendChild(h("li", {}, btn, detail));
-      });
-      return h("section", { class: "test-result", "aria-label": "Užduotys" }, list);
-    }
-
-    function fillSolution(detail, item, a) {
-      var q = h("div", { class: "question-wrap" });
-      if (item.type === "compare") {
-        if (item.prompt) q.appendChild(h("p", { class: "prompt" }, item.prompt));
-        q.appendChild(h("p", { class: item.prompt ? "test-compare" : "prompt" }, item.data.left + "   ?   " + item.data.right));
-      } else {
-        q.appendChild(h("p", { class: "prompt" }, promptText(item)));
-      }
-      ctx.attachItemSvg(q, item);
-      detail.appendChild(q);
-      var given = a.answer === null || a.answer === undefined ? null : G.answerText(item, a.answer);
-      detail.appendChild(h("p", { class: "test-given" }, "Tavo atsakymas: ", h("b", {}, given === null ? "nėra atsakymo" : given)));
-      var correct = G.answerText(item, item.answer);
-      if (correct !== null) detail.appendChild(h("p", { class: "reveal-answer" }, "Teisingas atsakymas: ", h("b", {}, correct)));
-      var steps = G.validSteps(item.steps);
-      if (steps) {
-        var ol = h("ol", { class: "steps" });
-        steps.forEach(function (s) { ol.appendChild(h("li", {}, s)); });
-        detail.appendChild(h("div", { class: "reveal-steps" }, h("p", { class: "steps-title" }, "Žiūrėk, kaip sprendžiama:"), ol));
-      }
-    }
-
-    return { start: start, resultSection: resultSection };
+    return { start: start };
   }
 
   global.NMPPTestMode = { create: create };

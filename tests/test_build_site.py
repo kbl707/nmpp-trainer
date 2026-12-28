@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import pathlib
+import re
 import shutil
 import tempfile
 import unittest
@@ -32,11 +33,16 @@ class BuildSite(unittest.TestCase):
         code, text = self.run_build()
         self.assertEqual(code, 0, text)
         files = {p.relative_to(self.out).as_posix() for p in self.out.rglob("*") if p.is_file()}
-        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"h", "l", "planas", "printables"})
+        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"h", "l", "look", "planas", "printables"})
         self.assertEqual(
             {f for f in files if "/" not in f},
             {"index.html", "app.js", "games.js", "test-mode.js", "svg.js", "links.js", "to-plan.js", "styles.css", "config.js"},
         )
+        # of the shared look: what the pages load and the licence, not its papers
+        look = {f for f in files if f.startswith("look/") and not re.fullmatch(r"look/animals/[a-z-]+\.svg", f)}
+        self.assertEqual(look, {"look/tokens.css", "look/base.css", "look/tasks.css", "look/results.js", "look/animals.js", "look/animals/LICENSE.txt"})
+        pictures = {p.name for p in (REPO / "look" / "animals").glob("*.svg")}
+        self.assertEqual({f[len("look/animals/"):] for f in files if f.startswith("look/animals/") and f.endswith(".svg")}, pictures)
         # the week's lesson times are data in the repo, not part of the site
         self.assertTrue((self.root / "timetable" / "h.json").is_file())
         self.assertFalse([f for f in files if f.startswith("timetable/") or f.endswith(".json")])

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The same policy on every page (tests/pages.test.js): scripts and styles from
+     this site and the one pinned Supabase library, fonts from Google Fonts,
+     connections only to the database. No inline script or style. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.supabase.co; img-src 'self'; base-uri 'none'; form-action 'none'" />
+<meta name="referrer" content="no-referrer" />
+<meta name="robots" content="noindex" />
+<title>Išvaizdos pavyzdys</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;1,400&family=Figtree:wght@400;500;600&family=Playwrite+PL&display=swap" rel="stylesheet" />
+<!-- Every shared piece on one page, to look at after a change. Not published. The
+     type sizes are drawn as SVG text: they belong to the pages, not to base.css.
+     tasks.css is for the last blocks, the marks and the solution of a task. -->
+<link rel="stylesheet" href="tokens.css" />
+<link rel="stylesheet" href="base.css" />
+<link rel="stylesheet" href="tasks.css" />
+</head>
+<body>
+<main class="card">
+  <h1>Išvaizdos pavyzdys</h1>
+
+  <h3>Sąsajos šriftas: Figtree</h3>
+  <div>
+    <svg width="100%" height="69"><text y="51" font-family="var(--ui)" font-size="46" font-weight="500" letter-spacing="-0.01em" fill="currentColor">Lapė 7 · 46</text></svg>
+    <svg width="100%" height="48"><text y="35" font-family="var(--ui)" font-size="32" font-weight="500" letter-spacing="-0.01em" fill="currentColor">Testas baigtas · 32</text></svg>
+    <svg width="100%" height="42"><text y="31" font-family="var(--ui)" font-size="28" font-weight="500" letter-spacing="-0.01em" fill="currentColor">Tavo testai · 28</text></svg>
+    <svg width="100%" height="33"><text y="24" font-family="var(--ui)" font-size="22" font-weight="500" fill="currentColor">Užduotys ir atsakymai · 22</text></svg>
+    <svg width="100%" height="28"><text y="21" font-family="var(--ui)" font-size="19" font-weight="400" fill="currentColor">Tekstas puslapyje · 19</text></svg>
+    <svg width="100%" height="28"><text y="21" font-family="var(--ui)" font-size="19" font-weight="600" fill="currentColor">Mygtuko žodžiai · 19</text></svg>
+    <svg width="100%" height="26"><text y="19" font-family="var(--ui)" font-size="17" font-weight="400" fill="currentColor">Nuoroda, eilutė sąraše · 17</text></svg>
+    <svg width="100%" height="22"><text y="16" font-family="var(--ui)" font-size="15" font-weight="400" fill="currentColor">Smulkus paaiškinimas · 15</text></svg>
+  </div>
+
+  <h3>Užduoties šriftas: Atkinson Hyperlegible Next</h3>
+  <div>
+    <svg width="100%" height="39"><text y="29" font-family="var(--task)" font-size="26" font-weight="400" letter-spacing="0.01em" fill="currentColor">Kiek yra 7 × 8? · 26</text></svg>
+    <svg width="100%" height="33"><text y="24" font-family="var(--task)" font-size="22" font-weight="400" letter-spacing="0.01em" fill="currentColor">Kiek yra 7 × 8? (telefone) · 22</text></svg>
+    <svg width="100%" height="32"><text y="23" font-family="var(--task)" font-size="21" font-weight="400" letter-spacing="0.01em" fill="currentColor">Atsakymo variantas · 21</text></svg>
+    <svg width="100%" height="30"><text y="22" font-family="var(--task)" font-size="20" font-weight="400" letter-spacing="0.01em" fill="currentColor">Sprendimo žingsnis · 20</text></svg>
+    <svg width="100%" height="28"><text y="21" font-family="var(--task)" font-size="19" font-weight="400" letter-spacing="0.01em" fill="currentColor">Skaitymo teksto eilutė · 19</text></svg>
+  </div>
+
+  <h3>Pagrindinis mygtukas</h3>
+  <button type="button" class="btn">Pradėti testą</button>
+
+  <h3>Pagrindinis mygtukas, kol jo spausti negalima</h3>
+  <button type="button" class="btn" disabled>Toliau</button>
+
+  <h3>Antrasis mygtukas</h3>
+  <button type="button" class="btn btn-secondary">Grįžti</button>
+
+  <h3>Du mygtukai greta</h3>
+  <div class="btn-row">
+    <button type="button" class="btn btn-secondary">Atgal</button>
+    <button type="button" class="btn">Toliau</button>
+  </div>
+
+  <h3>Nuoroda</h3>
+  <button type="button" class="quiet-btn">Tėvams</button>
+
+  <h3>Skydelis</h3>
+  <div class="card">Skydelis neturi rėmelio: tik tarpus aplink turinį.</div>
+
+  <h3>Slapyvardis su paveikslėliu, su raide ir vienas</h3>
+  <p><span class="nick"><img class="animal animal-small" src="animals/fox.svg" alt="" />Lapė 7</span></p>
+  <p><span class="nick"><span class="animal animal-letter animal-small" aria-hidden="true">S</span>Stirna 8</span></p>
+  <p><span class="nick nick-plain">Pelėda 12</span></p>
+
+  <h3>Dangus su gyvūnu, didelis</h3>
+  <div class="sky">
+    <i class="sun"></i><i class="cloud cloud-1"></i><i class="cloud cloud-2"></i><i class="hill"></i>
+    <img class="animal animal-big" src="animals/fox.svg" alt="" />
+  </div>
+
+  <h3>Dangus su gyvūnu, mažas</h3>
+  <div class="sky sky-small">
+    <i class="sun"></i><i class="cloud cloud-1"></i><i class="cloud cloud-2"></i><i class="hill"></i>
+    <img class="animal animal-big" src="animals/owl.svg" alt="" />
+  </div>
+
+  <h3>Užduočių skrituliukai</h3>
+  <div class="nums" role="img" aria-label="Teisingai: 1, 3 ir 4 užduotys. Neteisingai: 2 užduotis. Neatsakyta: 5 užduotis.">
+    <i class="right">1</i><i>2</i><i class="right">3</i><i class="right">4</i><i>5</i>
+  </div>
+  <p class="legend" aria-hidden="true"><span><i class="right"></i>teisingai</span><span><i></i>neteisingai</span></p>
+
+  <h3>Užduočių sąrašas</h3>
+  <ol class="result-list">
+    <li><button type="button" class="result-row" aria-expanded="false">
+      <span class="result-sign right" aria-hidden="true">✓</span>
+      <span class="result-text"><span class="result-n">1 užduotis</span><span class="result-word">teisingai</span></span>
+    </button></li>
+    <li><button type="button" class="result-row" aria-expanded="false">
+      <span class="result-sign wrong" aria-hidden="true">✕</span>
+      <span class="result-text"><span class="result-n">2 užduotis</span><span class="result-word">neteisingai</span></span>
+    </button></li>
+    <li><button type="button" class="result-row" aria-expanded="false">
+      <span class="result-sign" aria-hidden="true">–</span>
+      <span class="result-text"><span class="result-n">5 užduotis</span><span class="result-word">neatsakyta</span></span>
+    </button></li>
+  </ol>
+
+  <h3>Teisingas atsakymas: juosta viršuje</h3>
+  <div class="marked marked-right"><span class="result-sign right" aria-hidden="true">✓</span><span>Teisingai</span></div>
+
+  <h3>Neteisingas atsakymas, dar galima bandyti</h3>
+  <div class="is-wrong">
+    <input type="number" value="54" aria-label="Atsakymas" />
+    <p class="try-wrong"><b>Neteisingai.</b> Dar kartą. Skaičiuok sąsiuvinyje.</p>
+  </div>
+
+  <h3>Neteisingas pasirinkimas, dar galima bandyti</h3>
+  <div class="is-wrong">
+    <div class="choice-list">
+      <button type="button" class="option-btn selected" aria-pressed="true">Slyvas</button>
+      <button type="button" class="option-btn" aria-pressed="false">Obuolius</button>
+    </div>
+    <p class="try-wrong"><b>Neteisingai.</b> Dar kartą. Paskaityk tekstą.</p>
+  </div>
+
+  <h3>Neteisingas atsakymas, bandymų nebėra</h3>
+  <div class="marked">
+    <span class="result-sign wrong" aria-hidden="true">✕</span>
+    <span class="result-text"><span class="marked-given">54</span><span class="result-word">neteisingai</span></span>
+  </div>
+
+  <h3>Sprendimas su žingsniais</h3>
+  <div class="result-solution">
+    <dl class="result-answers"><dt>Teisingas atsakymas</dt><dd>56</dd></dl>
+    <p class="steps-title">Žiūrėk, kaip sprendžiama:</p>
+    <ol class="steps"><li>7 × 8 = 7 × 7 + 7</li><li>49 + 7 = 56</li></ol>
+  </div>
+
+  <h3>Sprendimas su paaiškinimu</h3>
+  <div class="result-solution">
+    <dl class="result-answers"><dt>Teisingas atsakymas</dt><dd>skambins</dd></dl>
+    <p class="solution-line">Būsimasis laikas pasako, kas dar tik bus.</p>
+  </div>
+</main>
+</body>
+</html>
