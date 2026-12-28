@@ -735,6 +735,8 @@ NOTE 2026-12-27: both built and installed the same day (sibling repo PR 30, 50a6
 
 NOTE 2026-12-28 (operator: the next day's plan should be ready the evening before): the plan is written again every evening at 21:20 on the Mac's own clock, Sundays included, by a run that only writes the plan (no sync, no mail, no day state). Reason: the plan was last written at about 18:20 and never on a Sunday, so a set that reached the database later was on the page only after the next morning's first run. Brief `docs/briefs/FIX-evening-plan.md`; not built yet.
 
+NOTE 2026-12-28: built and installed the same day (sibling repo pull request 31, 8cb0384). As built: a third launchd job starts every hour at :20 and the run itself leaves unless the hour on the Mac's own clock is 21; it starts from the old pull request 11 (`--plan`), now closed.
+
 ## #18 — The parents' overview: one row per subject · 2026-12-17 · decided by operator (design by advisor)
 
 From three drawings with real data (kept out of this repo) the family chose the
