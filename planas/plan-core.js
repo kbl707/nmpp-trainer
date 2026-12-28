@@ -2160,8 +2160,18 @@
     switch (item.type) {
       case "number_input":
       case "quick_math":
+      case "open_schema":
         return ans.value == null ? "" : numText(ans.value);
-      case "choice": {
+      case "syllable_build":
+        return typeof ans.word === "string" ? ans.word : "";
+      case "line_find": {
+        // the picked cell, 1-based; the right one is given by its number
+        var row = Array.isArray(d.rows) ? d.rows[ans.picked_row - 1] : null;
+        var cell = ans.picked_row == null ? ans.value : Array.isArray(row) ? row[ans.picked_col - 1] : null;
+        return cell != null && typeof cell !== "object" ? numText(cell) : "";
+      }
+      case "choice":
+      case "word_gap": {
         var o = Array.isArray(d.options) ? d.options : [];
         var i = ans.index;
         return typeof i === "number" && i >= 0 && i < o.length && o[i] != null ? str(o[i]) : "";
@@ -2371,6 +2381,248 @@
     ] };
   }
 
+  // ---- the practice sets (brief PROGRESS-4-practice-days) ----
+  //
+  // plan_practice gives the learner's finished practice sets of seven days:
+  // {set_id, day, subject, title, items, answers, correct_count,
+  // total_autochecked, duration_seconds, submitted_at}; an answer is
+  // {item_id, answer, first_answer, attempts, correct, seconds}. Read as
+  // defensively as the tests above.
+
+  var PRACTICE_FAILED = "Treniruočių įkelti nepavyko.";
+  var PRACTICE_OLD = "Nėra ryšio. Rodomos anksčiau įkeltos treniruotės.";
+  var PRACTICE_NONE = "Per paskutines 7 dienas treniruočių nebuvo.";
+  var PRACTICE_CLEAN = "Visos užduotys išspręstos teisingai iš pirmo karto.";
+  var PRACTICE_DAYS = 7; // the days one plan_practice call covers
+
+  function sayable(v) { return typeof v === "number" ? isFinite(v) : typeof v === "string" && v.trim() !== ""; }
+  function textOf(v) { return sayable(v) ? String(v) : ""; }
+  function count(v) { var n = Number(v); return isFinite(n) && n > 0 ? Math.round(n) : 0; }
+
+  // „teisingai 8 iš 10 užduočių“, „… iš 21 užduoties“: the trainer's own count.
+  function practiceScore(correct, total) {
+    var a = total % 100;
+    return "teisingai " + correct + " iš " + total + " " + (a % 10 === 1 && a !== 11 ? "užduoties" : "užduočių");
+  }
+
+  // „2 užduotys neteisingai, 1 teisingai iš antro karto.“ A zero part is left
+  // out; the noun stands with the first part that is there. "" with neither.
+  function slipLine(wrong, second) {
+    var parts = [];
+    var noun = function (n) { return n + (parts.length ? "" : " " + plural(n, ["užduotis", "užduotys", "užduočių"])); };
+    if (wrong) parts.push(noun(wrong) + " neteisingai");
+    if (second) parts.push(noun(second) + " teisingai iš antro karto");
+    return parts.length ? parts.join(", ") + "." : "";
+  }
+
+  // An answer in words, or "" unless all of it can be said (answerText alone
+  // leaves out a pair it cannot read).
+  function practiceAnswer(item, ans) {
+    if (!isObj(ans)) return "";
+    var d = isObj(item.data) ? item.data : {};
+    if (ans.value !== undefined && !sayable(ans.value)) return "";
+    if ((item.type === "choice" || item.type === "word_gap") && !sayable((Array.isArray(d.options) ? d.options : [])[ans.index])) return "";
+    if (item.type === "compare" && !(sayable(d.left) && sayable(d.right))) return "";
+    if (item.type === "match") {
+      var L = Array.isArray(d.left) ? d.left : [], R = Array.isArray(d.right) ? d.right : [];
+      if (!Array.isArray(ans.pairs) || !ans.pairs.every(function (p) { return Array.isArray(p) && sayable(L[p[0]]) && sayable(R[p[1]]); })) return "";
+    }
+    return answerText(item, ans);
+  }
+
+  // „Atsakė“, „Antras bandymas“, „Teisingai“: [{label, text, wrong}]. A line
+  // that cannot be read is left out; all of them when a wrong answer would
+  // read the same as the right one (a wrong cell with the right number).
+  function practiceLines(item, a, mark) {
+    var again = Number(a.attempts) > 1;
+    var right = practiceAnswer(item, item.answer);
+    // two tries and no first answer kept: the last one is not called the first
+    var first = practiceAnswer(item, a.first_answer != null ? a.first_answer : again ? null : a.answer);
+    var out = [];
+    if (first) out.push({ label: "Atsakė", text: first, wrong: mark !== "right" });
+    var last = again ? practiceAnswer(item, a.answer) : "";
+    if (last) out.push({ label: "Antras bandymas", text: last, wrong: mark === "wrong" });
+    if (right && out.some(function (l) { return l.wrong && l.text === right; })) return [];
+    if (right) out.push({ label: "Teisingai", text: right, wrong: false });
+    return out;
+  }
+
+  // What the child saw as the task (app.js: a sum, a sentence with a gap).
+  function practicePrompt(item, d) {
+    var p = textOf(item.prompt);
+    switch (item.type) {
+      case "quick_math": return textOf(d.expr) || p;
+      case "word_gap": return textOf(d.sentence) || p;
+      case "syllable_build": return p || "Sudėk žodį";
+      case "match": return p || "Sujunk poras";
+      case "compare": return p || (sayable(d.left) && sayable(d.right) ? numText(d.left) + " ? " + numText(d.right) : "");
+    }
+    return p || textOf(d.text);
+  }
+
+  // The tasks of a set in its order: the items whose answer has a boolean
+  // `correct`. {no, id, type, prompt, text, short, mark (right | second |
+  // wrong), sign, markText, showWord, seconds, lines, steps, svg, svgAlt}.
+  function practiceTasks(set) {
+    var items = set && Array.isArray(set.items) ? set.items : [];
+    var answers = set && Array.isArray(set.answers) ? set.answers : [];
+    var byId = {};
+    answers.forEach(function (a) { if (isObj(a) && a.item_id != null && !byId[a.item_id]) byId[a.item_id] = a; });
+    var out = [];
+    items.forEach(function (it) {
+      if (!isObj(it) || it.id == null) return;
+      var a = byId[it.id];
+      if (!a || typeof a.correct !== "boolean") return;
+      var d = isObj(it.data) ? it.data : {};
+      var mark = !a.correct ? "wrong" : Number(a.attempts) > 1 ? "second" : "right";
+      var prompt = practicePrompt(it, d);
+      out.push({
+        no: out.length + 1, id: str(it.id), type: str(it.type),
+        prompt: prompt, text: extraText(prompt, d.text), short: promptShort(prompt),
+        mark: mark, sign: mark === "wrong" ? "✗" : "✓",
+        markText: mark === "wrong" ? "neteisingai" : mark === "second" ? "iš antro karto" : "teisingai",
+        showWord: mark !== "right",
+        seconds: secondsText(a.seconds),
+        lines: practiceLines(it, a, mark),
+        steps: stepsOf(it),
+        svg: typeof d.svg === "string" ? d.svg : null,
+        svgAlt: typeof d.svg_alt === "string" ? d.svg_alt : "",
+      });
+    });
+    return out;
+  }
+
+  // One set as the card shows it: the row and, opened, its slips and tasks.
+  function practiceView(set) {
+    if (!isObj(set) || set.set_id == null) return null;
+    var tasks = practiceTasks(set);
+    var slips = tasks.filter(function (k) { return k.mark !== "right"; });
+    var wrong = slips.filter(function (k) { return k.mark === "wrong"; }).length;
+    var correct = count(set.correct_count), total = count(set.total_autochecked);
+    var day = parseDate(str(set.day).slice(0, 10));
+    return {
+      id: str(set.set_id), day: day, date: day ? capital(shortDate(day)) : "",
+      subject: subjectLabel(set.subject), title: str(set.title),
+      score: practiceScore(correct, total), pct: barPct(correct, total),
+      minutesText: minutesUsed(set.duration_seconds) + " min",
+      tasks: tasks, slips: slips, slipLine: slipLine(wrong, slips.length - wrong),
+      // said only when the tasks are there and the trainer's count agrees
+      clean: tasks.length && !slips.length && correct >= total ? PRACTICE_CLEAN : null,
+      allText: "Visos užduotys (" + tasks.length + ")",
+    };
+  }
+
+  // The card's sets in the order they came; broken ones left out.
+  function practiceList(state) {
+    var out = [];
+    (state && Array.isArray(state.sets) ? state.sets : []).forEach(function (s) {
+      var v = null;
+      try { v = practiceView(s); } catch (e) { v = null; }
+      if (v) out.push(v);
+    });
+    return out;
+  }
+
+  // What a plan_practice call came to: ok | auth | missing (404) | failed.
+  function practiceOutcome(res, err) {
+    if (err) return err.status === 404 ? "missing" : "failed";
+    if (res && res.error === "auth") return "auth";
+    return isObj(res) && !res.error && Array.isArray(res.sets) ? "ok" : "failed";
+  }
+
+  // An answer put to what the page has: {first: the page's day, asked: the
+  // last p_day answered, older, sets}. `asked` = `first` is the newest week,
+  // read again whenever the page comes back: it replaces those days and keeps
+  // the older rows already added. An older week goes below, each set once.
+  function practiceAdd(prev, res, asked, first) {
+    var had = prev && prev.first === first ? prev : null;
+    var add = res.sets, older = res.older === true;
+    var fresh = function (rows, seen) {
+      return rows.filter(function (s) { return !isObj(s) || !seen.some(function (x) { return isObj(x) && x.set_id === s.set_id; }); });
+    };
+    if (asked !== first) {
+      var rows = had ? had.sets : [];
+      return { first: first, asked: asked, older: older, sets: rows.concat(fresh(add, rows)) };
+    }
+    if (!had || had.asked === first) return { first: first, asked: first, older: older, sets: add.slice() };
+    var from = shiftDate(first, 1 - PRACTICE_DAYS);
+    var kept = had.sets.filter(function (s) { return isObj(s) && str(s.day).slice(0, 10) < from; });
+    return { first: first, asked: had.asked, older: had.older, sets: add.concat(fresh(kept, add)) };
+  }
+
+  // The p_day „Rodyti senesnes“ asks for; null when nothing older is left.
+  function practiceNext(state) { return state && state.older ? shiftDate(state.asked, -PRACTICE_DAYS) : null; }
+
+  // What the card shows: {show, line, retry, older (the link)}; null: no card.
+  function practiceCard(outcome, list, older) {
+    var has = Array.isArray(list) && list.length > 0;
+    if (outcome === "failed") return { show: has ? list : [], line: has ? PRACTICE_OLD : PRACTICE_FAILED, retry: true, older: false };
+    if (outcome !== "ok" || (!has && !older)) return null;
+    return { show: has ? list : [], line: has ? null : PRACTICE_NONE, retry: false, older: !!older };
+  }
+
+  // ?mock=: three made-up sets on the page's day and before it (`asked` =
+  // `first`), one more behind „Rodyti senesnes“; mock=empty has none.
+  function mockPractice(first, asked, variant) {
+    if (variant === "empty") return { sets: [], older: false };
+    var rect = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 110"><rect x="10" y="10" width="160" height="80" fill="#eef3ff" stroke="#335" stroke-width="2"/>' +
+      '<text x="90" y="105" font-size="14" text-anchor="middle">6 cm</text><text x="185" y="55" font-size="14">3 cm</text></svg>';
+    // [type, prompt, data, the right answer, the first answer, the last answer, steps]
+    var M = [
+      ["quick_math", "Apšilimas", { expr: "6 × 7" }, { value: 42 }, { value: 42 }],
+      ["quick_math", "Apšilimas", { expr: "54 : 9" }, { value: 6 }, { value: 7 }, { value: 6 }, ["9 · 6 = 54, todėl 54 : 9 = 6."]],
+      ["number_input", "Apskaičiuok: 305 − 148", {}, { value: 157 }, { value: 157 }],
+      ["number_input", "Kiek obuolių liko Tomui?", { text: "Tomas turėjo 24 obuolius. Trečdalį jų atidavė Rugilei, o 5 suvalgė." }, { value: 11 }, { value: 16 }, { value: 3 },
+        ["Trečdalis obuolių: 24 : 3 = 8.", "Liko atidavus: 24 − 8 = 16.", "Liko suvalgius: 16 − 5 = 11."]],
+      ["compare", "Palygink skaičius.", { left: 4080, right: 4800 }, { sign: "<" }, { sign: "<" }],
+      ["number_input", "Stačiakampio ilgis 6 cm, plotis 3 cm. Koks jo perimetras centimetrais?", { svg: rect, svg_alt: "Stačiakampis, kraštinės pažymėtos centimetrais." }, { value: 18 }, { value: 18 }],
+      ["choice", "Kuri trupmena didžiausia?", { options: ["1/4", "1/3", "1/2"] }, { index: 2 }, { index: 0 }, null, ["Kuo mažiau lygių dalių, tuo dalis didesnė.", "1/2 yra didžiausia."]],
+      ["match", "Sujunk veiksmą su jo atsakymu.", { left: ["6 · 4", "3 · 9"], right: ["27", "24"] }, { pairs: [[0, 1], [1, 0]] }, { pairs: [[0, 1], [1, 0]] }],
+      ["number_input", "Kiek minučių yra 2 valandose?", {}, { value: 120 }, { value: 120 }],
+      ["number_input", "Išspręsk lygtį: x + 15 = 42. Kiek lygus x?", {}, { value: 27 }, { value: 27 }],
+    ];
+    var L = [
+      ["choice", "Kur Saulė rado raktą?", { options: ["Po suolu", "Kieme", "Kuprinėje"] }, { index: 0 }, { index: 0 }],
+      ["word_gap", "Įrašyk žodį.", { sentence: "Katė guli ant ___.", options: ["stalo", "stalas", "stalą"] }, { index: 0 }, { index: 0 }],
+      ["syllable_build", "Sudėk žodį", { syllables: ["ra", "ka", "ma"], target: "kamara" }, { word: "kamara" }, { word: "kamara" }],
+    ];
+    var E = [
+      ["letter_flash", "Greitai: kuri raidė blykstelėjo – n ar u?", { options: ["n", "u"], sequence: ["n", "u", "u", "n"] }, { sequence: ["n", "u", "u", "n"] }, false],
+      ["letter_hunt", "Raidžių medžioklė: per 30 s paliesk visas raides „b“.", { grid: ["bdpb", "dbpd"], target: "b", seconds: 30 }, { count: 3 }, true],
+      ["line_find", "Rask 2-oje eilutėje 3-ią skaičių ir paliesk jį.", { rows: [[12, 47, 90], [31, 58, 64]], row: 2, col: 3 }, { value: 64 }, { picked_row: 1, picked_col: 3 }, { picked_row: 2, picked_col: 3 }],
+    ];
+    var O = [
+      ["quick_math", "Apšilimas", { expr: "8 × 3" }, { value: 24 }, { value: 24 }],
+      ["number_input", "Benas perskaitė 12 puslapių, vakar – 9. Kiek iš viso?", {}, { value: 21 }, { value: 21 }],
+    ];
+    function set(id, back, subject, title, rows, minutes) {
+      var items = [{ id: id + "-0", type: "open_schema", prompt: "Prisimink taisyklę.", data: {} }];
+      var answers = [{ item_id: id + "-0", answer: {}, correct: null, seconds: 15 }];
+      var good = 0;
+      rows.forEach(function (r, i) {
+        var it = { id: id + "-" + (i + 1), type: r[0], prompt: r[1], data: r[2], answer: r[3] };
+        if (r[6]) it.steps = r[6];
+        items.push(it);
+        var games = typeof r[4] === "boolean"; // a game: only right or wrong
+        var last = r[5] || r[4];
+        var ok = games ? r[4] : JSON.stringify(last) === JSON.stringify(r[3]) || (r[0] === "line_find" && last.picked_row === r[2].row && last.picked_col === r[2].col);
+        if (ok) good++;
+        var a = { item_id: it.id, answer: games ? {} : last, correct: ok, seconds: 18 + 11 * i };
+        if (!games) { a.attempts = r[5] ? 2 : 1; a.first_answer = r[4]; }
+        answers.push(a);
+      });
+      var day = shiftDate(first, -back);
+      return { set_id: id, day: day, subject: subject, title: title, items: items, answers: answers,
+        correct_count: good, total_autochecked: rows.length, duration_seconds: minutes * 60, submitted_at: day + "T10:00:00Z" };
+    }
+    if (asked < first) return { sets: [set("mock-set-old", 9, "matematika", "Matematika: kartojimas", O, 4)], older: false };
+    return { older: true, sets: [
+      set("mock-set-mat", 0, "matematika", "Matematika: veiksmai ir uždaviniai", M, 14),
+      set("mock-set-lt", 1, "lietuviu", "Lietuvių kalba: skaitymas", L, 9),
+      set("mock-set-ex", 3, "pratimai", "Pratimai akims", E, 6),
+    ] };
+  }
+
   global.PlanCore = {
     isoFromDate: isoFromDate, parseDate: parseDate, shiftDate: shiftDate,
     shortDate: shortDate, dateLabel: dateLabel, mondayOf: mondayOf, plural: plural,
@@ -2419,5 +2671,8 @@
     pointsGen: pointsGen, scoreText: scoreText, secondsText: secondsText, minutesUsed: minutesUsed, promptShort: promptShort,
     answerText: answerText, testTasks: testTasks, testTopics: testTopics, testView: testView, testsList: testsList,
     testsOutcome: testsOutcome, testsCard: testsCard, mockTests: mockTests,
+    PRACTICE_FAILED: PRACTICE_FAILED, PRACTICE_OLD: PRACTICE_OLD, practiceScore: practiceScore, slipLine: slipLine,
+    practiceTasks: practiceTasks, practiceView: practiceView, practiceList: practiceList, practiceOutcome: practiceOutcome,
+    practiceAdd: practiceAdd, practiceNext: practiceNext, practiceCard: practiceCard, mockPractice: mockPractice,
   };
 })(typeof window !== "undefined" ? window : this);
