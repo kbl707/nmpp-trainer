@@ -11,17 +11,24 @@ const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const sandbox = { window: {} };
 for (const f of ["games.js", "look/results.js"]) vm.runInNewContext(read(f), sandbox);
 const R = sandbox.window.NMPPResults;
+const { lookItem } = sandbox.window.NMPPGames; // how app.js hands an item to the look
 
 // every type app.js can show, from its own list of renderers
 const TYPES = [...read("app.js").matchAll(/^    (\w+)\(container, item\) \{/gm)].map((m) => m[1]);
-const NEITHER = ["open_schema", "passage", "printable", "read_aloud", "trace"]; // an `open_schema` without a number
+const NEITHER = ["open_schema", "passage", "printable", "read_aloud", "sentence_read", "trace"]; // an `open_schema` without a number
 const NUMBER = { answer: { value: 1 } };
+const LINES = { sentences: [{ lines: ["Lapė norėjo", "obuolio."] }] };
+const SENTENCES = [
+  { id: "sentence_read", type: "sentence_read", data: LINES }, // a text to read
+  { id: "sentence-check", type: "sentence_read", data: { ...LINES, check: { kind: "yes_no" } }, answer: { index: 0 } },
+];
 
 test("the place's last number is the count at the end, for every item type", () => {
-  assert.equal(TYPES.length, 16);
+  assert.equal(TYPES.length, 17);
   assert.ok(NEITHER.every((t) => TYPES.includes(t)));
   const items = [
-    ...TYPES.map((type) => ({ id: type, type })),
+    ...TYPES.filter((type) => type !== "sentence_read").map((type) => ({ id: type, type })),
+    ...SENTENCES.map(lookItem),
     { id: "number", type: "open_schema", ...NUMBER }, // a card that asks for a number
     { id: "unknown", type: "new_type", ...NUMBER }, // drawn as such a card
     { id: "unknown-text", type: "new_type" },

@@ -601,3 +601,194 @@ test("signInQuery: whose page it is, the day and the subject; no other part", ()
   assert.equal(G.signInQuery("h", ""), "?who=h&back=trainer");
   assert.equal(G.signInQuery("l", "?subject=gamta&date=2099-01-05&x=1"), "?who=l&back=trainer&date=2099-01-05&subject=gamta");
 });
+
+// ---- sentence_read (SPEC.md §13.8) --------------------------------------------
+
+const SAMPLE = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "l-reading-sample.json"), "utf8")).items;
+const sampleItem = (id) => SAMPLE.find((i) => i.id === id);
+const [YES_NO, OPTIONS, OPTIONS_2, YES_NO_2, TALE] = ["s1", "s2", "s4", "s5", "story"].map(sampleItem);
+const view = (it, st) => plain(G.sentenceView(it, st));
+// the item with `change` made on its copy
+const changed = (it, change) => {
+  const copy = JSON.parse(JSON.stringify(it));
+  change(copy);
+  return copy;
+};
+
+test("sentenceOk: every kind of the sample passes, each wrong shape fails", () => {
+  for (const it of SAMPLE.filter((i) => i.type === "sentence_read")) assert.ok(G.sentenceOk(it), it.id);
+  assert.ok(G.sentenceOk(changed(YES_NO, (i) => { delete i.data.check.question; delete i.data.level; delete i.data.check.why; })));
+  const wrong = {
+    "no data": (i) => { delete i.data; },
+    "no sentences": (i) => { i.data.sentences = []; },
+    "13 sentences": (i) => { i.data.sentences = Array(13).fill({ lines: ["Lyja."] }); },
+    "a sentence without lines": (i) => { i.data.sentences = [{ lines: [] }]; },
+    "five lines": (i) => { i.data.sentences = [{ lines: ["a", "b", "c", "d", "e"] }]; },
+    "an empty line": (i) => { i.data.sentences[0].lines[1] = "  "; },
+    "a line that is no text": (i) => { i.data.sentences[0].lines[1] = 5; },
+    "a text for a sentence": (i) => { i.data.sentences = ["Lyja."]; },
+    "no answer": (i) => { delete i.answer; },
+    "an answer outside": (i) => { i.answer.index = 3; },
+    "an answer that is no index": (i) => { i.answer = { index: "1" }; },
+    "an unknown kind": (i) => { i.data.check.kind = "pictures"; },
+    "two options": (i) => { i.data.check.options.pop(); },
+    "four options": (i) => { i.data.check.options.push("Kriaušė"); },
+    "an empty option": (i) => { i.data.check.options[0] = ""; },
+    "no question": (i) => { delete i.data.check.question; },
+    "another type": (i) => { i.type = "choice"; },
+  };
+  for (const [name, change] of Object.entries(wrong)) assert.equal(G.sentenceOk(changed(OPTIONS, change)), false, name);
+  assert.equal(G.sentenceOk(changed(YES_NO, (i) => { i.answer.index = 2; })), false);
+  assert.equal(G.sentenceOk(null), false);
+});
+
+test("sentence_read: yes_no has one try, options two", () => {
+  assert.equal(G.maxAttempts(YES_NO), 1);
+  assert.equal(G.maxAttempts(OPTIONS), 2);
+  assert.ok(G.checkAnswer(OPTIONS, { index: 1 }));
+  assert.ok(!G.checkAnswer(OPTIONS, { index: 0 }));
+});
+
+test("sentence_read, level 1: the sentence, the question and the answers at once", () => {
+  assert.deepEqual(view(YES_NO, G.sentenceStart(YES_NO, 0)), {
+    lines: ["Ežys ėjo", "per mišką."], note: false, question: "Ar ežys ėjo per lauką?", answers: ["Taip", "Ne"],
+    wrong: [], again: false, given: null, next: false, back: false, look: false, over: false,
+  });
+  const plainOne = changed(YES_NO, (i) => { delete i.data.check.question; });
+  assert.equal(view(plainOne, G.sentenceStart(plainOne, 0)).question, "Ar tai tiesa?");
+});
+
+test("sentence_read, level 2: the sentence, then the question without it, and the way back", () => {
+  let st = G.sentenceStart(OPTIONS_2, 0);
+  const first = view(OPTIONS_2, st);
+  assert.deepEqual([first.lines, first.note, first.question, first.answers, first.next, first.look], [["Lapė norėjo", "obuolio."], true, null, null, true, false]);
+  st = G.sentenceNext(OPTIONS_2, st, 1000);
+  const second = view(OPTIONS_2, st);
+  assert.deepEqual([second.lines, second.note, second.question, second.answers.length, second.next, second.look], [null, false, "Ko norėjo lapė?", 3, false, true]);
+  st = G.sentenceLook(OPTIONS_2, st, 2000);
+  assert.deepEqual(view(OPTIONS_2, st), first);
+  assert.deepEqual(view(OPTIONS_2, G.sentenceNext(OPTIONS_2, st, 3000)), second);
+});
+
+test("sentence_read, options: the first wrong pick leaves two answers, the second ends the item", () => {
+  for (const it of [OPTIONS, OPTIONS_2]) {
+    let st = G.sentenceStart(it, 0);
+    if (it === OPTIONS_2) st = G.sentenceNext(it, st, 1000);
+    st = G.sentencePick(it, st, 0, 5000);
+    const lines = it.data.sentences[0].lines;
+    const again = view(it, st);
+    assert.deepEqual([again.lines, again.answers.length, again.wrong, again.again, again.look, again.next, again.over], [lines, 3, [0], true, false, false, false]);
+    assert.equal(G.sentencePick(it, st, 0, 6000), st, "the same one cannot be picked again");
+    st = G.sentencePick(it, st, 2, 7000);
+    const over = view(it, st);
+    assert.deepEqual([over.lines, over.answers, over.again, over.given, over.next, over.over], [lines, null, false, { index: 2 }, true, true]);
+    assert.equal(G.sentencePick(it, st, 1, 8000), st, "nothing is picked after the end");
+    // what the shared look's panel reads: the right answer in words, `why` as its line
+    assert.equal(G.answerText(it, over.given), it.data.check.options[2]);
+    assert.equal(G.answerText(G.lookItem(it), G.lookItem(it).answer), it.data.check.options[1]);
+    assert.equal(G.lookItem(it).hint, it.data.check.why);
+  }
+});
+
+test("sentence_read, yes_no: the first wrong pick ends the item, with the sentence on the screen", () => {
+  const st = G.sentencePick(YES_NO_2, G.sentenceNext(YES_NO_2, G.sentenceStart(YES_NO_2, 0), 1000), 0, 4000);
+  const over = view(YES_NO_2, st);
+  assert.deepEqual([over.lines, over.over, over.given, over.look], [["Ežys davė jai", "pusę."], true, { index: 0 }, false]);
+});
+
+test("sentence_read: what is saved after a right first, a right second and no right pick", () => {
+  const saved = (it, ...picks) => plain(G.sentenceEntry(it, picks.reduce((st, p, i) => G.sentencePick(it, st, p, 3000 * (i + 1)), G.sentenceStart(it, 0))));
+  const rest = { word_count: 4, backs: 0, looks: 0 };
+  assert.deepEqual(saved(OPTIONS, 1), { answer: { index: 1 }, correct: true, attempt: 1, extra: { attempts: 1, first_answer: { index: 1 }, ...rest, sentence_ms: [3000] } });
+  assert.deepEqual(saved(OPTIONS, 0, 1), { answer: { index: 1 }, correct: true, attempt: 2, extra: { attempts: 2, first_answer: { index: 0 }, ...rest, sentence_ms: [6000] } });
+  assert.deepEqual(saved(OPTIONS, 0, 2), { answer: { index: 2 }, correct: false, attempt: 2, extra: { attempts: 2, first_answer: { index: 0 }, ...rest, sentence_ms: [6000] } });
+  assert.deepEqual([saved(YES_NO, 0).correct, saved(YES_NO, 0).extra.attempts], [false, 1]);
+  assert.deepEqual([G.starsFor(true, 1), G.starsFor(true, 2), G.starsFor(false, 2), G.starsFor(null, 0)], [2, 1, 0, 0]);
+});
+
+test("sentence_read without a check: paged, not scored, no task", () => {
+  let st = G.sentenceStart(TALE, 0);
+  assert.deepEqual([view(TALE, st).back, view(TALE, st).next, view(TALE, st).note], [false, true, false]);
+  st = G.sentenceNext(TALE, st, 1000);
+  assert.deepEqual([view(TALE, st).lines, view(TALE, st).back], [["Po medžiu", "gulėjo obuolys."], true]);
+  for (let i = 2; i <= 8; i++) st = G.sentenceNext(TALE, st, 1000 * i);
+  assert.ok(view(TALE, st).over);
+  const entry = plain(G.sentenceEntry(TALE, st));
+  assert.deepEqual(entry, { answer: null, correct: null, attempt: 0, extra: { word_count: 28, sentence_ms: Array(8).fill(1000), backs: 0, looks: 0 } });
+  assert.equal([entry, { correct: true }].filter((a) => a.correct !== null).length, 1); // as app.js counts total_autochecked
+  assert.equal(G.lookItem(TALE).answer, undefined);
+});
+
+test("sentence_read: time comes back to the same sentence; backs, looks and fast are counted", () => {
+  let st = G.sentenceStart(TALE, 0);
+  st = G.sentenceNext(TALE, st, 1000);
+  st = G.sentenceBack(TALE, st, 1500);
+  assert.equal(st.at, 0);
+  assert.equal(G.sentenceBack(TALE, st, 1600), st, "nothing before the first");
+  st = G.sentenceNext(TALE, st, 3500);
+  st = G.sentenceNext(TALE, st, 4500);
+  assert.deepEqual([plain(st.ms).slice(0, 3), st.backs], [[3000, 1500, 0], 1]);
+
+  st = G.sentenceNext(OPTIONS_2, G.sentenceStart(OPTIONS_2, 0), 2000);
+  st = G.sentenceNext(OPTIONS_2, G.sentenceLook(OPTIONS_2, st, 5000), 5700); // 3 s at the question do not count
+  st = G.sentencePick(OPTIONS_2, st, 0, 6000);
+  st = G.sentencePick(OPTIONS_2, st, 1, 7000); // the sentence was back for 1 s
+  const { extra } = plain(G.sentenceEntry(OPTIONS_2, st));
+  assert.deepEqual([extra.sentence_ms, extra.looks, "fast" in extra], [[3700], 1, false]);
+
+  const pickedAt = (ms) => plain(G.sentenceEntry(OPTIONS, G.sentencePick(OPTIONS, G.sentenceStart(OPTIONS, 0), 1, ms))).extra;
+  assert.equal(pickedAt(999).fast, true);
+  assert.ok(!("fast" in pickedAt(1000)));
+  // on level 2 the clock of `fast` starts with the answers, not with the sentence
+  st = G.sentencePick(OPTIONS_2, G.sentenceNext(OPTIONS_2, G.sentenceStart(OPTIONS_2, 0), 9000), 1, 9500);
+  assert.equal(G.sentenceEntry(OPTIONS_2, st).extra.fast, true);
+});
+
+test("sentence_read: earlier sentences of a checked item are paged through first", () => {
+  const two = changed(OPTIONS, (i) => { i.data.sentences.unshift({ lines: ["Buvo ruduo."] }); });
+  let st = G.sentenceStart(two, 0);
+  assert.deepEqual([view(two, st).question, view(two, st).next], [null, true]);
+  st = G.sentenceNext(two, st, 1000);
+  assert.deepEqual([view(two, st).question, view(two, st).next, view(two, st).back], ["Kas gulėjo po medžiu?", false, true]);
+  assert.equal(view(two, G.sentencePick(two, st, 0, 2000)).back, false);
+});
+
+test("sentence_read: a reload in the middle starts the item from its first sentence", () => {
+  const items = [YES_NO, TALE];
+  const at = plain(G.resumePoint(items, [{ item_id: YES_NO.id, answer: { index: 1 }, correct: true }], 1));
+  assert.deepEqual(at, { index: 1, stage: "item" });
+  assert.deepEqual([G.sentenceStart(TALE, 0).at, plain(G.sentenceStart(TALE, 0).ms)], [0, Array(8).fill(0)]);
+  // one that ended wrong and was saved is not shown again
+  assert.deepEqual(plain(G.resumePoint(items, [{ item_id: YES_NO.id, answer: { index: 0 }, correct: false }], 0)), { index: 1, stage: "item" });
+});
+
+test("sentencePanel: the title, then a sentence a line, its lines joined by a space", () => {
+  assert.deepEqual(plain(G.sentencePanel(TALE)), {
+    title: "Ežys ir obuolys",
+    text: "Ežys ėjo per mišką.\nPo medžiu gulėjo obuolys.\nEžys labai apsidžiaugė.\nJis nešė obuolį namo.\nKelyje sutiko lapę.\nLapė norėjo obuolio.\nEžys davė jai pusę.\nAbu buvo sotūs.",
+  });
+  assert.equal(G.sentencePanel(YES_NO).title, "");
+});
+
+test("textOpened: each opening of the text is counted, before the question is saved and after", () => {
+  const count = { text_opens: 0 };
+  G.textOpened(count, [], "q1");
+  G.textOpened(count, [{ item_id: "story" }], "q1");
+  assert.equal(count.text_opens, 2);
+  const answers = [{ item_id: "story" }, { item_id: "q1", text_opens: 2 }];
+  G.textOpened(count, answers, "q1");
+  assert.deepEqual([answers[1].text_opens, answers[0].text_opens], [3, undefined]);
+});
+
+test("quietPart: a sentence and a question about one; null on every other task", () => {
+  const items = [...SAMPLE, { id: "p", type: "passage", data: { text: "x" } }, { id: "z", type: "choice", passage_ref: "p" }, changed(YES_NO, (i) => { delete i.data.part; })];
+  assert.deepEqual(items.map((_, i) => G.quietPart(items, i)), [...Array(5).fill("Perskaityk ir parodyk"), ...Array(3).fill("Istorija"), null, null, ""]);
+  assert.equal(G.quietPart(items, items.length), null);
+});
+
+test("answerText: sentence_read gives the option's words, „Taip“ and „Ne“", () => {
+  assert.equal(G.answerText(OPTIONS, { index: 0 }), "Grybas");
+  assert.equal(G.answerText(OPTIONS, { index: 3 }), null);
+  assert.deepEqual([G.answerText(YES_NO, { index: 0 }), G.answerText(YES_NO, { index: 1 })], ["Taip", "Ne"]);
+  assert.equal(G.answerText(TALE, { index: 0 }), null);
+});

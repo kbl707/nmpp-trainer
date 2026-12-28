@@ -54,7 +54,10 @@ const ITEMS = [
   { id: "line", type: "trace", prompt: "Apvesk pirštu figūrą, lėtai", data: { path: "wave", laps: 2 }, answer: null },
   { id: "sheet", type: "printable", prompt: "Atsispausdink lapą ir atlik jį pieštuku.", data: { title: "Darbo lapas", url: "https://example.com/lapas.html", week_note: "Šis lapas yra visai savaitei." } },
   { id: "aloud", type: "read_aloud", data: { title: "Laivelis", text: "Tomas plukdė laivelį.", syllables: "To-mas pluk-dė lai-ve-lį." } },
+  { id: "sentence", type: "sentence_read", data: { sentences: [{ lines: ["Lapė norėjo", "obuolio."] }], check: { kind: "options", question: "Ko norėjo lapė?", options: ["Grybo", "Obuolio", "Riešuto"] } }, answer: { index: 1 } },
 ];
+// L's reading session, a set nobody has: SPEC.md §13.8
+const READING = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/l-reading-sample.json"), "utf8"));
 const item = (id, more) => ({ ...ITEMS.find((i) => i.id === id), ...more });
 const TWO = { id: "two", type: "choice", prompt: "Kuris skaičius didesnis?", data: { options: ["708", "780"] }, answer: { index: 1 }, hint: "Lygink dešimtis: 8 daugiau už 0." };
 const sums = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, type: "number_input", prompt: `${12 + i} + ${7 * i + 5} = ?`, data: {}, answer: { value: 17 + 8 * i }, hint: "Sudėk dešimtis, tada vienetus." }));
@@ -436,6 +439,10 @@ async function everyType(p, who) {
       await sleep(400);
       await p.press("v");
     }
+    if (it.type === "sentence_read") {
+      await p.press("Obuolio"); // the pick is the check
+      continue;
+    }
     if (it.type === "read_aloud") {
       for (let i = 0; i <= 3; i++) {
         await p.go();
@@ -539,6 +546,156 @@ async function gameAndSimilar(p) {
   const [saved] = await p.calls("trainer_save");
   const { seconds, ...kept } = saved.p_answers[1].again;
   assert.deepEqual([saved.p_answers.length, kept], [2, { answer: { value: 14 }, correct: false, attempts: 2 }]);
+}
+
+// A reading session, sentence by sentence: every state of `sentence_read`, the
+// questions about the story, and what is saved.
+async function sentences(p, who) {
+  // the screen in words, and what must hold on it: no line broken or cut, every
+  // button inside the first screen, no stars, no listen button, no clock
+  const screen = async (want) => {
+    const got = await p.js(`(() => {
+      const seen = (q) => [...document.querySelectorAll(q)].filter((e) => e.offsetParent), text = (q) => seen(q).map((e) => e.textContent.trim());
+      const one = (q) => text(q)[0] ?? null;
+      const spans = seen(".sentence-text span");
+      return {
+        part: one("#part-name"), place: document.getElementById("progress-label").textContent, note: one(".sentence-note"),
+        lines: spans.map((e) => e.textContent), question: one(".sentence-question"), answers: text(".sentence-card .option-btn"),
+        shut: seen(".sentence-card .option-btn").filter((b) => b.disabled).map((b) => b.textContent), again: one(".try-wrong"),
+        given: one(".marked-given"), solution: text(".result-solution dd, .solution-line"), buttons: text(".btn-row button"),
+        whole: spans.every((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return r.getClientRects().length === 1 && b.left >= 0 && b.right <= innerWidth; }),
+        inside: seen("#screen button").every((b) => b.getBoundingClientRect().bottom <= innerHeight),
+        extra: seen("#stars-badge, .speak-btn, #timer, .hint-btn, .rule-btn, .item-svg-wrap").length,
+      };
+    })()`);
+    const none = { note: null, lines: [], question: null, answers: [], shut: [], again: null, given: null, solution: [], buttons: [], whole: true, inside: true, extra: 0 };
+    assert.deepEqual(got, { ...none, ...want });
+  };
+  const part = "Perskaityk ir parodyk";
+  const place = (n) => `${n} užduotis iš 7`;
+  const AGAIN = "Neteisingai. Perskaityk sakinį dar kartą.";
+  await p.open({ sets: [{ ...set("read", READING.subject, READING.items) }], voice: true });
+
+  const one = { part, place: place(1), lines: ["Ežys ėjo", "per mišką."], question: "Ar ežys ėjo per lauką?" };
+  await screen({ ...one, answers: ["Taip", "Ne"] });
+  await p.shot("read-level1-yes-no");
+  await p.press("Taip");
+  await screen({ ...one, given: "Taip", solution: ["Ne", "Sakinyje parašyta: ežys ėjo per mišką."], buttons: ["Toliau"] });
+  await p.shot("read-yes-no-over");
+  await p.press("Toliau");
+
+  const two = { part, place: place(2), lines: ["Po medžiu", "gulėjo obuolys."], question: "Kas gulėjo po medžiu?", answers: ["Grybas", "Obuolys", "Riešutas"] };
+  await screen(two);
+  await p.shot("read-level1-options");
+  await p.size(390, 844);
+  await screen(two);
+  await p.shot("read-level1-options-390");
+  await p.press("Grybas");
+  await screen({ ...two, shut: ["Grybas"], again: AGAIN });
+  await p.shot("read-first-wrong-390");
+  await p.size(...PAGES[who].size);
+  assert.deepEqual(await p.js(`(() => { const c = getComputedStyle(document.querySelector(".option-btn:disabled")); return [c.borderTopColor, c.backgroundColor, document.querySelectorAll("#screen .result-sign").length]; })()`), ["rgb(192, 57, 43)", "rgb(253, 236, 234)", 0]);
+  await p.shot("read-first-wrong");
+  await p.press("Riešutas");
+  const { answers, ...twoOver } = two;
+  await screen({ ...twoOver, given: "Riešutas", solution: ["Obuolys", "Sakinyje parašyta: gulėjo obuolys."], buttons: ["Toliau"] });
+  await p.shot("read-options-over");
+  await p.enter(false); // Enter is the button
+  await p.press("Lapę");
+  assert.equal(await p.js(`document.getElementById("praise-toast").innerText.replace(/\\s+/g, " ").trim()`), "✓ Teisingai");
+  await p.shot("read-right", true);
+
+  const four = { part, place: place(4) };
+  const sentence = { ...four, note: "Perskaityk:", lines: ["Lapė norėjo", "obuolio."], buttons: ["Toliau"] };
+  const question = { ...four, question: "Ko norėjo lapė?", answers: ["Grybo", "Obuolio", "Riešuto"] };
+  await screen(sentence);
+  await p.shot("read-level2-sentence");
+  await p.press("Toliau");
+  await screen({ ...question, buttons: ["Pažiūrėti sakinį dar kartą"] });
+  await p.shot("read-level2-question");
+  await p.press("Pažiūrėti sakinį dar kartą");
+  await screen(sentence);
+  await p.press("Toliau");
+  await p.press("Riešuto");
+  await screen({ ...question, lines: sentence.lines, shut: ["Riešuto"], again: AGAIN });
+  await p.shot("read-level2-first-wrong");
+  await p.press("Obuolio");
+  await p.press("Toliau");
+  await p.press("Ne");
+
+  const story = READING.items.find((i) => i.id === "story").data.sentences.map((x) => x.lines);
+  const tale = (i, buttons = ["Atgal", "Toliau"]) => screen({ part: "Istorija", place: "", lines: story[i], buttons });
+  await tale(0, ["Toliau"]);
+  await p.press("Toliau");
+  await tale(1);
+  await p.press("Toliau");
+  // a page opened again in the middle of the story starts it from its first sentence
+  await p.open({ sets: [{ ...set("read", READING.subject, READING.items) }], voice: true }, true);
+  await tale(0, ["Toliau"]);
+  await p.press("Toliau");
+  await p.shot("read-story-back");
+  await p.press("Atgal");
+  await tale(0, ["Toliau"]);
+  for (let i = 1; i < 8; i++) {
+    await p.press("Toliau");
+    await tale(i);
+  }
+  await p.press("Toliau");
+
+  const panel = () => p.js(`(() => { const b = document.querySelector(".passage-body"); return [document.querySelector(".passage-title").textContent, b.hidden, document.querySelectorAll("#screen .speak-btn").length, document.getElementById("part-name").textContent, !!document.getElementById("stars-badge").offsetParent]; })()`);
+  assert.deepEqual(await panel(), ["Ežys ir obuolys", true, 0, "Istorija", false]);
+  await p.shot("read-question-closed");
+  await p.press("Rodyti tekstą");
+  assert.deepEqual((await panel())[1], false);
+  assert.equal(await p.js(`document.querySelector(".passage-body").innerText`), story.map((l) => l.join(" ")).join("\n"));
+  await p.shot("read-question-open");
+  await p.press("Suslėpti tekstą");
+  await p.press("Rodyti tekstą");
+  await p.press("Po medžiu");
+  await p.press("Toliau");
+  assert.deepEqual((await panel())[1], true);
+  await p.press("Ežys pasidalijo obuoliu");
+  await p.press("Toliau");
+
+  await p.end("Šiandien atlikta", ["Baigti"], "wwrrrrr", ["⭐ +4"]);
+  assert.ok(await p.js(`!!document.getElementById("stars-badge").offsetParent && document.getElementById("part-name").hidden`), "the stars are back");
+  await p.shot("read-end");
+  await p.tap(".result-row", 1);
+  for (const text of ["Po medžiu gulėjo obuolys.", "Kas gulėjo po medžiu?", "Tavo atsakymas", "Riešutas", "Sakinyje parašyta: gulėjo obuolys."]) await p.sees(text);
+  await p.shot("read-end-open-row");
+
+  const [saved] = await p.calls("trainer_save");
+  assert.deepEqual(saved.p_answers.map((a) => [a.item_id, a.answer?.index ?? null, a.correct, a.stars, a.attempts ?? null, a.first_answer?.index ?? null, a.looks ?? null, a.backs ?? null, a.text_opens ?? null]), [
+    ["s1", 0, false, 0, 1, 0, 0, 0, null],
+    ["s2", 2, false, 0, 2, 0, 0, 0, null],
+    ["s3", 0, true, 2, 1, 0, 0, 0, null],
+    ["s4", 1, true, 1, 2, 2, 1, 0, null],
+    ["s5", 1, true, 2, 1, 1, 0, 0, null],
+    ["story", null, null, 0, null, null, 0, 1, null],
+    ["q1", 1, true, 2, 1, 1, null, null, 2],
+    ["q2", 0, true, 2, 1, 0, null, null, 0],
+  ]);
+  const times = saved.p_answers.filter((a) => a.sentence_ms);
+  assert.deepEqual(times.map((a) => a.sentence_ms.length), [1, 1, 1, 1, 1, 8]);
+  assert.ok(times.every((a) => a.sentence_ms.every((ms) => Number.isInteger(ms) && ms >= 0) && a.word_count > 0));
+
+  // a wrong shape is shown as an unknown type is, and is no task
+  await p.open({ sets: [set("bad", "lietuviu", [{ id: "x", type: "sentence_read", prompt: "Perskaityk sakinį.", data: { sentences: [] } }, TWO])] });
+  await p.sees("Perskaityk sakinį.");
+  assert.equal(await p.js(`document.querySelectorAll(".sentence-card, #part-name:not([hidden])").length`), 0);
+  await p.press("Padariau ✔");
+  await p.until(`document.getElementById("progress-label").textContent === "1 užduotis iš 1"`);
+
+  if (who === "l") {
+    await p.open({ sets: [set("size", "lietuviu", READING.items.slice(1))] });
+    await measure(p, [[".sentence-text", "font-size", "42px"], [".sentence-text", "font-weight", "400"], [".sentence-text", "line-height", "63px"], [".sentence-question", "font-size", "32px"], [".sentence-question", "font-weight", "600"], [".sentence-question", "margin-top", "44px"], [".sentence-card .option-btn", "height", 64]]);
+    assert.ok((await p.js(`document.querySelector(".sentence-card").offsetWidth`)) <= 660);
+    await p.press("Grybas");
+    await measure(p, [[".try-wrong", "font-size", "24px"]]);
+    await p.size(699, 1000);
+    await measure(p, [[".sentence-text", "font-size", "34px"]]);
+    await p.size(...PAGES.l.size);
+  }
 }
 
 async function answerSums(p, n, wrongAt = []) {
@@ -706,6 +863,7 @@ async function walk(who) {
   await everyType(p, who);
   await everyWrong(p);
   await gameAndSimilar(p);
+  await sentences(p, who);
   await p.leave();
 }
 

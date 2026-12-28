@@ -15,6 +15,14 @@
   margin-bottom: 12px;
 }
 
+/* on a quiet screen (SPEC.md §13.8) the name of the session's part, on the left */
+#part-name {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.4;
+}
+
 #stars-badge {
   font-size: 17px;
   font-weight: 500;
@@ -76,6 +84,47 @@
   justify-content: center;
   gap: 10px;
 }
+
+/* ---- one sentence a screen (SPEC.md §13.8) -------------------------------- */
+
+/* the sentence in the middle of the screen's height, the buttons at its bottom */
+.sentence-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 0;
+}
+
+.sentence-body { margin: auto 0; }
+
+.sentence-text,
+.sentence-question,
+.sentence-note {
+  margin: 0;
+  text-align: center;
+}
+
+.sentence-text,
+.sentence-question {
+  font-family: var(--task);
+  letter-spacing: 0.01em;
+}
+
+.sentence-text { font-size: 26px; line-height: 1.5; }
+.sentence-text span { display: block; white-space: nowrap; } /* a line is never broken */
+.sentence-note { margin-bottom: 16px; color: var(--muted); }
+.sentence-question { font-weight: 600; line-height: 1.35; }
+.sentence-text + .sentence-question { margin-top: 24px; }
+.sentence-question + .choice-list,
+.sentence-question + .marked { margin-top: 24px; }
+.yes-no { flex-direction: row; }
+.sentence-card .btn-row { align-items: center; }
+
+/* the text above a question: a sentence a line */
+.sentence-lines { white-space: pre-line; }
 
 /* ---- the treasure chest (SPEC.md §7.4) ----------------------------------- */
 
@@ -266,10 +315,23 @@ body.learner-l .passage-toggle { min-height: 56px; font-size: 19px; }
 /* the place in the set; its row stays as high where a text has no place */
 body.learner-l #topbar-row { min-height: 1.7em; font-size: 19px; }
 
+/* one sentence a screen */
+body.learner-l #part-name,
+body.learner-l .sentence-card .quiet-btn { font-size: 19px; }
+body.learner-l .sentence-card .quiet-btn { min-height: 56px; }
+body.learner-l .sentence-text { font-size: 42px; }
+body.learner-l .sentence-question { font-size: 32px; }
+body.learner-l .sentence-text + .sentence-question { margin-top: 44px; }
+@media (max-width: 699px) {
+  body.learner-l .sentence-text { font-size: 34px; }
+}
+
 /* right and wrong */
 body.learner-l .marked-right,
 body.learner-l .hint-text,
 body.learner-l .try-wrong { font-size: 22px; }
+body.learner-l .sentence-note,
+body.learner-l .sentence-card .try-wrong { font-size: 24px; }
 body.learner-l .marked-given { font-size: 28px; }
 body.learner-l .result-sign { width: 40px; height: 40px; font-size: 21px; }
 body.learner-l .legend i { width: 16px; height: 16px; }

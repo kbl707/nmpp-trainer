@@ -153,6 +153,11 @@ mobile (<560px) default to collapsed with the toggle prominent. Passage
 lookup: search backwards in the items array for the `passage` item with that
 id; if not found, render the question normally (no crash, no panel).
 
+A `passage_ref` may also name a `read_aloud` (§13.4) or a `sentence_read`
+(§13.8). For a `sentence_read` the panel holds its sentences, one a line; it
+starts closed at every width, and each opening is counted in the question's
+saved entry (`text_opens`).
+
 Backward compatibility: unknown-type fallback still applies (old clients
 render `passage` as `open_schema`-like). Existing items without `passage_ref`
 are unaffected.
@@ -532,6 +537,7 @@ sections below name those where they say how the numbers are worked out. Writing
 - Hint: `Užuomina` (§7.3 types: only after the first wrong try)
 - End screen: `{Dalykas} atlikta` or `Šiandien atlikta` / `Teisingai atlikai {n} užduočių iš {m}.`
 - Compare buttons: `<` `>` `=`
+- `sentence_read` (§13.8): `Perskaityk:`, `Atgal`, `Pažiūrėti sakinį dar kartą`, the answers `Taip` / `Ne`, the question when none is given `Ar tai tiesa?`; a wrong pick with a try left: `Neteisingai. Perskaityk sakinį dar kartą.`; its row in the week card: `Sakinių skaitymas`
 
 ## 7.1 Rewards
 
@@ -643,6 +649,8 @@ Applies to `quick_math`, `number_input`, `choice`, `compare`, `match` only
 are L's own item types `syllable_build`/`word_gap`/`read_aloud`
 (§13.4), which keep the older one-retry flow (§7, `submitAttempt`): the
 second wrong try records the item and shows the same solution. Still one button, „Toliau“.
+`sentence_read` (§13.8) is outside this flow too: it has its own tries and no
+think-lock, hint button, `steps`, `again` or rule-card button.
 
 **Think time.** For `number_input`, `quick_math` and `compare` only,
 „Toliau“ is disabled for 6s after the item renders — a thin progress line
@@ -954,7 +962,7 @@ are pinned to full commit ids.
 │   └── schema.sql       # tables + RLS policies from §4/§6
 ├── seed/
 │   └── week1.sql        # INSERT of week-1 task_sets (see §10)
-├── tests/               # unit tests; look.walk.mjs walks every screen in Chrome with made-up sets
+├── tests/               # unit tests; look.walk.mjs walks every screen in Chrome with made-up sets (fixtures/)
 ├── SPEC.md              # this file
 └── README.md            # setup: create Supabase project, run schema.sql, fill config.js, enable GitHub Pages
 ```
@@ -1228,6 +1236,97 @@ to the read_aloud item, 1× `word_gap` (the sentence from §5's own example).
 - [x] Header switcher on `/` and `/l/uzduotys/` (removed 2026-12-17, brief `TEST-1-test-mode`: the header shows only the stars).
 - [x] Seed set applied for today; verified end-to-end.
 - [x] Lighthouse accessibility ≥ 95 on `/l/uzduotys/` (100/100, and `/` unaffected — also 100/100).
+
+### 13.8 `sentence_read`: one sentence a screen
+
+Decision #25, brief `READ-7-sentence-screens` (its amendment 1 wins over its
+text). For L's page; H's page shows it at its own base sizes.
+
+```jsonc
+{ "id": "s3", "type": "sentence_read",
+  "data": {
+    "part": "Perskaityk ir parodyk",        // optional: the name of the session's part
+    "title": "Ežys ir obuolys",             // optional: only for the text panel (§5.1)
+    "sentences": [                           // 1 to 12
+      { "lines": ["Lapė norėjo", "obuolio."] }   // 1 to 4 lines, each a non-empty text
+    ],
+    "level": 1,                              // 1 (default) or 2
+    "check": {                               // optional
+      "kind": "options",                     // "yes_no" or "options"
+      "question": "Ko norėjo lapė?",         // required for options; yes_no: „Ar tai tiesa?“ when absent
+      "options": ["Grybo", "Obuolio", "Riešuto"],  // "options" only: exactly 3 texts
+      "why": "Sakinyje parašyta: lapė norėjo obuolio."   // optional, one line
+    }
+  },
+  "answer": { "index": 1 } }                 // with a check only; yes_no: 0 = „Taip“, 1 = „Ne“
+```
+
+One line of `lines` is one line on the screen and is **never broken by the
+page**, so its length is the writer's: about 32 characters fit L's tablet and
+about 21 a phone. A wrong shape (`NMPPGames.sentenceOk`) is shown as an unknown
+type (§5). A `level` other than 2 counts as 1.
+
+**Without a check** (a story): a sentence a screen, „Toliau“; from the second
+sentence on a quiet „Atgal“ to its left. Not scored: `correct` is `null`, left
+out of `total_autochecked`, no task for the place in the set.
+
+**With a check**, asked about the last sentence (earlier ones are paged through
+first):
+
+- Level 1: the sentence, the question and the answers on one screen.
+- Level 2: „Perskaityk:“, the sentence and „Toliau“; then the question and the
+  answers without the sentence, and a quiet „Pažiūrėti sakinį dar kartą“ at the
+  bottom left, which shows the first screen again.
+- Picking an answer is the check; there is no „Toliau“ for it. `yes_no`: two
+  equal option buttons side by side, one try. `options`: three, two tries.
+- Right: the band „Teisingai“ (§7.1), then the next item.
+- Wrong with a try left: the picked option is soft red and cannot be picked
+  again; under the answers „Neteisingai. Perskaityk sakinį dar kartą.“; on level
+  2 the sentence comes back.
+- Wrong with no try left: the sentence and the question stay, the answers become
+  the child's answer marked „neteisingai“, then the solution with `why` as its
+  explanation, then „Toliau“ (the marks of §7).
+- Stars as §7.3: 2, 1 or 0.
+
+**The screens** (and those of a question whose `passage_ref` names such an item)
+have no stars badge, no listen button, no clock and no picture. In the header's
+place stands `data.part` on the left. The place in the set shows on an item with
+a check. The end screen is the usual one; an opened row shows the sentence and
+the question.
+
+| on L's page | size |
+|---|---|
+| the sentence | 42px, weight 400, line height 1.5; 34px under 700px of width |
+| the question | 32px, weight 600, 44px under the sentence |
+| „Perskaityk:“, the wrong-try line | 24px |
+| the part's name, the quiet buttons | 19px; the buttons at least 56px high |
+| the column | at most 660px; the main button at its bottom |
+
+**Saved** in the item's entry beside `item_id`, `answer`, `correct`, `seconds`,
+`stars` (keys inside `answers[]`, no migration):
+
+| key | meaning |
+|---|---|
+| `answer` | with a check `{ index }`, the last pick; without one `null` |
+| `attempts`, `first_answer` | with a check: 1 or 2; `{ index }` of the first pick |
+| `word_count` | words in all the item's sentences |
+| `sentence_ms` | `[ms, …]`, one per sentence: its time on the screen until „Toliau“ or a pick; every further look is added to the same sentence. The time on the solution's screen is not counted: the item is already saved |
+| `backs`, `looks` | presses of „Atgal“ and of „Pažiūrėti sakinį dar kartą“ |
+| `fast` | `true` when the first pick came under 1 second after the answers first appeared; otherwise absent |
+
+A question with `passage_ref` to such an item has `text_opens` (0 or more). None
+of this is shown to the child, and no words-a-minute figure is made from it
+(decision #12). A reload in the middle of an item starts it from its first
+sentence with nothing of it saved.
+
+The rules are pure functions in `games.js` (`sentence…`, `quietPart`,
+`textOpened`), tested in `tests/games.test.js`; the renderer in `app.js` draws
+what `sentenceView` says. `look/results.js` does not know the type by name, so
+`app.js` hands it every item through `NMPPGames.lookItem`: there an item with a
+check carries its answer's index as `answer.value` too, which makes it a task,
+and `why` as its `hint`. The sample set is `tests/fixtures/l-reading-sample.json`;
+`node tests/look.walk.mjs [folder]` plays it, without a database, and takes its
+pictures.
 
 ## 14. Home-study plan page
 
