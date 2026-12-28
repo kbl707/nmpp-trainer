@@ -1,0 +1,47 @@
+:root {
+  /* the look (docs/briefs/PLAY-1-playful-look.md); no colour is written
+     anywhere else (tests/styles.test.js) */
+  --ink: #26282d;
+  --muted: #5e5a52;
+  --accent: #2f6ad9;       /* what can be pressed */
+  --accent-dark: #2352ad;  /* the same, pressed */
+  --accent-soft: #eaf3ff;  /* the sky, soft backgrounds */
+  --data: #e2592a;         /* a warm accent, never text */
+  --data-soft: #fde3d3;
+  --success: #1f7a4d;      /* always with a mark and a word */
+  --success-soft: #e6f5ec;
+  --sun: #f6c945;          /* decoration, never a value */
+  --warm: #fff4e8;         /* a soft answer panel */
+  --hill: #bfe6cf;
+  --paper: #ffffff;
+  --hairline: #ece8e1;     /* between list rows */
+  --line: #cfcac1;         /* the edge of an option, a tile, a field */
+  --ring: #838892;         /* the ring of a task that is not right */
+  --shade: rgba(38, 40, 45, 0.14);
+
+  /* the training tasks' own */
+  --mark: #ffe27a;         /* the word being read */
+  --guide: #d6e4f7;        /* a line to follow */
+  --alert: #c0392b;        /* a wrong answer in a task, a wrong word, the red dot and ring of the eye exercises */
+  --alert-soft: #fdecea;
+
+  /* the root page's notebook (root.css) */
+  --label: #fffdf6;        /* the label's paper */
+  --pen: #2337a6;          /* ballpoint */
+  --pencil: #ffcf33;       /* the one bright thing: the main button */
+  --pencil-deep: #c99700;
+  --rule: #b9c6dc;
+  --edge: rgba(255, 255, 255, 0.22);
+  --edge-panel: rgba(255, 255, 255, 0.45);
+  --staple-light: #dfe3ea;
+  --staple-dark: #9aa3b2;
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-soft: rgba(0, 0, 0, 0.18);
+
+  --radius: 24px;     /* cards and panels */
+  --btn-radius: 16px; /* every option, tile and cell */
+  --pill: 999px;      /* the nickname's chip, the clouds */
+  --ctl: 64px;        /* the main button's height */
+  --ui: "Figtree", "Verdana", sans-serif;
+  --task: "Atkinson Hyperlegible Next", "Verdana", sans-serif;
+}

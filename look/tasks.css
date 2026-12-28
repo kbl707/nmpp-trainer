@@ -1,0 +1,1126 @@
+/* The task screens. The tokens and the shared pieces: tokens.css and base.css, loaded first.
+   „SPEC.md“ is the trainer repository's. A site's own pages: its own files. */
+
+/* What is part of a task: the question, the options, tiles and cells, the
+   reading text, what the child types, the solutions. Everything else is in the
+   interface's face. */
+.prompt, .instruction, .hint-text, .test-compare, .marked-given, .result-answers dd, .steps, .solution-line,
+.option-btn, .match-item, .word-slot, .syllable-tile, .hunt-cell, .flash-letter, .line-cell,
+.passage-title, .passage-body, .week-note, .reading-text, .item-svg-wrap,
+input[type="number"] {
+  font-family: var(--task);
+  letter-spacing: 0.01em;
+}
+
+#app {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* a mark and its words (results.js): the band of a right answer, the last wrong answer */
+.marked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+}
+.marked-given { font-size: 21px; font-weight: 400; overflow-wrap: anywhere; }
+.marked .result-word { font-weight: 400; }
+.marked-right {
+  display: inline-flex;
+  margin: 0;
+  padding: 6px 22px 6px 10px;
+  border-radius: var(--btn-radius);
+  background: var(--success-soft);
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* a wrong try with another one left: the answer itself is red until it is changed,
+   and the line under it says so (tasks.js sets both at once) */
+.try-wrong { margin: 16px 0 0; font-weight: 500; line-height: 1.45; text-align: left; }
+.try-wrong b { color: var(--alert); }
+.is-wrong input[type="number"],
+.is-wrong .option-btn.selected,
+.is-wrong .line-cell.selected,
+.line-cell.selected.wrong-cell, /* after the last try: the table stays */
+.is-wrong .match-item.paired-tile,
+.is-wrong .word-slot { border-color: var(--alert); background: var(--alert-soft); }
+.is-wrong input[type="number"]:focus { outline-color: var(--alert); }
+
+/* where that band shows and fades */
+#praise-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-12px);
+  z-index: 20;
+  display: flex;
+  border-radius: var(--btn-radius);
+  box-shadow: 0 4px 14px var(--shade);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#praise-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #praise-toast {
+    transition: opacity 0.2s ease;
+    transform: translateX(-50%);
+  }
+  #praise-toast.show {
+    transform: translateX(-50%);
+  }
+}
+
+#topbar {
+  margin-bottom: 28px;
+}
+
+#progress-track {
+  width: 100%;
+  height: 8px;
+  background: var(--hairline);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+#progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+}
+
+#topbar-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+#screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.loading, .empty {
+  text-align: center;
+  font-size: 22px;
+}
+
+/* the question: larger than its answers, not heavier, so that a word a task
+   marks stays bolder than its neighbours */
+.prompt {
+  font-size: 26px;
+  line-height: 1.4;
+  margin: 0 0 24px;
+  text-align: center;
+}
+
+/* a screen's own title, and a sentence that stands in its place */
+.screen-title, .screen-line {
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  margin: 0 0 24px;
+  text-align: center;
+}
+.screen-line { font-size: 22px; line-height: 1.4; letter-spacing: normal; }
+.screen-note { text-align: center; margin: 0 0 20px; }
+
+.subtext {
+  font-size: 18px;
+  opacity: 0.85;
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.instruction {
+  text-align: center;
+  font-style: italic;
+  margin-bottom: 20px;
+}
+
+input[type="text"] { font-family: inherit; }
+
+input[type="text"],
+input[type="number"] {
+  font-size: 24px;
+  padding: 12px 16px;
+  border: 2px solid var(--line);
+  border-radius: var(--btn-radius);
+  width: 100%;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* no small up and down arrows in a number field; type="number" keeps the
+   tablet's number keyboard */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* a sticker from planas/stickers/ (brief LOOK-1); its emoji stands in when
+   the picture does not load */
+.stk {
+  flex: none;
+  display: block;
+  object-fit: contain;
+}
+
+.stk-emoji {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.choice-list, .compare-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.compare-row { flex-direction: row; justify-content: center; }
+
+.option-btn {
+  font-size: 21px;
+  padding: 16px;
+  min-height: 56px;
+  border-radius: var(--btn-radius);
+  border: 2px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  width: 100%;
+}
+
+.option-btn.compare-btn {
+  width: 84px;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.option-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.match-cols {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.match-item {
+  font-size: 19px;
+  padding: 14px;
+  min-height: 56px;
+  border-radius: var(--btn-radius);
+  border: 2px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: center;
+  width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.match-item.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.paired-section {
+  margin-top: 20px;
+}
+
+.paired-title {
+  font-weight: 500;
+  font-size: 17px;
+  margin-bottom: 10px;
+}
+
+.paired-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 44px;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+
+.match-item.paired-tile {
+  cursor: default;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pair-badge {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pair-undo {
+  font-family: inherit;
+  min-height: 56px;
+  min-width: 44px;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  background: var(--paper);
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retry-msg {
+  text-align: center;
+  color: var(--accent);
+  font-weight: 500;
+  margin-top: 16px;
+}
+
+.think-lock {
+  margin-top: 21px; /* 16 under the button's lower edge */
+  height: 4px;
+  background: var(--hairline);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.think-lock-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+}
+
+.hint-btn {
+  display: block;
+  min-height: 44px;
+  padding: 0 16px;
+  margin: 18px auto 0;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 17px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* „Taisyklė“ on the later tasks of a set that opens with a rule card */
+.rule-btn {
+  display: block;
+  min-height: 44px;
+  padding: 0 16px;
+  margin: 0 0 16px auto;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* the hint keeps a box on the plain paper */
+.hint-text {
+  text-align: center;
+  margin-top: 10px;
+  font-size: 18px;
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+}
+
+/* `display: block` above would otherwise beat the hidden attribute: the hint
+   button stays hidden until the first wrong try (SPEC.md §7.3) */
+.hint-btn[hidden] { display: none; }
+
+/* §7.3: the similar task */
+.again-title {
+  margin: 0 0 14px;
+  font-weight: 500;
+  font-size: 20px;
+  text-align: center;
+}
+
+.end-screen {
+  text-align: center;
+  position: relative;
+  display: flow-root; /* nothing is cut: the button's focus ring is wider than the button */
+}
+
+.end-title {
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 18px 0 8px;
+}
+
+/* the line under the title: how many are right */
+.end-score {
+  font-size: 20px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.end-later { margin: 20px 0 0; font-size: 17px; line-height: 1.5; color: var(--muted); }
+.end-answers { margin-top: 40px; text-align: left; }
+.end-answers h2 { margin: 0; font-size: 22px; line-height: 1.3; }
+.end-answers > p { margin: 4px 0 12px; font-size: 16px; line-height: 1.5; color: var(--muted); }
+
+/* a subject's sticker in the list of sets */
+.stk.subj { width: 40px; height: 40px; }
+.stk-emoji.subj { width: 40px; height: 40px; font-size: 30px; }
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -10px;
+  width: 8px;
+  height: 14px;
+  background: var(--accent);
+  opacity: 0.9;
+  animation: confetti-fall 1.4s ease-in forwards;
+}
+
+.confetti-piece:nth-child(4n) { background: var(--success); }
+.confetti-piece:nth-child(4n+1) { background: var(--sun); }
+.confetti-piece:nth-child(4n+2) { background: var(--accent); }
+.confetti-piece:nth-child(4n+3) { background: var(--data); }
+
+.confetti-piece:nth-child(1) { left: 4%; animation-delay: 0ms; }
+.confetti-piece:nth-child(2) { left: 11%; animation-delay: 60ms; }
+.confetti-piece:nth-child(3) { left: 18%; animation-delay: 20ms; }
+.confetti-piece:nth-child(4) { left: 25%; animation-delay: 100ms; }
+.confetti-piece:nth-child(5) { left: 32%; animation-delay: 40ms; }
+.confetti-piece:nth-child(6) { left: 39%; animation-delay: 140ms; }
+.confetti-piece:nth-child(7) { left: 46%; animation-delay: 10ms; }
+.confetti-piece:nth-child(8) { left: 53%; animation-delay: 120ms; }
+.confetti-piece:nth-child(9) { left: 60%; animation-delay: 70ms; }
+.confetti-piece:nth-child(10) { left: 67%; animation-delay: 30ms; }
+.confetti-piece:nth-child(11) { left: 74%; animation-delay: 150ms; }
+.confetti-piece:nth-child(12) { left: 81%; animation-delay: 90ms; }
+.confetti-piece:nth-child(13) { left: 88%; animation-delay: 50ms; }
+.confetti-piece:nth-child(14) { left: 95%; animation-delay: 110ms; }
+.confetti-piece:nth-child(15) { left: 7%; animation-delay: 130ms; }
+.confetti-piece:nth-child(16) { left: 92%; animation-delay: 80ms; }
+
+@keyframes confetti-fall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0.9; }
+  100% { transform: translateY(220px) rotate(280deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+}
+
+.subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.passage-title {
+  font-size: 21px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.passage-body {
+  max-width: 60ch;
+  line-height: 1.7;
+  margin: 12px auto 0;
+}
+
+.passage-body p {
+  margin: 0 0 16px;
+}
+
+.passage-body p:last-child {
+  margin-bottom: 0;
+}
+
+.passage-panel {
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  padding: 18px 20px;
+  margin-bottom: 24px;
+  position: sticky;
+  top: 12px;
+}
+
+.passage-panel .passage-body {
+  max-height: 38vh;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.passage-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.passage-toggle {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 400;
+  padding: 0;
+  min-height: 44px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.passage-body.standalone {
+  text-align: left;
+}
+
+.week-note {
+  background: var(--accent-soft);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 16px 0 0;
+  font-weight: 500;
+  text-align: center;
+}
+
+@media (max-width: 559px) {
+  .passage-panel {
+    position: static;
+    top: auto;
+  }
+  .passage-panel .passage-body {
+    max-height: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .prompt { font-size: 22px; }
+  .screen-title { font-size: 28px; }
+  .match-cols { gap: 10px; }
+  /* a column is at least as wide as its longest word, while both fit */
+  .match-col { flex: 1 1 auto; width: min-content; min-width: 0; }
+  .match-item { padding: 14px 8px; word-break: normal; }
+  /* a pair is one column: the two tiles close together, the next pair apart */
+  .paired-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-bottom: 22px;
+  }
+  .pair-undo { min-height: 44px; }
+}
+
+/* ---- syllable_build (SPEC.md §13.4) ------------------------------------ */
+
+.word-slot {
+  min-height: 64px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--btn-radius);
+  background: var(--accent-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  margin-bottom: 18px;
+}
+
+.syllable-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.syllable-tile-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.syllable-tile {
+  font-size: 22px;
+  font-weight: 600;
+  padding: 14px 18px;
+  min-height: 56px;
+  border-radius: var(--btn-radius);
+  border: 2px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.syllable-tile:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ---- read_aloud (SPEC.md §13.4) ---------------------------------------- */
+
+.reading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.reading-progress {
+  font-weight: 500;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-hint {
+  margin: 0 0 14px;
+  font-size: 18px;
+  text-align: center;
+}
+
+/* tap-to-advance reading: the whole text is one big tap target */
+.reading-text.tap-area {
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  padding: 12px 8px;
+  border-radius: 12px;
+}
+
+.word-tile.current {
+  background: var(--mark);
+  color: var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 0 0 3px var(--ink);
+  padding: 0 6px;
+  margin: 0 2px;
+}
+
+/* inside the highlight the syllable colours stay readable on yellow */
+.word-tile.current .syl-b { color: var(--accent-dark); }
+
+.word-tile.slow {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.plain-toggle,
+.parent-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.plain-toggle input,
+.parent-toggle input {
+  width: 22px;
+  height: 22px;
+}
+
+.parent-toggle {
+  justify-content: center;
+  margin: 4px 0 20px;
+}
+
+.reading-text {
+  font-size: 26px;
+  line-height: 1.9;
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.word-tile {
+  display: inline-block;
+}
+
+.word-tile.taggable {
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.word-tile.taggable:hover {
+  background: var(--accent-soft);
+}
+
+.word-tile.error {
+  text-decoration: underline;
+  text-decoration-color: var(--alert);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+
+.reading-text.plain .syl {
+  color: var(--ink);
+}
+
+.syl-a { color: var(--ink); }
+.syl-b { color: var(--accent); }
+
+.difficulty-row {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* a choice tile, not a main button: border --line, the button's radius */
+.btn.difficulty-btn {
+  margin-top: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  box-shadow: none;
+}
+
+.btn.difficulty-btn:active { transform: none; border-color: var(--accent); background: var(--accent-soft); }
+
+/* Optional inline SVG on an item (SPEC.md §5.3) */
+.item-svg-wrap {
+  max-width: 320px;
+  margin: 0 auto 18px;
+}
+
+.item-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* the lock bar is hidden (not just empty) when an item has no lock */
+.think-lock[hidden] { display: none; }
+
+/* ---- eye / letter training types (SPEC.md §5.4–§5.8) ---- */
+.game-result {
+  font-size: 22px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--success);
+  margin: 16px 0 0;
+}
+.game-result.wrong { color: var(--ink); } /* green means right */
+
+/* letter_hunt */
+.hunt-bar {
+  height: 10px;
+  background: var(--hairline);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 4px 0 18px;
+}
+.hunt-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+}
+.hunt-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 10px;
+}
+.hunt-cell {
+  font-size: 34px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1;
+  min-height: 60px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: var(--btn-radius);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.hunt-cell.found {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+.hunt-cell.missed {
+  outline: 3px dashed var(--accent);
+  outline-offset: 2px;
+}
+.hunt-cell.shake {
+  animation: cell-shake 0.35s ease;
+}
+@keyframes cell-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+/* letter_flash */
+.flash-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 190px;
+}
+.flash-letter {
+  font-size: 130px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.flash-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 4px;
+}
+.flash-opt {
+  font-size: 52px;
+  font-weight: 600;
+  min-height: 92px;
+}
+.flash-progress {
+  text-align: center;
+  font-size: 16px;
+  margin: 12px 0 0;
+  min-height: 1.4em;
+}
+
+/* eye_track */
+.eye-stage {
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  touch-action: manipulation;
+}
+.eye-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.eye-guide {
+  stroke: var(--guide);
+  stroke-width: 4;
+}
+.eye-dot {
+  fill: var(--accent);
+}
+.eye-dot.red {
+  fill: var(--alert);
+}
+.eye-ring {
+  fill: none;
+  stroke: var(--alert);
+  stroke-width: 5;
+}
+.eye-note {
+  min-height: 2.2em;
+  margin: 12px 0 0;
+  font-size: 26px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* line_find */
+.line-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.line-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 10px;
+}
+.line-cell {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  min-height: 60px;
+  padding: 0 4px;
+  border: 2px solid var(--line);
+  border-radius: var(--btn-radius);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.line-cell.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.line-cell.answer-cell {
+  outline: 3px solid var(--success);
+  outline-offset: 2px;
+}
+
+/* trace */
+.trace-stage {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.trace-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none; /* the finger draws; the page must not scroll */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+.trace-guide {
+  stroke: var(--guide);
+}
+.trace-start {
+  fill: var(--success);
+}
+.trace-stroke {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.trace-status {
+  min-height: 1.6em;
+  margin: 12px 0 0;
+  text-align: center;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hunt-cell.shake {
+    animation: none;
+    border-color: var(--alert);
+  }
+}
+
+/* ---- Test mode (SPEC.md §7.5) ------------------------------------------- */
+
+/* a task with its text beside it needs a wider page */
+@media (min-width: 900px) {
+  #app.app-wide { max-width: 1180px; }
+}
+
+.test-title {
+  letter-spacing: -0.01em;
+  font-size: 30px;
+  line-height: 1.3;
+  text-align: center;
+  margin: 0 0 16px;
+}
+
+.test-intro p { margin: 0 0 12px; }
+
+.test-summary {
+  font-size: 21px;
+  font-weight: 500;
+  text-align: center;
+  margin: 18px 0 0;
+}
+
+.test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.test-time {
+  margin: 0;
+  font-size: 19px;
+}
+
+/* the last five minutes: bold, nothing flashes */
+.test-time-last { font-weight: 600; }
+
+.test-finish-top {
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  background: var(--paper);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* The row of numbers. Empty: dashed border. Answered: solid border, tinted,
+   a dot under the number. Current: thick dark border, bold, a bar under it. */
+.test-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.test-num {
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 2px dashed var(--ring);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.test-num.answered {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.test-num.answered .test-num-mark {
+  width: 7px;
+  height: 7px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.test-num.current {
+  border: 3px solid var(--ink);
+  font-weight: 600;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.test-task-label {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+  margin: 0 0 14px;
+}
+
+.test-compare {
+  font-size: 26px;
+  text-align: center;
+  margin: 0 0 18px;
+  white-space: pre-wrap;
+}
+
+.test-nav .btn,
+.test-confirm .btn-row .btn { flex: 1; }
+
+.test-empty-line {
+  font-size: 21px;
+  text-align: center;
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .test-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .test-split .passage-panel { margin-bottom: 0; }
+  .test-split .passage-panel .passage-body { max-height: calc(100vh - 150px); }
+}
+
+/* a phone: under a short task, room enough for its label to reach the top */
+@media (max-width: 559px) {
+  .test-card-landed { min-height: 100vh; }
+}
+
+/* the circles of the end screen: centred, in even rows (15: 8 and 7) */
+.end-screen .nums { display: block; margin: 12px -4px -4px; text-align: center; text-wrap: balance; }
+.end-screen .nums i { display: inline-grid; margin: 4px; vertical-align: top; }
+.end-screen .legend { justify-content: center; }
+
+/* a task's solution: in a set after the last wrong try, in the result under its row */
+.result-solution { margin-top: 16px; padding: 18px 20px; border-radius: var(--radius); background: var(--warm); text-align: left; }
+.result-list .result-solution { margin: 4px 0 16px; }
+.result-solution .prompt { margin: 0 0 12px; font-size: 19px; line-height: 1.5; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
+.result-solution .item-svg-wrap { margin-bottom: 12px; }
+.result-answers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 16px; line-height: 1.5; }
+.result-answers dt { color: var(--muted); }
+.result-answers dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.marked + .result-solution .result-answers { display: flex; flex-wrap: wrap; } /* in a set: a long answer goes under its label */
+.steps-title { margin: 14px 0 4px; font-size: 16px; font-weight: 500; }
+.steps { margin: 0; padding-left: 1.6em; font-size: 19px; line-height: 1.5; }
+.steps li + li { margin-top: 6px; }
+.solution-line { margin: 14px 0 0; font-size: 19px; line-height: 1.5; }
+.result-solution > :first-child { margin-top: 0; }
+
+/* focus is moved to these for screen readers and Enter; no ring needed */
+.test-title:focus,
+.test-task-label:focus,
+.screen-title:focus,
+.screen-line:focus { outline: none; }

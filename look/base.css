@@ -1,0 +1,252 @@
+/* The shared pieces: the page base, buttons, links, the panel, the result marks,
+   the nickname chip, the sky. Loads after tokens.css and before a page's own
+   styles. The rules in words: RULES.md; every piece on one page: sample.html. */
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--ui);
+  font-size: 19px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+b, strong, th { font-weight: 600; }
+h1, h2, h3 { font-weight: 500; }
+
+@media (max-width: 480px) {
+  body { font-size: 18px; }
+}
+
+/* the task sits on the paper: no border, no box; the padding keeps the
+   column as wide as it was inside the old box */
+.card {
+  padding: 32px 30px;
+}
+
+/* the main button: square, on a darker lower edge that it goes down onto */
+.btn {
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 14px 28px;
+  min-height: var(--ctl);
+  border-radius: var(--btn-radius);
+  border: none;
+  cursor: pointer;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 5px 0 var(--accent-dark);
+  transition: transform 0.06s, box-shadow 0.06s;
+  width: 100%;
+  margin: 20px 0 5px; /* room for the edge */
+  box-sizing: border-box;
+}
+
+a.btn { text-decoration: none; }
+
+.btn:active { transform: translateY(5px); box-shadow: none; }
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn:disabled:active { transform: none; box-shadow: 0 5px 0 var(--accent-dark); }
+
+.btn-secondary {
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  box-shadow: 0 4px 0 var(--line);
+}
+
+.btn-secondary:active { transform: translateY(4px); }
+.btn-secondary:disabled:active { box-shadow: 0 4px 0 var(--line); }
+
+/* every button: the 3 px accent outline on keyboard focus */
+button:focus-visible,
+.btn:focus-visible,
+.word-slot:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.btn:focus-visible { outline-offset: 7px; } /* clear of the lower edge */
+
+.btn-row {
+  display: flex;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.btn-row .btn { margin-top: 0; }
+
+/* a plain link, also when it is a button */
+.quiet-btn {
+  font-family: inherit;
+  font-size: 17px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* the result: every task, a press opens its solution */
+.nums { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.nums i {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1.5px solid var(--ring);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+}
+.legend { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 10px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border: 1.5px solid var(--ring); border-radius: 50%; }
+.nums .right, .legend .right, .result-sign.right { border-color: var(--success); background: var(--success); color: #fff; }
+
+.result-list { list-style: none; margin: 16px 0 0; padding: 0; border-bottom: 1px solid var(--hairline); text-align: left; }
+.result-list > li { border-top: 1px solid var(--hairline); }
+.result-row {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.result-sign {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--ring);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+}
+.result-sign.wrong { border-color: var(--alert); background: var(--alert-soft); color: var(--alert); }
+.result-text { flex: 1; min-width: 0; line-height: 1.45; }
+.result-text > span { display: block; }
+.result-n { font-size: 17px; font-weight: 500; }
+.result-word, .result-more { font-size: 15px; color: var(--muted); }
+.result-row::after { /* the chevron */
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 0 8px 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.result-row[aria-expanded="true"]::after { margin: 4px 8px 0; transform: rotate(225deg); }
+
+/* ---- the child's animal (animals.js) ------------------------------------ */
+
+.animal { flex: none; display: block; object-fit: contain; }
+.animal-letter {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 1;
+}
+.animal-small { width: 26px; height: 26px; }
+.animal-letter.animal-small { font-size: 15px; }
+
+/* the nickname with its picture */
+.nick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 14px 4px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--pill);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.nick-plain { padding-left: 14px; }
+
+/* the sky: a sun, two clouds, a hill and the animal */
+.sky {
+  position: relative;
+  overflow: hidden;
+  height: 236px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.sky > i { position: absolute; }
+.sun { right: 10%; top: 26px; width: 64px; height: 64px; border-radius: 50%; background: var(--sun); }
+.cloud { width: 92px; height: 22px; border-radius: var(--pill); background: var(--paper); }
+.cloud::before {
+  content: "";
+  position: absolute;
+  left: 22%;
+  bottom: 8px;
+  width: 46%;
+  height: 26px;
+  border-radius: var(--pill);
+  background: inherit;
+}
+.cloud-1 { left: 8%; top: 44px; }
+.cloud-2 { right: 26%; top: 96px; width: 64px; }
+.hill { left: -10%; right: -10%; bottom: -70px; height: 130px; border-radius: 50%; background: var(--hill); }
+.animal-big {
+  position: absolute;
+  left: calc(50% - 60px);
+  bottom: 28px;
+  width: 120px;
+  height: 120px;
+  transform: rotate(-4deg);
+}
+.animal-letter.animal-big { background: var(--paper); font-size: 56px; }
+
+/* nothing left to do today */
+.sky-small { height: 156px; }
+.sky-small .sun { width: 44px; height: 44px; top: 18px; }
+.sky-small .cloud-1 { top: 32px; }
+.sky-small .cloud-2 { top: 64px; }
+.sky-small .hill { bottom: -88px; }
+.sky-small .animal-big { left: calc(50% - 44px); bottom: 20px; width: 88px; height: 88px; }
+.sky-small .animal-letter { font-size: 40px; }

@@ -7,8 +7,8 @@ FILES is the whole list: the pages, and what they load or link. A new page,
 script, style or picture folder is published only once it is added here. The
 result is then read back: every local address in a page's src/href must be
 among the copied files, else the build fails. Addresses put together in
-JavaScript (the stickers, the mock's clip, a set's printable) cannot be seen
-that way, so their folders are listed whole.
+JavaScript (the animals, the stickers, the mock's clip, a set's printable)
+cannot be seen that way, so their folders are listed whole.
 Python standard library only.
 """
 import pathlib
@@ -29,6 +29,12 @@ FILES = [
     "games.js",
     "test-mode.js",
     "app.js",
+    # the shared look, a copy (tests/look.test.js): its styles, scripts, pictures
+    # and the pictures' licence
+    "look/*.css",
+    "look/*.js",
+    "look/animals/*.svg",
+    "look/animals/LICENSE.txt",
     # the old timetable addresses: they only lead to the plan page
     "h/index.html",
     "l/index.html",
@@ -39,7 +45,7 @@ FILES = [
     "planas/plan-core.js",
     "planas/plan.js",
     "planas/mock-media.mp4",
-    # pictures of the plan page and the trainer, chosen by name in the scripts
+    # pictures of the plan page, chosen by name in its script
     "planas/stickers/*.png",
     # worksheets that sets link to (data.url of a `printable` item)
     "printables/*.html",
