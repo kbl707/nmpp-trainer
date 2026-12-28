@@ -2274,16 +2274,14 @@
   const CHEST_KEY = `nmpp:chest:${LEARNER}`;
   const DOW_ACCUSATIVE = ["pirmadienį", "antradienį", "trečiadienį", "ketvirtadienį", "penktadienį", "šeštadienį", "sekmadienį"];
 
+  // The room at the top is the open lid's (styles.css turns it).
   const CHEST_SVG = `
-    <svg viewBox="0 0 200 150" aria-hidden="true" focusable="false">
+    <svg viewBox="0 -28 200 178" aria-hidden="true" focusable="false">
       <ellipse cx="100" cy="144" rx="82" ry="6" fill="#21242b" opacity="0.12"/>
       <rect x="20" y="70" width="160" height="72" rx="8" fill="#9b6a35" stroke="#21242b" stroke-width="4"/>
       <rect x="22" y="94" width="156" height="9" fill="#6d4720"/>
       <path d="M46 72 V140 M154 72 V140" stroke="#d9a21b" stroke-width="12"/>
-      <g class="chest-glow">
-        <path d="M52 70 L34 20 M100 70 L100 6 M148 70 L166 20" stroke="#ffd23f" stroke-width="7" stroke-linecap="round"/>
-        <ellipse cx="100" cy="71" rx="70" ry="9" fill="#ffe27a"/>
-      </g>
+      <ellipse class="chest-glow" cx="100" cy="71" rx="70" ry="9" fill="#ffe27a"/>
       <rect x="87" y="66" width="26" height="28" rx="4" fill="#ffd23f" stroke="#21242b" stroke-width="3"/>
       <circle cx="100" cy="77" r="3.5" fill="#21242b"/>
       <g class="chest-lid">
@@ -2328,7 +2326,7 @@
   }
 
   function chestRewardText(chest) {
-    return chest.reward_type === "double" ? doubleDayText(chest.double_on) : `+${chest.reward_stars} ⭐`;
+    return chest.reward_type === "double" ? doubleDayText(chest.double_on) : `⭐ +${chest.reward_stars}`;
   }
 
   // Shows the chest and resolves with trainer_chest_open's answer once the child has
@@ -2338,7 +2336,7 @@
       topbarEl.hidden = true;
       screenEl.innerHTML = `
         <div class="end-screen chest-screen">
-          <p class="end-title chest-title" tabindex="-1">Rinkis skrynią!</p>
+          <p class="end-title chest-title" tabindex="-1">Rinkis skrynią</p>
           <div class="chest-art">${CHEST_SVG}</div>
           <div class="chest-picks" role="group" aria-label="Skrynios pasirinkimas">
             <button type="button" class="btn chest-pick" data-pick="1" aria-label="Pasirinkti skrynią 1">1</button>
@@ -2388,7 +2386,7 @@
         artEl.classList.add("opening");
         // The lid lifts via CSS; reduced-motion users get the open state at once.
         requestAnimationFrame(() => artEl.classList.add("open"));
-        titleEl.textContent = "Atidaryta!";
+        titleEl.textContent = "Atidaryta";
         rewardEl.textContent = chestRewardText(chest);
         rewardEl.hidden = false;
         skipBtn.hidden = true;
@@ -2398,7 +2396,9 @@
         setTimeout(
           () => {
             nextBtn.hidden = false;
-            nextBtn.focus({ preventScroll: true });
+            // Not the button: after a tap a browser may draw the keyboard's ring
+            // round it. Enter presses it from the title too (data-primary).
+            titleEl.focus({ preventScroll: true });
           },
           reduced ? 0 : 700
         );

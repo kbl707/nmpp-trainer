@@ -758,12 +758,17 @@ for a set that already got one — `record_progress` rolls a chest only if no
 other `results` row for that `task_set_id` has `chest_reward`, so replaying a
 rewarded set gives nothing.
 
-- **UI.** „Rinkis skrynią!“, a large closed chest (inline SVG, no external
+- **UI.** „Rinkis skrynią“, a large closed chest (inline SVG, no external
   image) and three buttons „1“ „2“ „3“ (88×72px, keyboard reachable; focus
   starts on the title so a held Enter can't open one). Tapping one calls
-  `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`),
-  the title
-  becomes „Atidaryta!“ and the reward is shown, then „Toliau“ leads to the
+  `open_chest`; the lid opens (CSS, disabled under `prefers-reduced-motion`)
+  over a soft glow, and the whole chest stays inside its picture, open or
+  closed. The chosen number stays full blue with no ring, the other two fade,
+  and none can be pressed again. The title becomes „Atidaryta“ and the reward
+  is shown in ink at the title's size, star first: „⭐ +5“, or the doubled
+  day's words. Then comes „Toliau“, the main button; the focus goes to the
+  title, not to the button, so no focus ring shows after a tap, and Enter
+  still presses it. „Toliau“ leads to the
   end screen, whose „⭐ +N“ includes the chest's stars (no chest
   line; the header shows the updated total). If the
   RPC fails the child can retry, or „Praleisti“ (the chest stays unopened
@@ -789,7 +794,7 @@ rewarded set gives nothing.
   `nmpp:chest:{learner}` = set id; if the page is reloaded before the chest is
   opened, `chest_ready(set_id)` says it is still unopened and the same chest
   is shown again (then a short finish screen: the sky with the child's animal,
-  „Šiandien atlikta“ and one big line with the chest's reward, „+3 ⭐“ or the doubled
+  „Šiandien atlikta“ and one big line with the chest's reward, „⭐ +3“ or the doubled
   day's sentence; no „Iš viso“ line). Opening clears the marker.
 - **Stats.** `weekly_stats().stars_earned` = answer stars × the day's
   multiplier (`results.stars_multiplier`) + opened-chest stars.

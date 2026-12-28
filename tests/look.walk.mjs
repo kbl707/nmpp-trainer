@@ -161,6 +161,24 @@ ws.onmessage = (e) => {
   }
 };
 
+// run in the page: points along every shape of the chest, against the picture's box
+function chestPast() {
+  const svg = document.querySelector(".chest-art svg");
+  const box = getComputedStyle(svg); // clientHeight is rounded
+  let past = -Infinity;
+  for (const shape of svg.querySelectorAll("path, rect, ellipse, circle")) {
+    const m = shape.getCTM();
+    const css = getComputedStyle(shape);
+    const half = css.stroke === "none" ? 0 : (parseFloat(css.strokeWidth) / 2) * Math.hypot(m.a, m.b);
+    const length = shape.getTotalLength();
+    for (let i = 0; i <= 200; i++) {
+      const { x, y } = shape.getPointAtLength((length * i) / 200).matrixTransform(m);
+      past = Math.max(past, half - x, half - y, x + half - parseFloat(box.width), y + half - parseFloat(box.height));
+    }
+  }
+  return past;
+}
+
 // ---- one child's page ------------------------------------------------------------
 
 const PAGES = {
@@ -175,6 +193,7 @@ async function page(who) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const s = (method, params) => send(method, params, sessionId);
+  let view = size;
   for (const d of ["Page", "Runtime", "Log"]) await s(d + ".enable");
   await s("Fetch.enable", {});
   await s("Emulation.setDeviceMetricsOverride", { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
@@ -213,6 +232,37 @@ async function page(who) {
       const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((b) => b.offsetParent)[${n}]`;
       await p.until(`${find} && !${find}.disabled`);
       await js(`${find}.click()`);
+    },
+    // a real press of the mouse: the browser itself decides about the focus ring
+    async click(selector, n = 0) {
+      const at = await js(`(() => { const r = document.querySelectorAll(${JSON.stringify(selector)})[${n}].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await s("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+    },
+    async size(width, height) {
+      view = [width, height];
+      await s("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await js("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+    },
+    // how far the chest's drawing, its lines' width included, goes past its own box, in px
+    async chestWhole() {
+      const past = await js(`(${chestPast})()`);
+      assert.ok(past < 0.01, `${view}: the chest is outside its picture by ${past}`);
+    },
+    // the same, measured in every frame while the lid turns
+    watchChest: () => js(`(() => { const past = ${chestPast}; window.chestWorst = -Infinity; (function look() { if (!document.querySelector(".chest-art")) return; window.chestWorst = Math.max(window.chestWorst, past()); requestAnimationFrame(look); })(); })()`),
+    async chestOpen() {
+      const got = await js(`(() => {
+        const css = (q) => getComputedStyle(document.querySelector(q)), picks = [...document.querySelectorAll(".chest-pick")], line = css(".chest-reward"), title = css(".chest-title"), next = document.querySelector(".chest-next");
+        const inMotion = window.chestWorst < 0.01 || window.chestWorst; // the floor's shadow touches the edge exactly
+        return {
+          title: document.querySelector(".chest-title").textContent, reward: document.querySelector(".chest-reward").textContent,
+          line: [line.color === title.color, line.fontSize === title.fontSize, line.fontWeight],
+          rings: [...picks, next].map((b) => getComputedStyle(b).outlineStyle), faded: picks.map((b) => getComputedStyle(b).opacity), shut: picks.every((b) => b.disabled),
+          focus: document.activeElement.className, main: next.matches("[data-primary]") && !next.disabled, inMotion,
+        };
+      })()`);
+      assert.deepEqual(got, { title: "Atidaryta", reward: "⭐ +5", line: [true, true, "500"], rings: Array(4).fill("none"), faded: ["0.45", "1", "0.45"], shut: true, focus: "end-title chest-title", main: true, inMotion: true });
+      await p.chestWhole();
     },
     // the item's own button, once it is open
     go: () => p.tap("#screen [data-primary]"),
@@ -267,7 +317,7 @@ async function page(who) {
       pictures += 1;
       if (!shots) return;
       const height = await js("Math.max(innerHeight, document.documentElement.scrollHeight)");
-      const { data } = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: size[0], height: now ? size[1] : height, scale: 1 } });
+      const { data } = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: view[0], height: now ? view[1] : height, scale: 1 } });
       fs.mkdirSync(shots, { recursive: true });
       fs.writeFileSync(path.join(shots, `${who}-${name}.png`), Buffer.from(data, "base64"));
     },
@@ -528,14 +578,23 @@ async function walk(who) {
   assert.deepEqual(await p.js(`[...document.querySelectorAll(".subject-list .btn")].map((b) => [b.textContent, b.classList.contains("btn-secondary")])`), [["Matematika", false], ["Lietuvių kalba", true]]);
   await p.press("Matematika");
   await answerSums(p, 3, [1]);
-  await p.sees("Rinkis skrynią!");
+  await p.sees("Rinkis skrynią");
+  await p.chestWhole();
   await p.shot("chest");
-  await p.press("2");
-  await p.sees("+5 ⭐");
+  await p.watchChest();
+  await p.click(".chest-pick", 1);
+  await p.sees("⭐ +5");
   await p.until(`document.querySelector(".chest-next").offsetParent`);
-  await sleep(shots ? 1500 : 0);
+  await sleep(1500); // the lid has stopped, the confetti is gone
+  await p.chestOpen();
   await p.shot("chest-open");
-  await p.press("Toliau");
+  for (const [width, height] of [[375, 812], PAGES.h.size, PAGES.l.size]) {
+    await p.size(width, height);
+    await p.chestWhole();
+    if (width === 375) await p.shot("chest-open-375");
+  }
+  await p.size(...PAGES[who].size);
+  await p.enter(false); // from the title, „Toliau“ is pressed
   await p.end("Matematika atlikta", ["Pradėti lietuvių kalbą"], "rwr", ["⭐ +22"]);
   await p.shot("end-set-left");
   await p.enter(true);
@@ -602,9 +661,9 @@ async function walk(who) {
   await p.open({ sets: [set("n1", "matematika", sums(2))], failures: 1, ending: chest }, true);
   await p.sees("Atsakymai dar neišsaugoti.");
   await p.press("Bandyti dar kartą");
-  await p.sees("Rinkis skrynią!");
+  await p.sees("Rinkis skrynią");
   await p.open({ sets: [set("n1", "matematika", sums(2))] }, true);
-  await p.sees("Rinkis skrynią!");
+  await p.sees("Rinkis skrynią");
   await p.press("3");
   await p.press("Toliau");
   await p.until(`document.querySelector(".end-title")?.textContent === "Šiandien atlikta"`);

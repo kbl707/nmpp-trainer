@@ -100,7 +100,7 @@
   transition: opacity 0.35s ease 0.15s;
 }
 
-.chest-art.open .chest-lid { transform: translateY(-4px) rotate(-30deg); }
+.chest-art.open .chest-lid { transform: translateY(-4px) rotate(-20deg); }
 .chest-art.open .chest-glow { opacity: 1; }
 .chest-art.opening { animation: chest-shake 0.4s ease; }
 
@@ -126,16 +126,15 @@
 }
 
 .chest-pick.chosen {
-  outline: 4px solid var(--success);
-  outline-offset: 7px;
+  outline: none;
   opacity: 1;
 }
 
 .chest-reward {
   margin: 12px 0 0;
-  color: var(--success);
-  font-size: 38px;
-  font-weight: 600;
+  color: var(--ink);
+  font-size: 32px; /* the title's */
+  font-weight: 500;
   line-height: 1.3;
 }
 

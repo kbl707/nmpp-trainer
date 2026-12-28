@@ -33,3 +33,13 @@ test("no token is set again but L's --ctl, and every token used is the look's", 
   const tokens = new Set([...read("look/tokens.css").matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
   for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) assert.ok(tokens.has(name), name);
 });
+
+test("the chest: no ring on the chosen number, the reward in ink at the title's size and weight", () => {
+  const rule = (text, selector) => new RegExp(`\\n${selector.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(text)[1];
+  const value = (body, name) => new RegExp(`(?:^|[;\\s])${name}:\\s*([^;]+);`).exec(body)[1];
+  assert.equal(value(rule(css, ".chest-pick.chosen"), "outline"), "none");
+  const reward = rule(css, ".chest-reward");
+  const title = rule(read("look/tasks.css"), ".end-title");
+  assert.equal(value(reward, "color"), "var(--ink)");
+  for (const name of ["font-size", "font-weight"]) assert.equal(value(reward, name), value(title, name));
+});
