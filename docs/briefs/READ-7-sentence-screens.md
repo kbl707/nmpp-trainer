@@ -4,9 +4,9 @@ Repo: this repo, one branch (`read-7-sentence-screens`), one PR. Decision #25.
 Executor: Opus. Asked for by the operator on 2026-12-27 („Yes, write the brief“),
 after he went through the drawings screen by screen.
 
-**On hold (operator, 2026-12-27, on reading this brief): these screens are built
-in the new shared look, so this brief waits until the trainer has that look (the
-shared-look work). Do not start it before the advisor lifts this line.**
+**The hold is lifted (advisor, 2026-12-28, on the operator's „Build READ-7“): the
+trainer has the shared look since 2026-12-28 (decision #26, pull request 42).
+Read Amendment 1 at the end first: where it differs from the text below, it wins.**
 
 Read `docs/BRIEF.md`, decision #25, SPEC §5, §5.1, §7.3 and §13, then this file.
 This file is the whole task. It is the first of five briefs (READ-7 to READ-11);
@@ -249,3 +249,49 @@ At least these, in `tests/games.test.js`:
 
 Merging, publishing, any database write, `docs/BRIEF.md`, `docs/decisions.md`.
 Stop at PR-open. If the repo contradicts this brief, stop and report.
+
+---
+
+# Amendment 1 (2026-12-28) — these screens speak the shared look's own language
+
+The trainer now shows right, wrong and a solution one way everywhere
+(`LOOK-B2-trainer-look`, its point 4; the builders in `look/results.js`). This
+item uses that way too. The points below replace what points 3 and 5 above say
+about the same things; everything else stands.
+
+1. **A right answer:** the trainer's band, as for any task (the ring with ✓ and
+   „Teisingai“, 800 ms), then the next screen. No other praise.
+2. **A wrong pick with a try left** (`options`, first wrong pick): the picked
+   option itself turns soft red, edge and fill, and cannot be picked again;
+   under the answers one line with no ring, from `NMPPResults.again`:
+   „Neteisingai. Perskaityk sakinį dar kartą.“ The sentence is on the screen
+   (on level 2 it comes back). No line above the sentence, no greyed option
+   with a cross.
+3. **A wrong pick with no try left** (`options` second wrong pick, `yes_no`
+   first wrong pick): the sentence stays; the answers become the one line of
+   `NMPPResults.wrong` (the soft red ring with ✕, her answer in words, the word
+   „neteisingai“); then the solution panel of `NMPPResults.solution`:
+   „Teisingas atsakymas“ with the right option in words („Taip“ / „Ne“ for
+   `yes_no`), and `check.why` as its explanation line when there is one; then
+   „Toliau“. The page no longer writes its own line „Teisingas atsakymas: …“.
+4. **`look/` is not edited** (it is a copy with a manifest). Give its builders
+   what they need from this side: `answerText` in `games.js` learns the type,
+   and the item you hand to `solution` carries the explanation where that
+   builder reads it. If these screens cannot be shown this way without a
+   change inside `look/`, stop and report.
+5. **The place in the set:** the trainer's own line („5 užduotis iš 12“) shows
+   on an item with a check, as on any task, and is empty on an item without
+   one (a text to read). **No dots.** The part's name (`data.part`) stays as
+   the small line it was. Point 5's row of dots, its „3 iš 6“ text and test 6
+   are dropped.
+6. **The end screen** is the trainer's end of a set as it is now; nothing of
+   it changes.
+7. **Sizes:** the sizes of point 4 are this item's own and stay as written;
+   colours, fonts, buttons, marks and the soft panel come from the look.
+8. **Tests:** 3 and 4 follow the new wrong states (what the screen holds after
+   each pick is a pure rule in `games.js`); add one that `answerText` gives the
+   option's words, and „Taip“ / „Ne“ for `yes_no`.
+9. **Proof:** look at every screenshot yourself before the PR, and fix what is
+   off (an overlap, a cut line, a mark without its word, a sentence that
+   breaks inside a line). The pictures stay out of the repo unless it already
+   has a place for a brief's pictures; say in the PR where they are.
