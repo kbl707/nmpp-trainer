@@ -1023,3 +1023,5 @@ dabar gerai“), and said „Write the brief“.
 - **Briefs.** `LOOK-B1-shared-task-screens` in the source repo (the practice
   site gets the changed task screens first), then `LOOK-B2-trainer-look`
   here. After it `READ-7` (decision #25) can be built.
+
+NOTE 2026-12-27 (operator): the other parent has looked at the drawings: all good. The look owed by the rule for the children's screens is done; what is left before publishing is the build, its review and the operator's yes.
