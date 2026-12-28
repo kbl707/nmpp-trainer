@@ -149,3 +149,41 @@ No change to the trainer, to what a result stores, to the tests card or to
 the plan's other functions. No shared look for the plan page (that comes with
 the page as a whole). No unsolved sets as rows. The migration is applied and
 the page published only on the operator's yes, after the advisor's review.
+
+---
+
+# Amendment 1 (2026-12-28, after the first build, pull request 43)
+
+Same branch, same pull request. Everything above stays as written except the
+points below. They answer the three open points the build reported.
+
+1. **A later try that the answer does not count.** The trainer's older two-try
+   flow (`submitAttempt` in `app.js`) saves neither `attempts` nor
+   `first_answer`, but every answer has `stars`: 2 for right at the first try,
+   1 for right at a later one. So `plan_practice` keeps a seventh key,
+   `stars`, and the states become:
+   - **right**: `correct` true, and `attempts` 1, or `attempts` missing and
+     `stars` not 1;
+   - **later try**: `correct` true, and `attempts` above 1, or `attempts`
+     missing and `stars` 1;
+   - **wrong**: `correct` false.
+   „Second try“ above now reads „later try“ everywhere. A slip is still a task
+   that is not right.
+2. **The mark's word says which try.** `attempts` 2: „iš antro karto“; 3: „iš
+   trečio karto“; 4: „iš ketvirto karto“; a later try whose number is not
+   known, or above 4: „ne iš pirmo karto“.
+3. **The slip line** always says „teisingai ne iš pirmo karto“ for its second
+   part, e.g. „2 užduotys neteisingai, 1 teisingai ne iš pirmo karto.“
+4. **The last answer's line** is „Antras bandymas“ when `attempts` is 2 and
+   „Paskutinis bandymas“ when it is above 2. When the first answer was not
+   kept, the lines that cannot be known are left out, as built.
+5. **The limit** is 40 sets, not 14, so a week is never cut short.
+6. The no-slip line „Visos užduotys išspręstos teisingai iš pirmo karto.“
+   follows the new states, so it can no longer show for a set with a later
+   try in the older flow.
+
+Tests, added to the list above: the states with `attempts` missing and
+`stars` 2, 1 and missing; the four mark words; the slip line's new words;
+„Paskutinis bandymas“ at 3 tries. The rolled-back database test is run again
+for the seventh key and the limit. The mock gets one task at a third try and
+one of the older flow (no `attempts`, `stars` 1).
