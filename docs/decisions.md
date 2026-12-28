@@ -759,6 +759,8 @@ table of subjects, with a much simpler and calmer line to the tests at its end.
 
 NOTE 2026-12-28 (operator: wants to see, for a given day, which practice tasks a child got wrong): the parents' overview gets a card „Treniruotės“ above the tests: a row per finished practice set of the last 7 days (right of how many tasks, minutes), and opened, first the tasks whose first answer was wrong, with the child's answer, the second try, the right answer and the solution; a task right at the second try is listed too; all tasks behind one row; older days behind a small link. A drawing with real data (kept out of this repo) was approved by the operator the same day. Brief `docs/briefs/PROGRESS-4-practice-days.md`; not built yet.
 
+NOTE 2026-12-28: built and live the same day (pull request 43, 889ad2d; migration `2026-12-28-plan-15-practice.sql`). As built: the mark says which try a later right answer was; the summary line says „teisingai ne iš pirmo karto“; where no count of tries was kept, the stars tell a later try.
+
 ## #19 — Full practice tests inside the trainer, written by us · 2026-12-17 · decided by operator
 
 The operator wants H to take the practice tests without leaving the system and
