@@ -42,15 +42,16 @@ page, the daily mail to the parents, the school inbox. All times are on the Mac'
   photos. Who checks that they came: nobody. The ledger says none were received.
 
 ### Each Sunday
-- **Weekly review** — a chat, by hand. No scheduled task starts it yet. Decided by the operator on
-  2026-12-29: a scheduled task is to start it (not created yet; how the result reaches him is still open).
+- **Weekly review** — scheduled task `sunday-weekly-review`, Sunday 09:00, first run 2027-01-03 (operator
+  2026-12-29). Read-only; one short e-mail to the operator, one ops-log line. It writes no sets and
+  archives no mail: those stay with a chat, on his word.
   Looks at: the week's `results` with `task_sets` (right on the first try by task type and topic, time,
   unfinished sets), `school_focus`, Classroom's open work, and from 2026-12-29 Eduka's new marks and
   not-started tasks (`school_topics`, `school_item_results`).
   Wrong when: the week has no `weekly_reviews` row (the newest row is for the week of 2026-11-23), or
   the sets for the coming week are not in `task_sets` by Sunday.
-  Operator is told: a short list per child, in the chat. Follows: next week's sets; then the routine
-  Classroom mail in both inboxes is archived.
+  Operator is told: a short list per child, by e-mail. Follows, by a chat: next week's sets; then the
+  routine Classroom mail in both inboxes is archived.
 - On Sunday there is no home sync, no evening check and no mail. Only the evening plan runs.
 
 ### On an event
@@ -71,6 +72,7 @@ Eduka
 - A task with no due date is not late. It is to do. (operator 2026-12-29; the plan page already puts it in its later list)
 - Marks and not-started tasks are part of the Sunday review; graded tasks steer H's daily sets by
   what was wrong. (operator 2026-12-29)
+- Tasks not done in Eduka must appear in the children's calendars. (operator 2026-12-29)
 - Finished = status `atlikta`, `įvertinta` or `peržiūrėta`, by Eduka's own list only; a child or a
   parent cannot mark it. (#14, eleventh amendment; home sync code)
 - The calendar task counts only `atlikta` and `peržiūrėta` as done. (#10; differs from the line above)
@@ -130,7 +132,7 @@ From its own brief. A class joins on 2027-01-04 by one link the operator sends.
 2. Eduka tasks with no due date: the evening check asks only for open tasks with a due date.
 3. H's 13 graded Eduka tasks have a status but no score and no per-task result (another chat is on it).
 4. So H's weak-topic list is empty; no step turns Eduka mistakes into his sets; who reads `school_focus`: not established.
-5. The Sunday review has no task, no checklist and no record since the week of 2026-11-23.
+5. The Sunday review had no task and no record since the week of 2026-11-23; a task exists from 2026-12-29, its first run is 2027-01-03.
 6. Marks, comments, teachers' messages and security alerts from the inboxes reach only a chat report.
 7. Tamo is not looked at.
 8. Repeated failed reads: no rule says when to raise them. L's Classroom read failed from 2026-12-20 to 12-29.
@@ -139,6 +141,7 @@ From its own brief. A class joins on 2027-01-04 by one link the operator sends.
 11. Nobody checks that L's marked Saturday sheets come back.
 12. The calendar task does not count `įvertinta` as done.
 13. Everything needs the Mac awake and the browser signed in; a skipped day shows only as a missing or thin mail.
+14. Eduka tasks not done are to be in the children's calendars: what puts an undated task there, and on which day, is not established.
 
 ## 6. How a later session comes to know these rules (proposal)
 - **A pointer in the entry files.** One line in `CLAUDE.md` and in the BRIEF's map: "before any review
@@ -152,7 +155,7 @@ Recommended: the pointer now, with this file as the one source; the one-line ref
 task and in a Sunday task once he approves the rules; a skill only if the Sunday review stays by hand.
 
 ## 7. Open questions for the operator
-1. Sunday review: started by a scheduled task (answered 2026-12-29). Still open: the result in a chat or by e-mail?
+1. Answered 2026-12-29: the Sunday review is started by a scheduled task and its result comes by e-mail.
 2. Is "under 85%" the line for an Eduka mark that must change H's sets?
 3. Marks, teachers' messages and security alerts from the inboxes: into the daily mail, or Sunday only?
 4. A read that keeps failing: after how many evenings do you want to be told on its own?
