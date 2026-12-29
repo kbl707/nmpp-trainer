@@ -36,10 +36,8 @@ with a uuid, its status is `įvertinta` or `peržiūrėta`, and either
 Tasks with no mark come first, the earliest `first_seen` first. The cap
 `MAX_DETAIL_PAGES` stays; what is left waits for the next run, as today.
 
-A task with no mark whose page gave nothing is tried again on a later run,
-at most once a day: skip it when a run of the same day (the read's own
-date, as `last_seen` is stamped) already tried it. Keep that in memory of
-the run only if nothing simpler fits; do not add a table or a column.
+A task with no mark whose page gave nothing is simply tried again on the
+next run (the reader runs twice a day); nothing is kept about the try.
 
 ### 2. What is read from the page
 
