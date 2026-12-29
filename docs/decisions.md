@@ -1033,3 +1033,40 @@ dabar gerai“), and said „Write the brief“.
   here. After it `READ-7` (decision #25) can be built.
 
 NOTE 2026-12-27 (operator): the other parent has looked at the drawings: all good. The look owed by the rule for the children's screens is done; what is left before publishing is the build, its review and the operator's yes.
+
+## #27 — Eduka tasks not done are on the children's day plan, one undated task a day · 2026-12-29 · decided by operator (rule for undated tasks by advisor)
+
+The operator found many graded tasks and many tasks not started in H's
+Eduka that nothing had told him about, and gave rules the same day:
+
+- **An Eduka task with no due date is never late. It is to do.**
+- **Tasks not done in Eduka must be in the children's calendars.** Asked
+  which calendar the children look at, he gave the address of the day plan
+  page. So the place is the plan page, not a Google calendar.
+- **A task with no due date gets a day** (his „one a day rule is ok“): one
+  such task per child per study day, the oldest first, from the next study
+  day on. When the day passes and Eduka still shows it not done, it moves to
+  the next free study day. It is never called late. A task with a due date
+  stays as the plan has it today, on its due day.
+- **The morning job may create these entries** (his „let morning task
+  create events“).
+- Marks and tasks not started are part of the Sunday review, and graded
+  tasks steer H's sets by what was wrong; nothing of this was urgent for
+  him.
+
+Why: on 2026-12-29 H had 7 Eduka tasks not started, none with a due date.
+The plan page kept them in its waiting list behind a small link, the mail
+said nothing, and the Google calendar events of decision #10 were made by
+hand in the weekly review, only for tasks with a due date, the last one for
+2026-11-02.
+
+Open: whether Google calendar events are still wanted next to the plan
+page. Until he says so, decision #10 stays as it is and nothing creates
+calendar events.
+
+Build: nothing yet. A brief for the home sync's plan builder comes first;
+it is built only on his word.
+
+Verdict / revisit: one week after it is live, every Eduka task of the
+newest read that is not done is on a day of the child's plan.
+Status: OPEN
