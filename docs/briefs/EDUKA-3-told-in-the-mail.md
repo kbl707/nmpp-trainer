@@ -29,6 +29,12 @@ says nothing about either.
    `school_focus` needs a mark, so it is empty (0 for both children in the
    last three weeks).
 
+NOTE 2026-12-29: brief `FIX-eduka-graded-page` has the reader open a graded
+task's own page and store its mark. With it live, a graded task without a
+mark is the rare case of a page that could not be read; the first heading
+line below then reads „Įvertinta, pažymio dar nėra: N.“ with no second
+sentence. Build this brief after that one.
+
 This brief is the thinnest end-to-end path: the parents are told every
 day. Once the child opens a graded task, the reader as it is today stores
 the mark and the per-task points on the next run, and the mail of the next
