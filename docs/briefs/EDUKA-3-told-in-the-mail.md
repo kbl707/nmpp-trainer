@@ -76,6 +76,10 @@ last line `ir dar K — sistemoje` linking to the plan page as „Senesni
 darbai“ does (`planLink`). Subject names through the file's own `subj()`,
 dates through `ltDate`, every text through `esc`.
 
+An Eduka task with no due date is never called late (the operator's rule,
+2026-12-29): the „Nepradėta“ lines say since when, and a due date only when
+Eduka gives one.
+
 When this run's Eduka read of the child failed, the block is left out: the
 failure line at the end already says so.
 
