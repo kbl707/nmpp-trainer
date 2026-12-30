@@ -48,13 +48,20 @@ gives the child something to do for it.**
    Eduka step for it is `open` or `ticked`. A ticked step stays with the
    lesson: the child has said it is done and the mail's „Eduka dar nemato“
    line follows it.
+   AMENDED 2026-12-30 (advisor, on the builder's stop report): a hidden
+   lesson card that the plan keeps because it holds a tick or an approval
+   (`plan_put_day` does not delete it; the builder's `hiddenKept`) holds the
+   task the same way, while its day is today or later and its stored Eduka
+   step is `open` or `ticked`. It is on the page and gives the child
+   something to do, so releasing the task would show it twice.
 3. **Otherwise the task gets its own card** (`eduka:<external_id>`, the same
    card as any Eduka task no lesson names), placed by the usual rules: by its
    due date when it has one; with none, `later` on today or the day's Eduka
    stop (`EDUKA-4`), by `first_seen` like every other. This covers the three
    cases above: the lesson not sent because it is finished on a past day, the
-   lesson hidden, and the lesson sent with that step `approved` or
-   `auto_done`.
+   lesson hidden and not kept on the page (or kept on a past day, or with
+   that step not `open` or `ticked`), and the lesson sent with that step
+   `approved` or `auto_done`.
 4. A task hidden by its own `eduka:` key stays hidden.
 5. The title matching (exact, the prefix of 12 characters or more, the
    21-day window) is not changed.
@@ -71,6 +78,15 @@ gives the child something to do for it.**
 - releasing a task would make the same task appear twice with an open step;
 - anything else in the repo contradicts the above.
 
+## Known limit, accepted (say it in SPEC.md)
+
+When a lesson's step is `approved`, its task gets its own card; if the step
+is later reopened (`plan_reopen`), the lesson holds the task again and the
+own card is no longer sent. `plan_put_day` deletes a card only when its
+source is in the call, so that card can stay on the day until the day
+changes. Rare; master already has the same gap when a lesson posted later
+names a child's only Eduka task. Not fixed here.
+
 ## Not in this brief
 
 - Reopening or changing a lesson's step that is `approved` or `auto_done`.
@@ -84,7 +100,7 @@ gives the child something to do for it.**
   ones); paste the totals, and name every existing test whose expectation
   changed and why.
 - New tests by name, at least: a task not started that a lesson finished on a
-  past day names gets its own card; the same for a hidden lesson; the same
+  past day names gets its own card; the same for a hidden lesson that is not kept on the page; a hidden lesson kept on today with a tick and its Eduka step open holds the task, so there is one card with an open step, not two; the same
   for a lesson that is sent with the step approved; with the step `open` it
   gets no card of its own, as before; with the step ticked it gets none; a
   finished task and a `material` row that such a lesson names get no card; a
