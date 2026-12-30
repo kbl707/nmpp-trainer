@@ -1070,3 +1070,8 @@ it is built only on his word.
 Verdict / revisit: one week after it is live, every Eduka task of the
 newest read that is not done is on a day of the child's plan.
 Status: OPEN
+
+Amendment to #27 · 2026-12-30 · decided by operator: when there is work not
+done, the children do it on Saturdays too; Sundays are off. So for the
+one-a-day rule a Saturday is a working day like Monday to Friday; a Sunday
+and a free day get no task. Brief `EDUKA-4-one-a-day` is amended to say so.
