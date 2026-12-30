@@ -19,23 +19,29 @@ task not started are told to nobody. Seen 2026-12-29 (H, newest Eduka read,
 
 ### 1. A pure builder: `sync/lib/eduka-mail.mjs`
 
-`buildEdukaLines({ topics, itemResults, prevMailAt, told })` →
-`{ marks, noMark, open }`. Rows in, lines out; no database, no clock.
+`buildEdukaLines({ topics, itemResults, since, told })` →
+`{ marks, recent, noMark, open }`. Rows in, lines out; no database, no
+clock.
 
 - `topics`: one learner's `school_topics` rows. Use only the rows of the
   newest Eduka read (`newestEdukaRead` of `sync/lib/eduka-rows.mjs`),
   source `eduka`, kind not `material`.
-- `marks` (new marks): status `įvertinta` or `peržiūrėta`, `score_pct` not
-  null, `changed_at` later than `prevMailAt` (the same "since the mail of
-  an earlier day" the Classroom part uses; with no previous mail, none),
-  and the topic's id not in `told`. Each `{ topic_id, title, subject,
-  score_pct, score_points, score_max, wrong }`, `wrong` the `task_no` list
-  of that topic's `itemResults` rows with `points` below `max_points`,
-  ascending. Lowest mark first.
-- `told`: the ids of topics a mail of an earlier day already listed as a
-  new mark (see 3). It is needed because a row's `changed_at` moves again
-  when only its status changes (`įvertinta` → `peržiūrėta`), and the same
-  mark must not be told twice.
+- `recent`: the tokens `"<topic id>:<score_pct>"` of every row with status
+  `įvertinta` or `peržiūrėta`, `score_pct` not null and `changed_at` later
+  than `since` (an instant; `sync/digest.mjs` passes seven days before the
+  mail's `now`).
+- `marks` (new marks): the `recent` rows whose token is not in `told`. Each
+  `{ topic_id, title, subject, score_pct, score_points, score_max, wrong }`,
+  `wrong` the `task_no` list of that topic's `itemResults` rows with
+  `points` below `max_points`, ascending. Lowest mark first.
+- `told`: the tokens a mail of an earlier day already knew (see 3). A token
+  holds the mark, so a mark the teacher changes is told again, and a row
+  whose status alone changes (`įvertinta` → `peržiūrėta`) is not.
+- AMENDED 2026-12-30 (advisor, after the builder's report on pull request
+  34): the first version compared `changed_at` with the previous mail, so a
+  mark read on a day whose mail had no block (a failed Eduka read) was
+  never told. The seven-day window with the `told` tokens replaces it;
+  `prevMailAt` is no longer given to this builder.
 - `noMark`: status `įvertinta` or `peržiūrėta` and `score_pct` null. Each
   `{ title, subject, since }`, `since` the date of `changed_at`; oldest
   first.
@@ -75,14 +81,16 @@ failure line at the end already says so.
   `school_item_results` rows of the topics that go into `marks`, and put
   the result on the section as `section.edukaLines`.
 - The digest record that `rememberDigest` writes (`{ sent_at, key }` today)
-  also gets `marks`: the topic ids of every new mark of that mail, the ones
-  past the fifteen lines too.
+  also gets `marks`: every token of `recent` of that mail (told before or
+  new, shown or past the fifteen lines). When the block was not built (this
+  run's Eduka read failed, or the rows could not be loaded), `marks` is the
+  `told` list carried forward unchanged, so nothing counts as told that was
+  not, and nothing told is forgotten.
 - `loadLastDigest` also returns, per learner, `told`: the union of `marks`
   over the digest records of an EARLIER day (the same `isEarlierDay` that
   picks `prev`) among the rows it already loads. A second mail on the same
   day therefore lists the same new marks as the first.
-- A record without `marks` (every record written before this change) counts
-  as an empty list.
+- A record without `marks` counts as an empty list.
 - The key that decides a second mail on the same day (`keyOf`) is not
   changed.
 
@@ -104,14 +112,16 @@ failure line at the end already says so.
 - `npm test`: all tests pass (412 of 412 on master today, plus the new
   ones); paste the totals.
 - New tests by name, at least: a graded row with no mark is in `noMark`
-  and not in `marks`; a row whose mark arrived after `prevMailAt` is in
-  `marks` with its wrong task numbers; a mark older than `prevMailAt` is
+  and not in `marks`; a row whose mark arrived inside the seven days is in
+  `marks` with its wrong task numbers; a mark older than seven days is
   not; a mark a mail of an earlier day told is not told again when only
   its status changed, and a second mail of the same day lists it again; a
+  told mark the teacher changed is told again; a mark read on a day whose
+  mail had no block (failed Eduka read) is told by the next day's mail; a
   `material` row and a row of an older read are in none; six rows under
   „Nepradėta“ give five lines and `ir dar 1`; a failed Eduka run leaves
   the block out; a child with nothing gets no block; the digest record
-  holds the topic ids of the new marks; an old record without `marks` is
+  holds the tokens of every mark of the last seven days; an old record without `marks` is
   read as none told.
 - The block's HTML for one made-up child with all three kinds of line,
   pasted into the PR text.
